@@ -20,11 +20,12 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 - `pnpm dev`: run everything (builds `packages/shared` first)
 - `pnpm build` / `pnpm lint` / `pnpm check-types` / `pnpm test`
 - `pnpm format` / `pnpm format:check`: Prettier, configured once at the root
-- One app: `pnpm --filter api dev`, `pnpm turbo run build --filter=admin`
+- One app: `pnpm turbo run dev --filter=api`, `pnpm turbo run build --filter=admin` (go through turbo so `packages/shared` is built first; plain `pnpm --filter api dev` skips that)
 - Add a dependency: `pnpm --filter <app> add <pkg>`
 
 ## Conventions
 
+- Turbo runs in strict env mode: a task only sees env vars declared in `turbo.json` (`env` / `passThroughEnv`). Declare new ones there (e.g. `DATABASE_URL`).
 - Linting is oxlint everywhere; app `.oxlintrc.json` files extend `@ecomshop/oxlint-config`.
 - App tsconfigs extend `@ecomshop/typescript-config`.
 - Each app keeps the TypeScript version its CLI picked (api ^6, storefront ^5, admin ~7).

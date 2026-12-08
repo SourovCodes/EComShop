@@ -6,3 +6,4 @@ dist
 coverage
 apps/admin/src/routeTree.gen.ts
 apps/storefront/next-env.d.ts
+.tanstack
