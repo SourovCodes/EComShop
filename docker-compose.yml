@@ -1,0 +1,71 @@
+# Production stack for FlyWP "Docker Compose Apps" (also runs locally).
+#
+# FlyWP builds each service from this repo (Dockerfile targets) and routes a
+# domain to each service's internal port. No host ports are published.
+#   api        -> api:4000
+#   storefront -> storefront:3000
+#   admin      -> admin:8080
+#
+# Build-time public URLs come from FlyWP's Environment page (or a local .env).
+# Runtime secrets go there too, never into build args.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+    expose:
+      - '4000'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4000/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  storefront:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: storefront
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      HOSTNAME: 0.0.0.0
+      # Server-side calls from Next.js to the API stay on the internal network.
+      API_INTERNAL_URL: http://api:4000
+    expose:
+      - '3000'
+    depends_on:
+      - api
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: admin
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
+    restart: unless-stopped
+    expose:
+      - '8080'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

@@ -45,5 +45,8 @@
     "vitest": "^4.1.2",
     "@ecomshop/oxlint-config": "workspace:*",
     "@ecomshop/typescript-config": "workspace:*"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }
