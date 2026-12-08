@@ -41,6 +41,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 
 - `docker-compose.yml` at the root is the production stack; FlyWP builds it from GitHub using the root `Dockerfile` targets `api`, `storefront`, `admin`.
 - Domains route to internal ports: api → `api:4000`, storefront → `storefront:3000`, admin → `admin:8080` (nginx serving the static build). No host ports are published.
+- Domains: `ecomshop.sourov.me` (storefront), `ecomshop-api.sourov.me`, `ecomshop-admin.sourov.me`, proxied through Cloudflare (SSL mode Full). Keep them one level under `sourov.me`: Cloudflare's free certificate only covers `*.sourov.me`. The proxy is needed because some networks (e.g. in Bangladesh) can't reach the IONOS Berlin server directly.
 - Public build-time URLs (`NEXT_PUBLIC_API_URL`, `VITE_API_URL`) and runtime secrets are set on FlyWP's Environment page; see `.env.example`. Never pass secrets as build args.
 - FlyWP strips `container_name`, `env_file`, `deploy` and refuses host ports, external networks and `docker.sock` mounts; keep the compose file within those rules.
 - Local check: `docker compose build && docker compose up -d`.
