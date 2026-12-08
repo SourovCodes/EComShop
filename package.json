@@ -1,0 +1,21 @@
+{
+  "name": "ecomshop",
+  "private": true,
+  "packageManager": "pnpm@11.17.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "check-types": "turbo run check-types",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2",
+    "turbo": "^2.11.14"
+  }
+}

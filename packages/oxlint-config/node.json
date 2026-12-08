@@ -1,0 +1,7 @@
+{
+  "extends": ["./base.json"],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "node", "vitest"],
+  "env": {
+    "node": true
+  }
+}

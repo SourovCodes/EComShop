@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+node_modules
+dist
+.next
+.turbo
+coverage
+apps/admin/src/routeTree.gen.ts
+apps/storefront/next-env.d.ts
