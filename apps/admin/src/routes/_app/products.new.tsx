@@ -6,6 +6,7 @@ import { ProductForm } from '@/components/products/product-form';
 
 export const Route = createFileRoute('/_app/products/new')({
   loader: () => queryClient.ensureQueryData(productsQuery()),
+  staticData: { section: 'products', crumb: 'New product' },
   component: NewProductPage,
 });
 

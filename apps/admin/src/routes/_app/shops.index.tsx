@@ -21,6 +21,7 @@ import { PAYMENT_METHOD_LABELS, SHOP_TYPE_LABELS } from '@/lib/labels';
 
 export const Route = createFileRoute('/_app/shops/')({
   loader: () => queryClient.ensureQueryData(shopsQuery()),
+  staticData: { crumb: 'Shops' },
   component: ShopsPage,
 });
 

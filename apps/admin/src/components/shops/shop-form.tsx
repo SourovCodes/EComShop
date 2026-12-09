@@ -1,4 +1,5 @@
 import { useForm } from '@tanstack/react-form';
+import { toast } from 'sonner';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
@@ -91,6 +92,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
     },
     onSubmit: async () => {
       markSaved();
+      toast.success(shop ? 'Shop saved' : 'Shop created');
       await navigate({ to: '/shops' });
     },
   });

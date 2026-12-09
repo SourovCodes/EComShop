@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { productText } from '@ecomshop/shared';
+import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
@@ -29,6 +29,10 @@ export const Route = createFileRoute('/_app/products/$productId')({
       }
     />
   ),
+  staticData: {
+    section: 'products',
+    crumb: (data) => productText((data as [Product, Product[]])[0], 'b2c').name,
+  },
   component: EditProductPage,
 });
 
