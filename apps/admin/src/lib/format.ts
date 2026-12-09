@@ -10,7 +10,10 @@ export function formatChf(rappen: number): string {
 
 const count = new Intl.NumberFormat('de-CH');
 
-/** Formats a whole number with Swiss grouping, e.g. "1’200". */
+/**
+ * Formats a whole number with Swiss grouping: "1'200" or "1’200",
+ * depending on the browser's locale data.
+ */
 export function formatCount(value: number): string {
   return count.format(value);
 }

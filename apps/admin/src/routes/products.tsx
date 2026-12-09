@@ -34,8 +34,10 @@ function ProductsPage() {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
         <p className="text-sm text-muted-foreground">
-          {sampleProducts.length} products, shared by all shops. Sample data for
-          now.
+          {query
+            ? `${products.length} of ${sampleProducts.length} products shown.`
+            : `${sampleProducts.length} products, shared by all shops.`}{' '}
+          Sample data for now.
         </p>
       </div>
 
@@ -88,11 +90,23 @@ function ProductsPage() {
                     </span>
                   ) : (
                     <div className="flex flex-wrap gap-1">
-                      {product.shopIds.map((id) => (
-                        <Badge key={id} variant="outline">
-                          {shopNames.get(id) ?? id}
-                        </Badge>
-                      ))}
+                      {product.shopIds.map((id) => {
+                        const name = shopNames.get(id);
+                        return name ? (
+                          <Badge key={id} variant="outline">
+                            {name}
+                          </Badge>
+                        ) : (
+                          <Badge
+                            key={id}
+                            variant="ghost"
+                            className="text-muted-foreground"
+                            title={`No shop with id ${id}`}
+                          >
+                            Unknown shop
+                          </Badge>
+                        );
+                      })}
                     </div>
                   )}
                 </TableCell>
@@ -116,6 +130,10 @@ function ProductsPage() {
 }
 
 function StockBadge({ stock }: { stock: number }) {
+  if (stock < 0)
+    return (
+      <Badge variant="destructive">Oversold by {formatCount(-stock)}</Badge>
+    );
   if (stock === 0) return <Badge variant="destructive">Out of stock</Badge>;
   if (stock <= LOW_STOCK)
     return <Badge variant="secondary">{formatCount(stock)} left</Badge>;
