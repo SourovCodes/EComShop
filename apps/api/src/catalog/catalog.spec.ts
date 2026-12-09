@@ -1,10 +1,6 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
-import { eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { products, shops } from '../db/schema.js';
@@ -33,13 +29,14 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     headerVariant: 'default',
     footerVariant: 'default',
   });
-  const product = (sku: string, ids: string[]): ProductInputData => ({
+  const product = (sku: string): ProductInputData => ({
     sku: `${sku}-${run}`.toUpperCase(),
     name: `Product ${sku}`,
-    description: '',
+    shortDescription: '',
+    longDescription: '',
     prices: { b2c: 1290, b2b: 1100, edu: 990 },
     stock: 5,
-    shopIds: ids,
+    active: false,
   });
 
   beforeAll(async () => {
@@ -89,50 +86,50 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     );
   });
 
-  it('stores a product with its shops and replaces them on edit', async () => {
-    const a = await shopsService.create(shop('Delta'));
-    const b = await shopsService.create(shop('Epsilon'));
-    shopIds.push(a.id, b.id);
-
-    const created = await productsService.create(product('p1', [a.id]));
+  it('stores a product and replaces every field on edit', async () => {
+    const created = await productsService.create({
+      ...product('p1'),
+      shortDescription: 'Dotted pages',
+      longDescription: '<p>Hello<script>alert(1)</script></p>',
+    });
     productIds.push(created.id);
     expect(created).toMatchObject({
       prices: { b2c: 1290, b2b: 1100, edu: 990 },
-      shopIds: [a.id],
+      shortDescription: 'Dotted pages',
+      longDescription: '<p>Hello</p>', // cleaned before it is stored
+      active: false,
     });
 
-    await productsService.update(created.id, product('p1', [a.id, b.id]));
-    expect((await productsService.get(created.id)).shopIds).toEqual(
-      [a.id, b.id].sort(),
-    );
-    await productsService.update(created.id, product('p1', [b.id]));
-    expect((await productsService.get(created.id)).shopIds).toEqual([b.id]);
+    await productsService.update(created.id, {
+      ...product('p1'),
+      name: 'Renamed',
+      active: true,
+    });
+    expect(await productsService.get(created.id)).toMatchObject({
+      name: 'Renamed',
+      shortDescription: '',
+      longDescription: '',
+      active: true,
+    });
     expect(
-      (await productsService.list()).find((p) => p.id === created.id)?.shopIds,
-    ).toEqual([b.id]);
-
-    // A shop with products can't be deleted.
-    await expect(
-      db.delete(shops).where(eq(shops.id, b.id)),
-    ).rejects.toMatchObject({ cause: { code: '23001' } }); // restrict_violation
+      (await productsService.list()).find((p) => p.id === created.id)?.active,
+    ).toBe(true);
   });
 
-  it('refuses unknown shops and leaves nothing half-saved', async () => {
+  it('answers 404 for an unknown product', async () => {
     const missing = '00000000-0000-4000-8000-000000000000';
+    await expect(productsService.get(missing)).rejects.toThrow(
+      NotFoundException,
+    );
     await expect(
-      productsService.create(product('p2', [missing])),
-    ).rejects.toThrow(BadRequestException);
-    await expect(
-      productsService.create(product('p2', ['not-a-uuid'])),
-    ).rejects.toThrow(BadRequestException);
-    const skus = (await productsService.list()).map((p) => p.sku);
-    expect(skus).not.toContain(`P2-${run}`.toUpperCase());
+      productsService.update(missing, product('p2')),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it('refuses a duplicate SKU', async () => {
-    const first = await productsService.create(product('p3', []));
+    const first = await productsService.create(product('p3'));
     productIds.push(first.id);
-    await expect(productsService.create(product('p3', []))).rejects.toThrow(
+    await expect(productsService.create(product('p3'))).rejects.toThrow(
       ConflictException,
     );
   });

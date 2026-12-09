@@ -5,13 +5,13 @@ import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { PaymentMethod } from '@ecomshop/shared/constants';
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
-  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -95,7 +95,7 @@ export const shops = pgTable(
   (table) => [uniqueIndex('shops_domain_key').on(table.domain)],
 );
 
-/** Products are shared by all shops; product_shops says where each is sold. */
+/** Products are shared by all shops; an active one is sold in every shop. */
 export const products = pgTable(
   'products',
   {
@@ -103,7 +103,10 @@ export const products = pgTable(
     /** Upper case, as productInputSchema stores it. */
     sku: text().notNull(),
     name: text().notNull(),
-    description: text().notNull().default(''),
+    shortDescription: text('short_description').notNull().default(''),
+    /** HTML, cleaned by the API (see long-description.ts). */
+    longDescription: text('long_description').notNull().default(''),
+    active: boolean().notNull().default(false),
     /** In rappen. B2C includes VAT; B2B and education exclude it. */
     priceB2c: integer('price_b2c').notNull(),
     priceB2b: integer('price_b2b').notNull(),
@@ -119,26 +122,6 @@ export const products = pgTable(
       'products_prices_not_negative',
       sql`${table.priceB2c} >= 0 and ${table.priceB2b} >= 0 and ${table.priceEdu} >= 0`,
     ),
-  ],
-);
-
-/**
- * Which shops a product is active in. A shop with products can't be
- * deleted (nothing deletes shops or products).
- */
-export const productShops = pgTable(
-  'product_shops',
-  {
-    productId: uuid('product_id')
-      .notNull()
-      .references(() => products.id, { onDelete: 'cascade' }),
-    shopId: uuid('shop_id')
-      .notNull()
-      .references(() => shops.id, { onDelete: 'restrict' }),
-  },
-  (table) => [
-    primaryKey({ columns: [table.productId, table.shopId] }),
-    index('product_shops_shop_id_idx').on(table.shopId),
   ],
 );
 

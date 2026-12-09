@@ -25,20 +25,25 @@ export const productInputSchema = z.object({
       'Use letters and digits, with single dashes between, e.g. NB-A5-DOT',
     ),
   name: z.string().trim().min(1, 'Required').max(200),
-  description: z.string().trim().max(5000).default(''),
+  /** Plain text, for product lists and previews. */
+  shortDescription: z.string().trim().max(300).default(''),
+  /**
+   * Rich text as HTML, from the admin's editor. The API cleans it on save
+   * (only the tags in LONG_DESCRIPTION_TAGS stay), so show it as returned.
+   */
+  longDescription: z
+    .string()
+    .trim()
+    .max(50_000, 'The text is too long')
+    .default(''),
   prices: productPricesSchema,
   /** Shared by all shops. */
   stock: z
     .number({ error: 'Enter a whole number' })
     .int('Must be a whole number')
     .nonnegative('Can’t be negative'),
-  /** Shops the product is active in; empty means it is sold nowhere. */
-  shopIds: z
-    .array(
-      // Lower case, as PostgreSQL returns uuids, so duplicates are caught here.
-      z.string().trim().toLowerCase().pipe(z.uuid('Pick a shop from the list')),
-    )
-    .refine((ids) => new Set(ids).size === ids.length, 'Each shop only once'),
+  /** Sold in every shop when true; new products start inactive. */
+  active: z.boolean().default(false),
 });
 export type ProductInput = z.input<typeof productInputSchema>;
 /** A product input after validation (SKU upper case, defaults filled in). */
@@ -53,3 +58,23 @@ export const productSchema = productInputSchema.extend({
   stock: z.number().int(),
 });
 export type Product = z.infer<typeof productSchema>;
+
+/** The HTML tags the long description may use (the editor's formatting). */
+export const LONG_DESCRIPTION_TAGS = [
+  'p',
+  'br',
+  'strong',
+  'em',
+  'ul',
+  'ol',
+  'li',
+  'h2',
+  'h3',
+  'a',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td',
+] as const;

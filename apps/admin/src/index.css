@@ -128,3 +128,41 @@
     @apply font-sans;
   }
 }
+
+/* The long description in the editor (RichTextEditor). */
+@layer components {
+  .rich-text {
+    @apply text-sm leading-6;
+  }
+  .rich-text > * + * {
+    @apply mt-2;
+  }
+  .rich-text h2 {
+    @apply mt-4 text-lg font-semibold;
+  }
+  .rich-text h3 {
+    @apply mt-3 text-base font-semibold;
+  }
+  .rich-text ul {
+    @apply list-disc pl-6;
+  }
+  .rich-text ol {
+    @apply list-decimal pl-6;
+  }
+  .rich-text a {
+    @apply text-primary underline underline-offset-2;
+  }
+  .rich-text table {
+    @apply w-full border-collapse;
+  }
+  .rich-text th,
+  .rich-text td {
+    @apply border px-2 py-1 text-left align-top;
+  }
+  .rich-text th {
+    @apply bg-muted font-medium;
+  }
+  .rich-text .selectedCell {
+    @apply bg-accent;
+  }
+}
