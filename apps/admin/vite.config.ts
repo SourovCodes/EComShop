@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -12,9 +11,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
-  resolve: {
-    alias: { '@': path.resolve(import.meta.dirname, './src') },
-  },
+  // Import aliases come from the tsconfig "paths" (e.g. @/ → src/).
+  resolve: { tsconfigPaths: true },
   server: {
     port: 5173,
     strictPort: true,

@@ -26,9 +26,8 @@ function Index() {
         <CardContent className="text-sm text-muted-foreground">
           Products, orders and settings will live here.
         </CardContent>
-        <CardFooter className="gap-2">
-          <Button>Get started</Button>
-          <Button variant="outline">Learn more</Button>
+        <CardFooter>
+          <Button disabled>Products (coming soon)</Button>
         </CardFooter>
       </Card>
     </main>
