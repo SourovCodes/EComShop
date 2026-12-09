@@ -8,6 +8,7 @@ import { clearAdmin, forgetCachedAdmin } from './lib/auth';
 import { queryClient } from './lib/query-client';
 import { InlineRouteError } from './components/layout/route-error';
 import './index.css';
+import { rememberListSearch } from '@/components/products/product-list';
 
 const router = createRouter({
   routeTree,
@@ -27,6 +28,7 @@ const router = createRouter({
 onUnauthorized(() => {
   clearAdmin();
   queryClient.clear();
+  rememberListSearch({});
   void router.invalidate();
 });
 

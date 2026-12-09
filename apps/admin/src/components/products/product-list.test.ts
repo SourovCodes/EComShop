@@ -64,7 +64,7 @@ describe('parseListSearch', () => {
     });
     expect(
       parseListSearch({
-        q: '  ',
+        q: '',
         status: 'all',
         issue: 'nope',
         sort: 'name',
@@ -73,6 +73,8 @@ describe('parseListSearch', () => {
       }),
     ).toEqual({});
     expect(parseListSearch({ page: '2.5' })).toEqual({});
+    // Spaces stay while typing; filtering ignores them.
+    expect(parseListSearch({ q: ' ab' })).toEqual({ q: ' ab' });
   });
 });
 
@@ -81,6 +83,7 @@ describe('filterProducts', () => {
     expect(filterProducts(all, { q: 'box of' })).toEqual([pen]);
     expect(filterProducts(all, { q: 'ab_' })).toEqual([abacus]);
     expect(filterProducts(all, { q: 'abacus' })).toEqual([abacus]);
+    expect(filterProducts(all, { q: '  ' })).toEqual(all);
   });
 
   it('filters by status and issue', () => {

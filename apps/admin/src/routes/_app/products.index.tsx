@@ -77,7 +77,7 @@ function ProductsPage() {
 
   const matching = sortProducts(filterProducts(allProducts, search), search);
   const shown = pageOf(matching, search.page);
-  const filtered = Boolean(search.q || search.status || search.issue);
+  const filtered = Boolean(search.q?.trim() || search.status || search.issue);
   const activeCount = allProducts.filter((p) => p.active).length;
 
   /** Changes the list's search params; anything but paging starts at page 1. */
@@ -285,7 +285,8 @@ function ProductsPage() {
               disabled={shown.page <= 1}
               onClick={() =>
                 void navigate({
-                  search: (prev) => ({ ...prev, page: shown.page - 1 }),
+                  search: (prev) =>
+                    parseListSearch({ ...prev, page: shown.page - 1 }),
                   resetScroll: true,
                 })
               }
@@ -302,7 +303,8 @@ function ProductsPage() {
               disabled={shown.page >= shown.pages}
               onClick={() =>
                 void navigate({
-                  search: (prev) => ({ ...prev, page: shown.page + 1 }),
+                  search: (prev) =>
+                    parseListSearch({ ...prev, page: shown.page + 1 }),
                   resetScroll: true,
                 })
               }
@@ -343,7 +345,7 @@ function SortableHead({
         type="button"
         onClick={() => onSort(sort)}
         className={cn(
-          'inline-flex items-center gap-1.5 hover:text-foreground',
+          'inline-flex items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
           numeric && 'flex-row-reverse text-right',
         )}
       >

@@ -32,11 +32,12 @@ export function Breadcrumbs() {
   const page = matches.at(-1);
   const { crumb, section } = page?.staticData ?? {};
   const name =
-    typeof crumb === 'function' && page?.loaderData !== undefined
-      ? crumb(page.loaderData)
-      : typeof crumb === 'string'
-        ? crumb
-        : undefined;
+    typeof crumb === 'function'
+      ? // No loader data: the product or shop wasn't found.
+        page?.loaderData !== undefined
+        ? crumb(page.loaderData)
+        : 'Not found'
+      : crumb;
   const isDashboard = page?.routeId === '/_app/';
   const links = [
     ...(isDashboard ? [] : [{ label: 'Dashboard', to: '/' as const }]),

@@ -1,4 +1,5 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import type { Product } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import {
@@ -13,26 +14,29 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { productsQuery, shopsQuery } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/utils';
 
 export const Route = createFileRoute('/_app/')({
-  loader: () =>
-    Promise.all([
-      queryClient.ensureQueryData(shopsQuery()),
-      queryClient.ensureQueryData(productsQuery()),
-    ]),
+  // The page shows as soon as the shops are in; the product counts fill in
+  // when the (large) product list arrives, rather than holding the page.
+  loader: () => {
+    void queryClient.prefetchQuery(productsQuery());
+    return queryClient.ensureQueryData(shopsQuery());
+  },
   staticData: { crumb: 'Dashboard' },
   component: DashboardPage,
 });
 
 function DashboardPage() {
   const { data: shops } = useSuspenseQuery(shopsQuery());
-  const { data: products } = useSuspenseQuery(productsQuery());
-  const count = (test: (p: (typeof products)[number]) => boolean) =>
-    products.filter(test).length;
+  const { data: products } = useQuery(productsQuery());
+  /** How many products pass `test`; undefined while they're loading. */
+  const count = (test: (p: Product) => boolean) =>
+    products?.filter(test).length;
   const noPrice = count(hasMissingPrice);
   const low = count(isLowStock);
   const out = count(isOutOfStock);
@@ -45,7 +49,7 @@ function DashboardPage() {
           <Stat label="Shops" value={shops.length} />
         </Link>
         <Link to="/products" className={STAT_LINK}>
-          <Stat label="Products" value={products.length} />
+          <Stat label="Products" value={products?.length} />
         </Link>
         <Link
           to="/products"
@@ -67,7 +71,7 @@ function DashboardPage() {
             label="Price not set"
             value={noPrice}
             hint="Missing for at least one shop type."
-            warn={noPrice > 0}
+            warn={Boolean(noPrice)}
           />
         </Link>
         <Link
@@ -79,7 +83,7 @@ function DashboardPage() {
             label="Low stock"
             value={low}
             hint={`${formatCount(LOW_STOCK)} or fewer left.`}
-            warn={low > 0}
+            warn={Boolean(low)}
           />
         </Link>
         <Link
@@ -91,7 +95,7 @@ function DashboardPage() {
             label="Out of stock"
             value={out}
             hint="None left, or oversold."
-            warn={out > 0}
+            warn={Boolean(out)}
           />
         </Link>
       </div>
@@ -110,7 +114,8 @@ function Stat({
   warn,
 }: {
   label: string;
-  value: number;
+  /** undefined while loading. */
+  value: number | undefined;
   hint?: string;
   warn?: boolean;
 }) {
@@ -124,7 +129,11 @@ function Stat({
             warn && 'text-amber-600 dark:text-amber-500',
           )}
         >
-          {formatCount(value)}
+          {value === undefined ? (
+            <Skeleton className="h-9 w-20" aria-label="Loading" />
+          ) : (
+            formatCount(value)
+          )}
         </CardTitle>
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </CardHeader>

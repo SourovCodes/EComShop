@@ -61,9 +61,9 @@ export function parseListSearch(search: Record<string, unknown>): ListSearch {
   const issue = oneOf(ISSUES, search.issue);
   const sort = oneOf(SORTS, search.sort);
   return {
-    ...(typeof search.q === 'string' && search.q.trim() !== ''
-      ? { q: search.q }
-      : {}),
+    // Kept as typed (spaces too), so the search box shows what was typed;
+    // filterProducts trims it.
+    ...(typeof search.q === 'string' && search.q !== '' ? { q: search.q } : {}),
     ...(status && status !== 'all' ? { status } : {}),
     ...(issue && issue !== 'none' ? { issue } : {}),
     ...(sort && sort !== 'name' ? { sort } : {}),
