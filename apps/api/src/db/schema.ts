@@ -102,10 +102,18 @@ export const products = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     /** Upper case, as productInputSchema stores it. */
     sku: text().notNull(),
-    name: text().notNull(),
-    shortDescription: text('short_description').notNull().default(''),
-    /** HTML, cleaned by the API (see long-description.ts). */
-    longDescription: text('long_description').notNull().default(''),
+    // Texts in three versions, one per shop type; B2B and Edu may be empty,
+    // meaning "use the B2C one" (productText in shared).
+    nameB2c: text('name_b2c').notNull(),
+    nameB2b: text('name_b2b').notNull().default(''),
+    nameEdu: text('name_edu').notNull().default(''),
+    shortDescriptionB2c: text('short_description_b2c').notNull().default(''),
+    shortDescriptionB2b: text('short_description_b2b').notNull().default(''),
+    shortDescriptionEdu: text('short_description_edu').notNull().default(''),
+    /** HTML, cleaned by the API (see long-description.ts), as are the others. */
+    longDescriptionB2c: text('long_description_b2c').notNull().default(''),
+    longDescriptionB2b: text('long_description_b2b').notNull().default(''),
+    longDescriptionEdu: text('long_description_edu').notNull().default(''),
     active: boolean().notNull().default(false),
     /** In rappen. B2C includes VAT; B2B and education exclude it. */
     priceB2c: integer('price_b2c').notNull(),

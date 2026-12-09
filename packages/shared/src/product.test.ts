@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_RAPPEN } from './constants.js';
-import { productInputSchema, productSchema } from './product.js';
+import { productInputSchema, productSchema, productText } from './product.js';
 
 const valid = {
   sku: 'NB-A5-DOT',
-  name: 'A5 dotted notebook',
-  shortDescription: '',
-  longDescription: '',
+  name: { b2c: 'A5 dotted notebook', b2b: '', edu: '' },
+  shortDescription: { b2c: '', b2b: '', edu: '' },
+  longDescription: { b2c: '', b2b: '', edu: '' },
   prices: { b2c: 1290, b2b: 990, edu: 850 },
   stock: 240,
   active: false,
 };
 
 describe('productInputSchema', () => {
-  it('accepts a valid product with empty descriptions', () => {
+  it('accepts a valid product with only the B2C title', () => {
     expect(productInputSchema.parse(valid)).toEqual(valid);
   });
 
@@ -25,11 +25,19 @@ describe('productInputSchema', () => {
     },
   );
 
-  it('limits the short description to 300 characters', () => {
+  it('needs the B2C title, not the B2B or Edu one', () => {
+    const named = (name: Record<string, string>) =>
+      productInputSchema.safeParse({ ...valid, name }).success;
+    expect(named({ b2c: ' ', b2b: 'Notebook', edu: 'Notebook' })).toBe(false);
+    expect(named({ b2c: 'Notebook', b2b: '', edu: '' })).toBe(true);
+    expect(named({ b2c: 'Notebook', b2b: '' })).toBe(false); // edu missing
+  });
+
+  it('limits each short description to 300 characters', () => {
     const at = (length: number) =>
       productInputSchema.safeParse({
         ...valid,
-        shortDescription: 'x'.repeat(length),
+        shortDescription: { b2c: '', b2b: 'x'.repeat(length), edu: '' },
       }).success;
     expect(at(300)).toBe(true);
     expect(at(301)).toBe(false);
@@ -85,5 +93,28 @@ describe('productSchema', () => {
         stock: -2,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('productText', () => {
+  const product = {
+    name: { b2c: 'Notebook', b2b: 'Notebook (pack of 10)', edu: '' },
+    shortDescription: { b2c: 'Dotted', b2b: '', edu: 'For school' },
+    longDescription: { b2c: '<p>Long</p>', b2b: '', edu: '' },
+  };
+
+  it('gives each shop type its own text', () => {
+    expect(productText(product, 'b2b').name).toBe('Notebook (pack of 10)');
+    expect(productText(product, 'edu').shortDescription).toBe('For school');
+  });
+
+  it('falls back to the B2C text, field by field', () => {
+    expect(productText(product, 'b2b')).toEqual({
+      name: 'Notebook (pack of 10)',
+      shortDescription: 'Dotted',
+      longDescription: '<p>Long</p>',
+    });
+    expect(productText(product, 'edu').name).toBe('Notebook');
+    expect(productText(product, 'b2c').name).toBe('Notebook');
   });
 });

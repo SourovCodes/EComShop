@@ -38,7 +38,7 @@ function EditProductPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={product.name}
+        title={product.name.b2c}
         description={
           <>
             <span className="font-mono">{product.sku}</span>

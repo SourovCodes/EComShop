@@ -33,8 +33,10 @@ function ProductsPage() {
   const query = search.trim().toLowerCase();
   const products = allProducts.filter(
     (product) =>
-      product.name.toLowerCase().includes(query) ||
-      product.sku.toLowerCase().includes(query),
+      // Any version of the title matches.
+      Object.values(product.name).some((name) =>
+        name.toLowerCase().includes(query),
+      ) || product.sku.toLowerCase().includes(query),
   );
 
   return (
@@ -89,7 +91,7 @@ function ProductsPage() {
                     params={{ productId: product.id }}
                     className="font-medium hover:underline"
                   >
-                    {product.name}
+                    {product.name.b2c}
                   </Link>
                   <div className="font-mono text-xs text-muted-foreground">
                     {product.sku}

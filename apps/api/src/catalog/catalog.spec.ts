@@ -36,9 +36,9 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
   });
   const product = (sku: string): ProductInputData => ({
     sku: `${sku}-${run}`.toUpperCase(),
-    name: `Product ${sku}`,
-    shortDescription: '',
-    longDescription: '',
+    name: { b2c: `Product ${sku}`, b2b: '', edu: '' },
+    shortDescription: { b2c: '', b2b: '', edu: '' },
+    longDescription: { b2c: '', b2b: '', edu: '' },
     prices: { b2c: 1290, b2b: 1100, edu: 990 },
     stock: 5,
     active: false,
@@ -94,26 +94,33 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
   it('stores a product and replaces every field on edit', async () => {
     const created = await productsService.create({
       ...product('p1'),
-      shortDescription: 'Dotted pages',
-      longDescription: '<p>Hello<script>alert(1)</script></p>',
+      name: { b2c: 'Notebook', b2b: 'Notebook, 10 pack', edu: '' },
+      shortDescription: { b2c: 'Dotted pages', b2b: '', edu: 'For class' },
+      longDescription: {
+        b2c: '<p>Hello<script>alert(1)</script></p>',
+        b2b: '',
+        edu: '<p onclick="x()">School</p>',
+      },
     });
     productIds.push(created.id);
     expect(created).toMatchObject({
       prices: { b2c: 1290, b2b: 1100, edu: 990 },
-      shortDescription: 'Dotted pages',
-      longDescription: '<p>Hello</p>', // cleaned before it is stored
+      name: { b2c: 'Notebook', b2b: 'Notebook, 10 pack', edu: '' },
+      shortDescription: { b2c: 'Dotted pages', b2b: '', edu: 'For class' },
+      // Each version is cleaned before it is stored.
+      longDescription: { b2c: '<p>Hello</p>', b2b: '', edu: '<p>School</p>' },
       active: false,
     });
 
     await productsService.update(created.id, {
       ...product('p1'),
-      name: 'Renamed',
+      name: { b2c: 'Renamed', b2b: '', edu: '' },
       active: true,
     });
     expect(await productsService.get(created.id)).toMatchObject({
-      name: 'Renamed',
-      shortDescription: '',
-      longDescription: '',
+      name: { b2c: 'Renamed', b2b: '', edu: '' },
+      shortDescription: { b2c: '', b2b: '', edu: '' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
       active: true,
     });
     expect(
@@ -140,7 +147,10 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
       LONG_DESCRIPTION_MAX_LENGTH,
     );
     await expect(
-      productsService.create({ ...product('p4'), longDescription: html }),
+      productsService.create({
+        ...product('p4'),
+        longDescription: { b2c: '', b2b: '', edu: html },
+      }),
     ).rejects.toThrow(BadRequestException);
   });
 
