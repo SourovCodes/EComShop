@@ -4,23 +4,18 @@ import { DrizzleModule } from '@nestjs/drizzle';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { connectionConfig } from './db/connection.js';
 import { HealthModule } from './health/health.module.js';
 
 @Module({
   imports: [
-    // Loads apps/api/.env in development; in Docker the variables come
-    // from docker-compose.yml instead.
+    // Loads apps/api/.env (if there is one) into process.env; in Docker
+    // the variables come from docker-compose.yml instead.
     ConfigModule.forRoot({ isGlobal: true }),
     DrizzleModule.forRootAsync({
+      // Waits for ConfigModule, so .env is loaded before this runs.
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        drizzle,
-        connection: {
-          connectionString: config.getOrThrow<string>('DATABASE_URL'),
-          // Fail a health check quickly instead of waiting forever.
-          connectionTimeoutMillis: 3000,
-        },
-      }),
+      useFactory: () => ({ drizzle, connection: connectionConfig() }),
     }),
     HealthModule,
   ],

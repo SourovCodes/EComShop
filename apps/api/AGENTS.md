@@ -34,7 +34,8 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 ## Database and health
 
 - PostgreSQL through Drizzle (`drizzle-orm`, stable 0.45; `@nestjs/drizzle`). `AppModule` registers it from `DATABASE_URL`; inject the client with `@InjectDrizzle()` (type `NodePgDatabase`). Tables live in `src/db/schema.ts`.
-- Migrations: `pnpm db:generate` writes SQL to `drizzle/`, `pnpm db:migrate` applies it, `pnpm db:studio` browses data. They read `apps/api/.env` (see `apps/api/.env.example`).
+- Connection settings come from `src/db/connection.ts`: `DATABASE_URL`, or the local dev database when it is unset outside production. A password left out of the URL is read from `PGPASSWORD`.
+- Migrations: `pnpm db:generate` writes SQL to `drizzle/` (commit it), `pnpm db:migrate` applies it, `pnpm db:studio` browses data. In production the container runs `dist/db/migrate.js` before the API starts.
 - Local database: `docker compose -f docker-compose.dev.yml up -d` from the repo root (port 5432 on 127.0.0.1).
 - `GET /health/live` checks only the process (Docker's healthcheck uses it); `GET /health/ready` also checks the database and returns 503 without it. Both are public, so they never return error details.
-- The e2e test boots `AppModule`, so it needs `DATABASE_URL` set (the connection itself is lazy).
+- The e2e test boots `AppModule`; the connection is lazy, so it needs no running database unless a test queries it.
