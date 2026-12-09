@@ -21,5 +21,6 @@ export const PRICES_INCLUDE_VAT: Record<ShopType, boolean> = {
   edu: false,
 };
 
-export const PAYMENT_METHODS = ['card', 'twint', 'invoice'] as const;
+/** Stripe: card payments through the shop's own Stripe account. */
+export const PAYMENT_METHODS = ['stripe', 'invoice'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];

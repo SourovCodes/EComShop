@@ -69,7 +69,7 @@ const shops: Shop[] = [
     name: 'School Store',
     type: 'edu',
     domain: 'school-store.example.ch',
-    paymentMethods: ['card', 'twint', 'invoice'],
+    paymentMethods: ['stripe', 'invoice'],
     headerVariant: 'default',
     footerVariant: 'default',
   },

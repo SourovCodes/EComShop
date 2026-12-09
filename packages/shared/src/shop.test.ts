@@ -6,7 +6,7 @@ const valid = {
   name: 'School Store',
   type: 'edu',
   domain: 'school.example.ch',
-  paymentMethods: ['card', 'twint', 'invoice'],
+  paymentMethods: ['stripe', 'invoice'],
 };
 
 describe('shopInputSchema', () => {
@@ -62,9 +62,20 @@ describe('shopInputSchema', () => {
       shopInputSchema.safeParse({ ...valid, paymentMethods: [] }).success,
     ).toBe(false);
     expect(
-      shopInputSchema.safeParse({ ...valid, paymentMethods: ['card', 'card'] })
-        .success,
+      shopInputSchema.safeParse({
+        ...valid,
+        paymentMethods: ['stripe', 'stripe'],
+      }).success,
     ).toBe(false);
+  });
+
+  it('refuses payment methods other than Stripe and invoice', () => {
+    for (const method of ['twint', 'card']) {
+      expect(
+        shopInputSchema.safeParse({ ...valid, paymentMethods: [method] })
+          .success,
+      ).toBe(false);
+    }
   });
 });
 
