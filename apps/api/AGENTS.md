@@ -30,3 +30,12 @@ Nest's packages are ESM only, and this project is ESM too: relative imports end 
 In this project, `src/main.ts` creates the app and listens on `PORT` (4000 by default), `src/app.module.ts` is the root module that imports the others, and `AppController` and `AppService` are samples. Unit tests sit beside the code as `*.spec.ts` and the e2e test is in `test/`; Vitest runs them (`pnpm test`, `pnpm test:e2e`).
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
+
+## Database and health
+
+- PostgreSQL through Drizzle (`drizzle-orm`, stable 0.45; `@nestjs/drizzle`). `AppModule` registers it from `DATABASE_URL`; inject the client with `@InjectDrizzle()` (type `NodePgDatabase`). Tables live in `src/db/schema.ts`.
+- Connection settings come from `src/db/connection.ts`: `DATABASE_URL`, or the local dev database when it is unset outside production. A password left out of the URL is read from `PGPASSWORD`.
+- Migrations: `pnpm db:generate` writes SQL to `drizzle/` (commit it), `pnpm db:migrate` applies it, `pnpm db:studio` browses data. In production the container runs `dist/db/migrate.js` before the API starts.
+- Local database: `docker compose -f docker-compose.dev.yml up -d` from the repo root (port 5432 on 127.0.0.1).
+- `GET /health/live` checks only the process (Docker's healthcheck uses it); `GET /health/ready` also checks the database and returns 503 without it. Both are public, so they never return error details.
+- The e2e test boots `AppModule`; the connection is lazy, so it needs no running database unless a test queries it.

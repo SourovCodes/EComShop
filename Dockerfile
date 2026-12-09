@@ -42,7 +42,9 @@ WORKDIR /app
 COPY --from=api-builder --chown=node:node /prod/api .
 USER node
 EXPOSE 4000
-CMD ["node", "dist/main.js"]
+# Bring the database schema up to date, then start the API. A failed
+# migration stops the container instead of running against an old schema.
+CMD ["sh", "-c", "node dist/db/migrate.js && exec node dist/main.js"]
 
 # ======================================================================
 # Storefront (Next.js, standalone output)

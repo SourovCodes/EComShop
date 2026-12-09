@@ -17,10 +17,11 @@
       "cache": false,
       "persistent": true,
       "dependsOn": ["^build"],
-      "passThroughEnv": ["PORT"]
+      "passThroughEnv": ["PORT", "DATABASE_URL"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["DATABASE_URL"]
     }
   }
 }

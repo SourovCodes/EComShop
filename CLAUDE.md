@@ -1,6 +1,6 @@
 # EComShop
 
-pnpm + Turborepo monorepo. No business logic or database yet.
+pnpm + Turborepo monorepo. No business logic yet; the API has a PostgreSQL database (Drizzle) with no tables so far.
 
 ## Layout
 
@@ -17,7 +17,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 
 ## Commands (from the repo root)
 
-- `pnpm dev`: run everything (builds `packages/shared` first)
+- `pnpm dev`: run everything (builds `packages/shared` first). The API connects to the local database from `docker compose -f docker-compose.dev.yml up -d`; it starts without it, but `/health/ready` and queries fail until it runs.
 - `pnpm build` / `pnpm lint` / `pnpm check-types` / `pnpm test`
 - `pnpm format` / `pnpm format:check`: Prettier, configured once at the root
 - One app: `pnpm turbo run dev --filter=api`, `pnpm turbo run build --filter=admin` (go through turbo so `packages/shared` is built first; plain `pnpm --filter api dev` skips that)
@@ -41,6 +41,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 
 - `docker-compose.yml` at the root is the production stack; FlyWP builds it from GitHub using the root `Dockerfile` targets `api`, `storefront`, `admin`.
 - Domains route to internal ports: api → `api:4000`, storefront → `storefront:3000`, admin → `admin:8080` (nginx serving the static build). No host ports are published.
+- `db` is PostgreSQL 18 (no domain, internal only), with data in the `pgdata` volume. `POSTGRES_PASSWORD` must be set on FlyWP's Environment page or the deploy fails; the API gets it as `PGPASSWORD`, apart from `DATABASE_URL`. Postgres only applies it when the volume is first created, so changing it later also needs `ALTER USER` in the db container. The API container runs pending migrations (`dist/db/migrate.js`, from `apps/api/drizzle`) before it starts.
 - Domains: `ecomshop.sourov.me` (storefront), `ecomshop-api.sourov.me`, `ecomshop-admin.sourov.me`, proxied through Cloudflare (SSL mode Full). Keep them one level under `sourov.me`: Cloudflare's free certificate only covers `*.sourov.me`. The proxy is needed because some networks (e.g. in Bangladesh) can't reach the IONOS Berlin server directly.
 - Public build-time URLs (`NEXT_PUBLIC_API_URL`, `VITE_API_URL`) and runtime secrets are set on FlyWP's Environment page; see `.env.example`. Never pass secrets as build args.
 - FlyWP strips `container_name`, `env_file`, `deploy` and refuses host ports, external networks and `docker.sock` mounts; keep the compose file within those rules.
