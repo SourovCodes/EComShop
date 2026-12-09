@@ -1,0 +1,53 @@
+import type { Admin, SignInData } from '@ecomshop/shared';
+import { api, ApiError } from './api';
+
+// The signed-in admin, asked from the API once and then kept until sign-in,
+// sign-out or an expired session changes it.
+let current: Promise<Admin | null> | undefined;
+
+/** The signed-in admin, or `null` when this browser has no session. */
+export function getAdmin(): Promise<Admin | null> {
+  current ??= api<Admin>('/auth/me').catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) return null;
+    current = undefined; // a network error: ask again next time
+    throw error;
+  });
+  return current;
+}
+
+export async function signIn(input: SignInData): Promise<Admin> {
+  const admin = await api<Admin>('/auth/sign-in', {
+    method: 'POST',
+    body: input,
+  });
+  current = Promise.resolve(admin);
+  return admin;
+}
+
+export async function signOut(): Promise<void> {
+  await api('/auth/sign-out', { method: 'POST' });
+  current = Promise.resolve(null);
+}
+
+/** Forget the admin (the API said the session is gone). */
+export function clearAdmin() {
+  current = Promise.resolve(null);
+}
+
+/** Ask the API again next time: the session may have expired meanwhile. */
+export function forgetCachedAdmin() {
+  current = undefined;
+}
+
+/**
+ * Where to go after signing in: only a path on this site, never another
+ * site (`//evil.example` or `https://…`), so the link can't be abused.
+ */
+export function safeRedirect(target: unknown): string {
+  return typeof target === 'string' &&
+    target.startsWith('/') &&
+    !target.startsWith('//') &&
+    !target.startsWith('/\\')
+    ? target
+    : '/';
+}

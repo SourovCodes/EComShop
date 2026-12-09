@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
 import { useSampleData } from '@/data/sample-store';
 
-export const Route = createFileRoute('/products/$productId')({
+export const Route = createFileRoute('/_app/products/$productId')({
   component: EditProductPage,
 });
 

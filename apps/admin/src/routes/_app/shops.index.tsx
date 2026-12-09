@@ -17,7 +17,7 @@ import { useSampleData } from '@/data/sample-store';
 import { formatCount } from '@/lib/format';
 import { PAYMENT_METHOD_LABELS, SHOP_TYPE_LABELS } from '@/lib/labels';
 
-export const Route = createFileRoute('/shops/')({
+export const Route = createFileRoute('/_app/shops/')({
   component: ShopsPage,
 });
 

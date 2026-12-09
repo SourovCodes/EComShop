@@ -1,6 +1,9 @@
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link, useLocation, useRouter } from '@tanstack/react-router';
+import type { Admin } from '@ecomshop/shared';
+import { useState } from 'react';
 import {
   LayoutDashboard,
+  LogOut,
   Package,
   ShoppingBag,
   ShoppingCart,
@@ -9,6 +12,7 @@ import {
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -18,6 +22,7 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { signOut } from '@/lib/auth';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -26,8 +31,10 @@ const navItems = [
   { to: '/orders', label: 'Orders', icon: ShoppingCart },
 ] as const;
 
-export function AppSidebar() {
+export function AppSidebar({ admin }: { admin: Admin }) {
   const { pathname } = useLocation();
+  const router = useRouter();
+  const [signOutError, setSignOutError] = useState<string>();
   // On phones the sidebar is a slide-over sheet: close it after picking a page.
   const { setOpenMobile } = useSidebar();
   const closeOnMobile = () => setOpenMobile(false);
@@ -75,6 +82,42 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <p className="truncate px-2 pb-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+              {admin.email}
+            </p>
+            <SidebarMenuButton
+              tooltip="Sign out"
+              onClick={async () => {
+                setSignOutError(undefined);
+                try {
+                  await signOut();
+                } catch {
+                  setSignOutError(
+                    "Couldn't sign out: the server can't be reached. Try again.",
+                  );
+                  return;
+                }
+                // Re-runs the sign-in check, which sends this page to /sign-in.
+                await router.invalidate();
+              }}
+            >
+              <LogOut />
+              <span>Sign out</span>
+            </SidebarMenuButton>
+            {signOutError && (
+              <p
+                role="alert"
+                className="px-2 pt-1 text-xs text-destructive group-data-[collapsible=icon]:hidden"
+              >
+                {signOutError}
+              </p>
+            )}
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

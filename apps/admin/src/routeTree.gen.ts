@@ -9,91 +9,107 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as OrdersRouteImport } from './routes/orders'
-import { Route as ProductsIndexRouteImport } from './routes/products.index'
-import { Route as ProductsProductIdRouteImport } from './routes/products.$productId'
-import { Route as ProductsNewRouteImport } from './routes/products.new'
-import { Route as ShopsIndexRouteImport } from './routes/shops.index'
-import { Route as ShopsShopIdRouteImport } from './routes/shops.$shopId'
-import { Route as ShopsNewRouteImport } from './routes/shops.new'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppOrdersRouteImport } from './routes/_app/orders'
+import { Route as AppProductsIndexRouteImport } from './routes/_app/products.index'
+import { Route as AppProductsProductIdRouteImport } from './routes/_app/products.$productId'
+import { Route as AppProductsNewRouteImport } from './routes/_app/products.new'
+import { Route as AppShopsIndexRouteImport } from './routes/_app/shops.index'
+import { Route as AppShopsShopIdRouteImport } from './routes/_app/shops.$shopId'
+import { Route as AppShopsNewRouteImport } from './routes/_app/shops.new'
 
-const IndexRoute = IndexRouteImport.update({
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const OrdersRoute = OrdersRouteImport.update({
+const AppOrdersRoute = AppOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ProductsIndexRoute = ProductsIndexRouteImport.update({
+const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
   id: '/products/',
   path: '/products/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ProductsProductIdRoute = ProductsProductIdRouteImport.update({
+const AppProductsProductIdRoute = AppProductsProductIdRouteImport.update({
   id: '/products/$productId',
   path: '/products/$productId',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ProductsNewRoute = ProductsNewRouteImport.update({
+const AppProductsNewRoute = AppProductsNewRouteImport.update({
   id: '/products/new',
   path: '/products/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ShopsIndexRoute = ShopsIndexRouteImport.update({
+const AppShopsIndexRoute = AppShopsIndexRouteImport.update({
   id: '/shops/',
   path: '/shops/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ShopsShopIdRoute = ShopsShopIdRouteImport.update({
+const AppShopsShopIdRoute = AppShopsShopIdRouteImport.update({
   id: '/shops/$shopId',
   path: '/shops/$shopId',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ShopsNewRoute = ShopsNewRouteImport.update({
+const AppShopsNewRoute = AppShopsNewRouteImport.update({
   id: '/shops/new',
   path: '/shops/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/orders': typeof OrdersRoute
-  '/products/$productId': typeof ProductsProductIdRoute
-  '/products/new': typeof ProductsNewRoute
-  '/shops/$shopId': typeof ShopsShopIdRoute
-  '/shops/new': typeof ShopsNewRoute
-  '/products/': typeof ProductsIndexRoute
-  '/shops/': typeof ShopsIndexRoute
+  '/': typeof AppIndexRoute
+  '/sign-in': typeof SignInRoute
+  '/orders': typeof AppOrdersRoute
+  '/products/$productId': typeof AppProductsProductIdRoute
+  '/products/new': typeof AppProductsNewRoute
+  '/shops/$shopId': typeof AppShopsShopIdRoute
+  '/shops/new': typeof AppShopsNewRoute
+  '/products/': typeof AppProductsIndexRoute
+  '/shops/': typeof AppShopsIndexRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/orders': typeof OrdersRoute
-  '/products/$productId': typeof ProductsProductIdRoute
-  '/products/new': typeof ProductsNewRoute
-  '/shops/$shopId': typeof ShopsShopIdRoute
-  '/shops/new': typeof ShopsNewRoute
-  '/products': typeof ProductsIndexRoute
-  '/shops': typeof ShopsIndexRoute
+  '/sign-in': typeof SignInRoute
+  '/orders': typeof AppOrdersRoute
+  '/': typeof AppIndexRoute
+  '/products/$productId': typeof AppProductsProductIdRoute
+  '/products/new': typeof AppProductsNewRoute
+  '/shops/$shopId': typeof AppShopsShopIdRoute
+  '/shops/new': typeof AppShopsNewRoute
+  '/products': typeof AppProductsIndexRoute
+  '/shops': typeof AppShopsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/orders': typeof OrdersRoute
-  '/products/$productId': typeof ProductsProductIdRoute
-  '/products/new': typeof ProductsNewRoute
-  '/shops/$shopId': typeof ShopsShopIdRoute
-  '/shops/new': typeof ShopsNewRoute
-  '/products/': typeof ProductsIndexRoute
-  '/shops/': typeof ShopsIndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/sign-in': typeof SignInRoute
+  '/_app/orders': typeof AppOrdersRoute
+  '/_app/': typeof AppIndexRoute
+  '/_app/products/$productId': typeof AppProductsProductIdRoute
+  '/_app/products/new': typeof AppProductsNewRoute
+  '/_app/shops/$shopId': typeof AppShopsShopIdRoute
+  '/_app/shops/new': typeof AppShopsNewRoute
+  '/_app/products/': typeof AppProductsIndexRoute
+  '/_app/shops/': typeof AppShopsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/sign-in'
     | '/orders'
     | '/products/$productId'
     | '/products/new'
@@ -103,8 +119,9 @@ export interface FileRouteTypes {
     | '/shops/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
+    | '/sign-in'
     | '/orders'
+    | '/'
     | '/products/$productId'
     | '/products/new'
     | '/shops/$shopId'
@@ -113,97 +130,125 @@ export interface FileRouteTypes {
     | '/shops'
   id:
     | '__root__'
-    | '/'
-    | '/orders'
-    | '/products/$productId'
-    | '/products/new'
-    | '/shops/$shopId'
-    | '/shops/new'
-    | '/products/'
-    | '/shops/'
+    | '/_app'
+    | '/sign-in'
+    | '/_app/orders'
+    | '/_app/'
+    | '/_app/products/$productId'
+    | '/_app/products/new'
+    | '/_app/shops/$shopId'
+    | '/_app/shops/new'
+    | '/_app/products/'
+    | '/_app/shops/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  OrdersRoute: typeof OrdersRoute
-  ProductsProductIdRoute: typeof ProductsProductIdRoute
-  ProductsNewRoute: typeof ProductsNewRoute
-  ShopsShopIdRoute: typeof ShopsShopIdRoute
-  ShopsNewRoute: typeof ShopsNewRoute
-  ProductsIndexRoute: typeof ProductsIndexRoute
-  ShopsIndexRoute: typeof ShopsIndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  SignInRoute: typeof SignInRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/': {
+      id: '/_app/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/orders': {
-      id: '/orders'
+    '/_app/orders': {
+      id: '/_app/orders'
       path: '/orders'
       fullPath: '/orders'
-      preLoaderRoute: typeof OrdersRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppOrdersRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/products/': {
-      id: '/products/'
+    '/_app/products/': {
+      id: '/_app/products/'
       path: '/products'
       fullPath: '/products/'
-      preLoaderRoute: typeof ProductsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppProductsIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/products/$productId': {
-      id: '/products/$productId'
+    '/_app/products/$productId': {
+      id: '/_app/products/$productId'
       path: '/products/$productId'
       fullPath: '/products/$productId'
-      preLoaderRoute: typeof ProductsProductIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppProductsProductIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/products/new': {
-      id: '/products/new'
+    '/_app/products/new': {
+      id: '/_app/products/new'
       path: '/products/new'
       fullPath: '/products/new'
-      preLoaderRoute: typeof ProductsNewRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppProductsNewRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/shops/': {
-      id: '/shops/'
+    '/_app/shops/': {
+      id: '/_app/shops/'
       path: '/shops'
       fullPath: '/shops/'
-      preLoaderRoute: typeof ShopsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppShopsIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/shops/$shopId': {
-      id: '/shops/$shopId'
+    '/_app/shops/$shopId': {
+      id: '/_app/shops/$shopId'
       path: '/shops/$shopId'
       fullPath: '/shops/$shopId'
-      preLoaderRoute: typeof ShopsShopIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppShopsShopIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/shops/new': {
-      id: '/shops/new'
+    '/_app/shops/new': {
+      id: '/_app/shops/new'
       path: '/shops/new'
       fullPath: '/shops/new'
-      preLoaderRoute: typeof ShopsNewRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppShopsNewRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
+interface AppRouteChildren {
+  AppOrdersRoute: typeof AppOrdersRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppProductsProductIdRoute: typeof AppProductsProductIdRoute
+  AppProductsNewRoute: typeof AppProductsNewRoute
+  AppShopsShopIdRoute: typeof AppShopsShopIdRoute
+  AppShopsNewRoute: typeof AppShopsNewRoute
+  AppProductsIndexRoute: typeof AppProductsIndexRoute
+  AppShopsIndexRoute: typeof AppShopsIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppOrdersRoute: AppOrdersRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppProductsProductIdRoute: AppProductsProductIdRoute,
+  AppProductsNewRoute: AppProductsNewRoute,
+  AppShopsShopIdRoute: AppShopsShopIdRoute,
+  AppShopsNewRoute: AppShopsNewRoute,
+  AppProductsIndexRoute: AppProductsIndexRoute,
+  AppShopsIndexRoute: AppShopsIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  OrdersRoute: OrdersRoute,
-  ProductsProductIdRoute: ProductsProductIdRoute,
-  ProductsNewRoute: ProductsNewRoute,
-  ShopsShopIdRoute: ShopsShopIdRoute,
-  ShopsNewRoute: ShopsNewRoute,
-  ProductsIndexRoute: ProductsIndexRoute,
-  ShopsIndexRoute: ShopsIndexRoute,
+  AppRoute: AppRouteWithChildren,
+  SignInRoute: SignInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
