@@ -43,12 +43,9 @@ export function ProductForm({ product }: { product?: Product }) {
   const navigate = useNavigate();
   const { data: products } = useSuspenseQuery(productsQuery());
   const { data: shops } = useSuspenseQuery(shopsQuery());
-  const { data: archivedShops } = useSuspenseQuery(shopsQuery('archived'));
 
-  // Active shops can be ticked. Archived shops this product is already in
-  // stay listed so they can be unticked (they can't get new products), and
-  // so do ids of shops that no longer exist.
-  const linked = product?.shopIds ?? [];
+  // Saved links to shops that no longer exist stay listed (as "Unknown
+  // shop") so they can be unticked instead of being kept invisibly.
   const shopOptions = [
     ...shops.map((shop) => ({
       id: shop.id,
@@ -56,18 +53,8 @@ export function ProductForm({ product }: { product?: Product }) {
       hint: SHOP_TYPE_LABELS[shop.type],
       known: true,
     })),
-    ...archivedShops
-      .filter((shop) => linked.includes(shop.id))
-      .map((shop) => ({
-        id: shop.id,
-        label: shop.name,
-        hint: 'archived',
-        known: true,
-      })),
-    ...linked
-      .filter(
-        (id) => ![...shops, ...archivedShops].some((shop) => shop.id === id),
-      )
+    ...(product?.shopIds ?? [])
+      .filter((id) => !shops.some((shop) => shop.id === id))
       .map((id) => ({ id, label: 'Unknown shop', hint: id, known: false })),
   ];
 
@@ -139,10 +126,7 @@ export function ProductForm({ product }: { product?: Product }) {
             <form.Field
               name="sku"
               validators={{
-                // Only active products must have distinct SKUs (the API's
-                // rule), so an archived one may keep a SKU taken meanwhile.
                 onChange: ({ value }) =>
-                  !product?.archivedAt &&
                   products.some(
                     (other) =>
                       other.id !== product?.id &&

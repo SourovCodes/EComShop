@@ -51,7 +51,5 @@ export type ProductInputData = z.output<typeof productInputSchema>;
 export const productSchema = productInputSchema.extend({
   id: z.string().min(1),
   stock: z.number().int(),
-  /** When an admin archived it (ISO 8601), or null while it is active. */
-  archivedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type Product = z.infer<typeof productSchema>;

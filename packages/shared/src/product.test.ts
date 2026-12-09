@@ -99,7 +99,6 @@ describe('productSchema', () => {
         ...valid,
         id: 'p1',
         stock: -2,
-        archivedAt: null,
       }).success,
     ).toBe(true);
   });

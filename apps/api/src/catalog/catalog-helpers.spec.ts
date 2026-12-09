@@ -1,5 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
-import { parseArchived } from './archived-query.js';
 import { pgConstraint, pgErrorCode } from './db-errors.js';
 
 describe('pgErrorCode', () => {
@@ -27,17 +25,5 @@ describe('pgConstraint', () => {
     });
     expect(pgConstraint(wrapped)).toBe('products_sku_key');
     expect(pgConstraint(new Error('boom'))).toBeUndefined();
-  });
-});
-
-describe('parseArchived', () => {
-  it('defaults to active rows', () => {
-    expect(parseArchived(undefined)).toBe(false);
-    expect(parseArchived('false')).toBe(false);
-    expect(parseArchived('true')).toBe(true);
-  });
-
-  it('refuses anything else', () => {
-    expect(() => parseArchived('yes')).toThrow(BadRequestException);
   });
 });
