@@ -8,7 +8,7 @@ import type { Shop, ShopInputData } from '@ecomshop/shared';
 import { asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { shops, type ShopRow } from '../db/schema.js';
-import { pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
+import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
 
 @Injectable()
 export class ShopsService {
@@ -73,7 +73,10 @@ export class ShopsService {
     try {
       return await query();
     } catch (error) {
-      if (pgErrorCode(error) === UNIQUE_VIOLATION) {
+      if (
+        pgErrorCode(error) === UNIQUE_VIOLATION &&
+        pgConstraint(error) === 'shops_domain_key'
+      ) {
         throw new ConflictException('Another shop already uses this domain');
       }
       throw error;

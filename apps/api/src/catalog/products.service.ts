@@ -6,12 +6,18 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { Product, ProductInputData } from '@ecomshop/shared';
-import { asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { products, productShops, type ProductRow } from '../db/schema.js';
+import {
+  products,
+  productShops,
+  shops,
+  type ProductRow,
+} from '../db/schema.js';
 import {
   FOREIGN_KEY_VIOLATION,
   INVALID_TEXT_REPRESENTATION,
+  pgConstraint,
   pgErrorCode,
   UNIQUE_VIOLATION,
 } from './db-errors.js';
@@ -24,17 +30,25 @@ export class ProductsService {
 
   /** Active products, or only archived ones; by name. */
   async list(archived = false): Promise<Product[]> {
+    const which = archived
+      ? isNotNull(products.archivedAt)
+      : isNull(products.archivedAt);
     const rows = await this.db
       .select()
       .from(products)
-      .where(
-        archived ? isNotNull(products.archivedAt) : isNull(products.archivedAt),
-      )
+      .where(which)
       .orderBy(asc(products.name));
-    const shopIds = await this.shopIdsOf(
-      this.db,
-      rows.map((row) => row.id),
-    );
+    // The links of the same products, by a join rather than a list of ids.
+    const links = await this.db
+      .select({
+        productId: productShops.productId,
+        shopId: productShops.shopId,
+      })
+      .from(productShops)
+      .innerJoin(products, eq(products.id, productShops.productId))
+      .where(which)
+      .orderBy(asc(productShops.shopId));
+    const shopIds = groupByProduct(links);
     return rows.map((row) => toProduct(row, shopIds.get(row.id) ?? []));
   }
 
@@ -49,6 +63,7 @@ export class ProductsService {
           .insert(products)
           .values(toColumns(input))
           .returning();
+        await this.refuseArchivedShops(tx, input.shopIds);
         await this.link(tx, row.id, input.shopIds);
         return toProduct(row, [...input.shopIds].sort());
       }),
@@ -65,7 +80,16 @@ export class ProductsService {
           .where(eq(products.id, id))
           .returning();
         if (!row) throw notFound();
-        await tx.delete(productShops).where(eq(productShops.productId, id));
+        // Links that already exist may stay, even to an archived shop.
+        const removed = await tx
+          .delete(productShops)
+          .where(eq(productShops.productId, id))
+          .returning({ shopId: productShops.shopId });
+        const kept = new Set(removed.map((link) => link.shopId));
+        await this.refuseArchivedShops(
+          tx,
+          input.shopIds.filter((shopId) => !kept.has(shopId)),
+        );
         await this.link(tx, id, input.shopIds);
         return toProduct(row, [...input.shopIds].sort());
       }),
@@ -99,8 +123,23 @@ export class ProductsService {
   private async read(db: Db, id: string): Promise<Product> {
     const [row] = await db.select().from(products).where(eq(products.id, id));
     if (!row) throw notFound();
-    const shopIds = await this.shopIdsOf(db, [id]);
-    return toProduct(row, shopIds.get(id) ?? []);
+    return toProduct(row, await this.shopIdsOf(db, id));
+  }
+
+  /** New links go only to active shops: archived ones are hidden. */
+  private async refuseArchivedShops(db: Db, shopIds: string[]) {
+    if (shopIds.length === 0) return;
+    const archived = await db
+      .select({ name: shops.name })
+      .from(shops)
+      .where(and(inArray(shops.id, shopIds), isNotNull(shops.archivedAt)));
+    if (archived.length > 0) {
+      throw new BadRequestException(
+        `Archived shops can't get new products: ${archived
+          .map((shop) => shop.name)
+          .join(', ')}`,
+      );
+    }
   }
 
   private async link(db: Db, productId: string, shopIds: string[]) {
@@ -110,19 +149,14 @@ export class ProductsService {
       .values(shopIds.map((shopId) => ({ productId, shopId })));
   }
 
-  /** Shop ids per product, sorted so answers don't depend on insert order. */
-  private async shopIdsOf(db: Db, ids: string[]) {
-    const byProduct = new Map<string, string[]>();
-    if (ids.length === 0) return byProduct;
+  /** One product's shop ids, sorted so answers don't depend on insert order. */
+  private async shopIdsOf(db: Db, productId: string): Promise<string[]> {
     const links = await db
-      .select()
+      .select({ shopId: productShops.shopId })
       .from(productShops)
-      .where(inArray(productShops.productId, ids))
+      .where(eq(productShops.productId, productId))
       .orderBy(asc(productShops.shopId));
-    for (const { productId, shopId } of links) {
-      byProduct.set(productId, [...(byProduct.get(productId) ?? []), shopId]);
-    }
-    return byProduct;
+    return links.map((link) => link.shopId);
   }
 
   private async write<T>(query: () => Promise<T>): Promise<T> {
@@ -130,7 +164,10 @@ export class ProductsService {
       return await query();
     } catch (error) {
       const code = pgErrorCode(error);
-      if (code === UNIQUE_VIOLATION) {
+      if (
+        code === UNIQUE_VIOLATION &&
+        pgConstraint(error) === 'products_sku_key'
+      ) {
         throw new ConflictException('Another product already uses this SKU');
       }
       if (
@@ -146,6 +183,14 @@ export class ProductsService {
 
 function notFound() {
   return new NotFoundException('Product not found');
+}
+
+function groupByProduct(links: { productId: string; shopId: string }[]) {
+  const byProduct = new Map<string, string[]>();
+  for (const { productId, shopId } of links) {
+    byProduct.set(productId, [...(byProduct.get(productId) ?? []), shopId]);
+  }
+  return byProduct;
 }
 
 function toColumns(input: ProductInputData) {

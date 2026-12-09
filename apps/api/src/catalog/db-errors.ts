@@ -11,6 +11,19 @@ export function pgErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+/** The constraint or index a failed query broke, if PostgreSQL named one. */
+export function pgConstraint(error: unknown): string | undefined {
+  for (let current = error; current instanceof Object;) {
+    const { constraint, cause } = current as {
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (typeof constraint === 'string') return constraint;
+    current = cause;
+  }
+  return undefined;
+}
+
 /** A unique index refused the row (e.g. a domain or SKU already in use). */
 export const UNIQUE_VIOLATION = '23505';
 /** A foreign key points at no row (e.g. an unknown shop id). */

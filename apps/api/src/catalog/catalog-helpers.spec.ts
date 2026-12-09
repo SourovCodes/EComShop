@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { parseArchived } from './archived-query.js';
-import { pgErrorCode } from './db-errors.js';
+import { pgConstraint, pgErrorCode } from './db-errors.js';
 
 describe('pgErrorCode', () => {
   it('reads the code on the error or on a wrapped cause', () => {
@@ -14,6 +14,19 @@ describe('pgErrorCode', () => {
   it('is undefined for errors without a code', () => {
     expect(pgErrorCode(new Error('boom'))).toBeUndefined();
     expect(pgErrorCode(undefined)).toBeUndefined();
+  });
+});
+
+describe('pgConstraint', () => {
+  it('reads the constraint name on the error or a wrapped cause', () => {
+    const wrapped = new Error('Failed query', {
+      cause: Object.assign(new Error('duplicate key'), {
+        code: '23505',
+        constraint: 'products_sku_key',
+      }),
+    });
+    expect(pgConstraint(wrapped)).toBe('products_sku_key');
+    expect(pgConstraint(new Error('boom'))).toBeUndefined();
   });
 });
 

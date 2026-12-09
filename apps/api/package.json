@@ -19,8 +19,8 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:generate": "pnpm --filter @ecomshop/shared build && drizzle-kit generate",
+    "db:migrate": "pnpm --filter @ecomshop/shared build && drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

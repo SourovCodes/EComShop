@@ -1,13 +1,11 @@
-import { join } from 'node:path';
 import {
   BadRequestException,
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import { products, shops } from '../db/schema.js';
 import { ProductsService } from './products.service.js';
@@ -47,9 +45,6 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: url });
     db = drizzle({ client: pool });
-    await migrate(db, {
-      migrationsFolder: join(import.meta.dirname, '..', '..', 'drizzle'),
-    });
     shopsService = new ShopsService(db);
     productsService = new ProductsService(db);
   });
@@ -134,9 +129,26 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
       (await productsService.list()).find((p) => p.id === created.id)?.shopIds,
     ).toEqual([b.id]);
 
-    // An archived shop keeps the link.
+    // An archived shop keeps its links, also through an edit…
     await shopsService.archive(b.id);
     expect((await productsService.get(created.id)).shopIds).toEqual([b.id]);
+    await productsService.update(created.id, product('p1', [a.id, b.id]));
+    expect((await productsService.get(created.id)).shopIds).toEqual(
+      [a.id, b.id].sort(),
+    );
+    // …but gets no new ones.
+    await expect(productsService.create(product('p4', [b.id]))).rejects.toThrow(
+      BadRequestException,
+    );
+    await productsService.update(created.id, product('p1', [a.id]));
+    await expect(
+      productsService.update(created.id, product('p1', [a.id, b.id])),
+    ).rejects.toThrow(BadRequestException);
+
+    // A shop with products can't be deleted, only archived.
+    await expect(
+      db.delete(shops).where(eq(shops.id, a.id)),
+    ).rejects.toMatchObject({ cause: { code: '23001' } }); // restrict_violation;
   });
 
   it('refuses unknown shops and leaves nothing half-saved', async () => {

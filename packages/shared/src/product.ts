@@ -34,7 +34,10 @@ export const productInputSchema = z.object({
     .nonnegative('Can’t be negative'),
   /** Shops the product is active in; empty means it is sold nowhere. */
   shopIds: z
-    .array(z.string().trim().min(1))
+    .array(
+      // Lower case, as PostgreSQL returns uuids, so duplicates are caught here.
+      z.string().trim().toLowerCase().pipe(z.uuid('Pick a shop from the list')),
+    )
     .refine((ids) => new Set(ids).size === ids.length, 'Each shop only once'),
 });
 export type ProductInput = z.input<typeof productInputSchema>;

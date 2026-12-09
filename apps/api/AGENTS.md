@@ -35,7 +35,7 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 
 - PostgreSQL through Drizzle (`drizzle-orm`, stable 0.45; `@nestjs/drizzle`). `AppModule` registers it from `DATABASE_URL`; inject the client with `@InjectDrizzle()` (type `NodePgDatabase`). Tables live in `src/db/schema.ts`.
 - Connection settings come from `src/db/connection.ts`: `DATABASE_URL`, or the local dev database when it is unset outside production. A password left out of the URL is read from `PGPASSWORD`.
-- Migrations: `pnpm db:generate` writes SQL to `drizzle/` (commit it), `pnpm db:migrate` applies it, `pnpm db:studio` browses data. In production the container runs `dist/db/migrate.js` before the API starts.
+- Migrations: `pnpm db:generate` writes SQL to `drizzle/` (commit it), `pnpm db:migrate` applies it, `pnpm db:studio` browses data. The first two build `packages/shared` first, since `schema.ts` imports its constants. In production the container runs `dist/db/migrate.js` before the API starts.
 - Local database: `docker compose -f docker-compose.dev.yml up -d` from the repo root (port 5432 on 127.0.0.1).
 - `GET /health/live` checks only the process (Docker's healthcheck uses it); `GET /health/ready` also checks the database and returns 503 without it. Both are public, so they never return error details.
 - The e2e test boots `AppModule`; the connection is lazy, so it needs no running database unless a test queries it.
@@ -53,5 +53,5 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - `src/catalog/`: `/shops` and `/products`, admin only (the global guard). Bodies are validated with `shopInputSchema` and `productInputSchema` from `@ecomshop/shared`, and answers match `Shop` and `Product` there.
 - `GET /shops`, `GET /shops/:id`, `POST /shops`, `PUT /shops/:id` (replaces every field), `POST /shops/:id/archive`, `POST /shops/:id/restore`; the same for `/products`. Ids are UUIDs.
 - Nothing is deleted: archiving sets `archived_at`, and lists show active rows unless called with `?archived=true`. An archived shop or product frees its domain or SKU; restoring it answers 409 if another one took it meanwhile.
-- A product's shops live in `product_shops`; editing a product replaces the list. Prices are in rappen (`price_b2c` includes VAT, `price_b2b` and `price_edu` exclude it). Lists aren't paged yet.
-- `src/catalog/catalog.spec.ts` runs against PostgreSQL when `DATABASE_URL` is set, like the session store test.
+- A product's shops live in `product_shops`; editing a product replaces the list. Shop ids must be UUIDs. A product can't get a new link to an archived shop (it keeps the ones it had), and a shop with products can't be deleted in the database. Prices are in rappen (`price_b2c` includes VAT, `price_b2b` and `price_edu` exclude it). Lists aren't paged yet.
+- `src/catalog/catalog.spec.ts` runs against PostgreSQL when `DATABASE_URL` is set, like the session store test. `test/migrate-test-db.ts` (Vitest `globalSetup`) applies the migrations once before them.

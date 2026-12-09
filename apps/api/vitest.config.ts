@@ -8,5 +8,8 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    // Applies the migrations once, before any test file runs, when
+    // DATABASE_URL points at a PostgreSQL for the database tests.
+    globalSetup: ['./test/migrate-test-db.ts'],
   },
 });

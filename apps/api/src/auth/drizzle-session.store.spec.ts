@@ -1,9 +1,7 @@
-import { join } from 'node:path';
 import { AuthenticationStorage } from '@nestjs/authentication';
 import { authenticationStoreContract } from '@nestjs/authentication/testing';
 import { eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import { adminUsers } from '../db/schema.js';
 import { DrizzleSessionStore } from './drizzle-session.store.js';
@@ -20,9 +18,6 @@ describe.skipIf(!url)('DrizzleSessionStore (PostgreSQL)', () => {
   beforeAll(async () => {
     pool = new Pool({ connectionString: url });
     db = drizzle({ client: pool });
-    await migrate(db, {
-      migrationsFolder: join(import.meta.dirname, '..', '..', 'drizzle'),
-    });
   });
 
   afterAll(async () => {

@@ -133,7 +133,10 @@ export const products = pgTable(
   ],
 );
 
-/** Which shops a product is active in. Archiving keeps the links. */
+/**
+ * Which shops a product is active in. Archiving keeps the links. A shop
+ * with products can't be deleted (shops are archived, not deleted).
+ */
 export const productShops = pgTable(
   'product_shops',
   {
@@ -142,7 +145,7 @@ export const productShops = pgTable(
       .references(() => products.id, { onDelete: 'cascade' }),
     shopId: uuid('shop_id')
       .notNull()
-      .references(() => shops.id, { onDelete: 'cascade' }),
+      .references(() => shops.id, { onDelete: 'restrict' }),
   },
   (table) => [
     primaryKey({ columns: [table.productId, table.shopId] }),

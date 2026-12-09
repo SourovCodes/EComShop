@@ -4,7 +4,7 @@ import type { Product, Shop } from '@ecomshop/shared';
 
 export const sampleShops: Shop[] = [
   {
-    id: 'shop-home',
+    id: '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
     archivedAt: null,
     name: 'Home Shop',
     type: 'b2c',
@@ -14,7 +14,7 @@ export const sampleShops: Shop[] = [
     footerVariant: 'default',
   },
   {
-    id: 'shop-office',
+    id: '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
     archivedAt: null,
     name: 'Office Supply',
     type: 'b2b',
@@ -24,7 +24,7 @@ export const sampleShops: Shop[] = [
     footerVariant: 'default',
   },
   {
-    id: 'shop-school',
+    id: '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
     archivedAt: null,
     name: 'School Store',
     type: 'edu',
@@ -44,7 +44,11 @@ export const sampleProducts: Product[] = [
     description: '',
     prices: { b2c: 1290, b2b: 990, edu: 850 },
     stock: 240,
-    shopIds: ['shop-home', 'shop-office', 'shop-school'],
+    shopIds: [
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
+    ],
   },
   {
     id: 'p2',
@@ -54,7 +58,10 @@ export const sampleProducts: Product[] = [
     description: '',
     prices: { b2c: 1490, b2b: 1150, edu: 990 },
     stock: 18,
-    shopIds: ['shop-office', 'shop-school'],
+    shopIds: [
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
+    ],
   },
   {
     id: 'p3',
@@ -64,7 +71,10 @@ export const sampleProducts: Product[] = [
     description: '',
     prices: { b2c: 5900, b2b: 4790, edu: 4500 },
     stock: 0,
-    shopIds: ['shop-home', 'shop-office'],
+    shopIds: [
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
+    ],
   },
   {
     id: 'p4',
@@ -74,7 +84,7 @@ export const sampleProducts: Product[] = [
     description: '',
     prices: { b2c: 3490, b2b: 2890, edu: 2490 },
     stock: 75,
-    shopIds: ['shop-school'],
+    shopIds: ['0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03'],
   },
   {
     id: 'p5',
@@ -84,7 +94,11 @@ export const sampleProducts: Product[] = [
     description: '',
     prices: { b2c: 7900, b2b: 6490, edu: 5990 },
     stock: 9,
-    shopIds: ['shop-home', 'shop-office', 'shop-school'],
+    shopIds: [
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
+    ],
   },
   {
     id: 'p6',
@@ -94,7 +108,10 @@ export const sampleProducts: Product[] = [
     description: '',
     prices: { b2c: 890, b2b: 650, edu: 620 },
     stock: 1200,
-    shopIds: ['shop-office', 'shop-school'],
+    shopIds: [
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
+      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
+    ],
   },
   {
     id: 'p7',
