@@ -42,3 +42,9 @@ Only variables prefixed `VITE_` reach the browser, and they are baked in at buil
 - Forms validate with the shared Zod schemas, then save in `validators.onSubmitAsync`: a 409 goes under its field (domain, SKU), other failures above the buttons as `{ form, fields: {} }` (TanStack Form ignores `form` without `fields`).
 - The cache is cleared on sign-in, sign-out and when a request finds the session gone, so nothing carries over between admins.
 - Sample data lives in the local database only: `pnpm --filter api db:seed`.
+- The products list keeps its search, filters, sort and page in the URL (`validateSearch`; helpers and `LOW_STOCK` in `@/components/products/product-list`, tested with Vitest: `pnpm --filter admin test`). It filters, sorts and pages in the browser, 50 a page; the API still sends every product. Leaving a product (Save, Cancel, breadcrumb) returns to the list as it was (`lastListSearch`). The dashboard counts link to filtered lists; the dashboard waits only for the shops and fills the product counts in when the list arrives.
+
+## Layout
+
+- Breadcrumbs in the top bar come from each route's `staticData`: `crumb` (a name, or a function of the loader's data) and `section` (`products` / `shops`); see `@/components/layout/breadcrumbs`. Give every new page one.
+- After a save, show a short notice with `toast.success(...)` from `sonner` (the `<Toaster />` is in `__root.tsx`); errors stay inline in the form.

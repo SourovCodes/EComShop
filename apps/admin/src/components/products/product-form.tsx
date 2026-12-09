@@ -36,6 +36,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { productsQuery, saveProduct } from '@/lib/catalog';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { Link } from '@tanstack/react-router';
+import { toast } from 'sonner';
+import { lastListSearch } from '@/components/products/product-list';
 
 const noText = { b2c: '', b2b: '', edu: '' };
 
@@ -81,16 +83,26 @@ export function ProductForm({ product }: { product?: Product }) {
         }
       },
     },
-    // Show the first version whose fields hold an error (e.g. no B2C title).
+    // Show the first version whose fields hold an error (e.g. no title),
+    // then bring the first field with an error into view: Save may have
+    // been pressed in the sticky bar, far from it.
     onSubmitInvalid: ({ formApi }) => {
       const first = SHOP_TYPES.find((type) =>
         showsError(formApi.state.fieldMeta, type, true),
       );
       if (first) setTab(first);
+      requestAnimationFrame(() => {
+        const field = document.querySelector<HTMLElement>(
+          'form [aria-invalid="true"]',
+        );
+        field?.scrollIntoView({ block: 'center' });
+        field?.focus({ preventScroll: true });
+      });
     },
     onSubmit: async () => {
       markSaved();
-      await navigate({ to: '/products' });
+      toast.success(product ? 'Product saved' : 'Product created');
+      await navigate({ to: '/products', search: lastListSearch() });
     },
   });
 
@@ -426,24 +438,29 @@ export function ProductForm({ product }: { product?: Product }) {
               )}
             </form.Field>
 
-            <div className="flex gap-2">
-              <form.Subscribe selector={(state) => state.isSubmitting}>
-                {(isSubmitting) => (
-                  <Button type="submit" disabled={isSubmitting}>
-                    {product ? 'Save changes' : 'Create product'}
-                  </Button>
-                )}
+            {/* Stays in view at the bottom while the long form scrolls, with
+                a failed save's message, so it shows wherever Save was pressed. */}
+            <div className="sticky bottom-0 z-10 -mx-6 space-y-2 border-t bg-background/95 px-6 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
+              <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+                {(error) => <FormError error={error} />}
               </form.Subscribe>
-              <Link
-                to="/products"
-                className={buttonVariants({ variant: 'outline' })}
-              >
-                Cancel
-              </Link>
+              <div className="flex gap-2">
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                  {(isSubmitting) => (
+                    <Button type="submit" disabled={isSubmitting}>
+                      {product ? 'Save changes' : 'Create product'}
+                    </Button>
+                  )}
+                </form.Subscribe>
+                <Link
+                  to="/products"
+                  search={lastListSearch()}
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  Cancel
+                </Link>
+              </div>
             </div>
-            <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
-              {(error) => <FormError error={error} />}
-            </form.Subscribe>
           </FieldGroup>
         )}
       </form.Subscribe>

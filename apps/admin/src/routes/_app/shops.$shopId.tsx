@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { displayDomain } from '@ecomshop/shared';
+import { displayDomain, type Shop } from '@ecomshop/shared';
 import { PageHeader } from '@/components/layout/page-header';
 import { ShopForm } from '@/components/shops/shop-form';
 import { loadOrNotFound, shopQuery, shopsQuery } from '@/lib/catalog';
@@ -26,6 +26,10 @@ export const Route = createFileRoute('/_app/shops/$shopId')({
       }
     />
   ),
+  staticData: {
+    section: 'shops',
+    crumb: (data) => (data as [Shop, Shop[]])[0].name,
+  },
   component: EditShopPage,
 });
 
