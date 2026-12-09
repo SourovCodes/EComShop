@@ -29,7 +29,7 @@ export const productInputSchema = z.object({
   prices: productPricesSchema,
   /** Shared by all shops. */
   stock: z
-    .number()
+    .number({ error: 'Enter a whole number' })
     .int('Must be a whole number')
     .nonnegative('Can’t be negative'),
   /** Shops the product is active in; empty means it is sold nowhere. */
