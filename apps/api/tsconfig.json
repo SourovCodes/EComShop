@@ -3,6 +3,8 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": ".",
+    // Lets scripts/ (run by Node directly) import .ts files.
+    "rewriteRelativeImportExtensions": true,
     "types": ["vitest/globals", "node"]
   }
 }

@@ -17,7 +17,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 
 ## Commands (from the repo root)
 
-- `pnpm dev`: run everything (builds `packages/shared` first). `pnpm --filter api db:seed` adds sample shops and products to the local database (it refuses any other). The API connects to the local database from `docker compose -f docker-compose.dev.yml up -d`; it starts without it, but `/health/ready` and queries fail until it runs.
+- `pnpm dev`: run everything (builds `packages/shared` first). `pnpm --filter api db:seed` adds sample shops and products to the local database (it refuses any other). `pnpm --filter api db:import-products <file.xlsx>` replaces the local products with a Kontor export's. The API connects to the local database from `docker compose -f docker-compose.dev.yml up -d`; it starts without it, but `/health/ready` and queries fail until it runs.
 - `pnpm build` / `pnpm lint` / `pnpm check-types` / `pnpm test`
 - `pnpm format` / `pnpm format:check`: Prettier, configured once at the root
 - One app: `pnpm turbo run dev --filter=api`, `pnpm turbo run build --filter=admin` (go through turbo so `packages/shared` is built first; plain `pnpm --filter api dev` skips that)

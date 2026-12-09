@@ -22,7 +22,8 @@
     "db:generate": "pnpm --filter @ecomshop/shared build && drizzle-kit generate",
     "db:migrate": "pnpm --filter @ecomshop/shared build && drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "db:seed": "node scripts/seed.ts"
+    "db:seed": "node scripts/seed.ts",
+    "db:import-products": "node scripts/import-products.ts"
   },
   "dependencies": {
     "@ecomshop/shared": "workspace:*",
@@ -55,6 +56,7 @@
     "drizzle-kit": "^0.31.11",
     "oxlint": "^1.58.0",
     "oxlint-tsgolint": "^7.0.2001",
+    "read-excel-file": "^9.3.25",
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
     "typescript": "^6.0.2",
