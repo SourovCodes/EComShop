@@ -11,6 +11,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  // Import aliases come from the tsconfig "paths" (e.g. @/ → src/).
+  resolve: { tsconfigPaths: true },
   server: {
     port: 5173,
     strictPort: true,
