@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import {
+  PRICES_INCLUDE_VAT,
+  SHOP_TYPES,
+  type ShopType,
+} from '@ecomshop/shared';
 import { createFileRoute } from '@tanstack/react-router';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -18,6 +23,11 @@ export const Route = createFileRoute('/products')({
 });
 
 const LOW_STOCK = 20;
+const SHOP_TYPE_LABELS: Record<ShopType, string> = {
+  b2c: 'B2C',
+  b2b: 'B2B',
+  edu: 'Edu',
+};
 const shopNames = new Map(sampleShops.map((shop) => [shop.id, shop.name]));
 
 function ProductsPage() {
@@ -55,9 +65,14 @@ function ProductsPage() {
           <TableHeader>
             <TableRow>
               <TableHead>Product</TableHead>
-              <TableHead className="text-right">B2C price</TableHead>
-              <TableHead className="text-right">B2B price</TableHead>
-              <TableHead className="text-right">Edu price</TableHead>
+              {SHOP_TYPES.map((type) => (
+                <TableHead key={type} className="text-right">
+                  <div>{SHOP_TYPE_LABELS[type]} price</div>
+                  <div className="text-xs font-normal text-muted-foreground">
+                    {PRICES_INCLUDE_VAT[type] ? 'incl. VAT' : 'excl. VAT'}
+                  </div>
+                </TableHead>
+              ))}
               <TableHead className="text-right">Stock</TableHead>
               <TableHead>Active in</TableHead>
             </TableRow>
@@ -71,15 +86,11 @@ function ProductsPage() {
                     {product.sku}
                   </div>
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatChf(product.prices.b2c)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatChf(product.prices.b2b)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatChf(product.prices.edu)}
-                </TableCell>
+                {SHOP_TYPES.map((type) => (
+                  <TableCell key={type} className="text-right tabular-nums">
+                    {formatChf(product.prices[type])}
+                  </TableCell>
+                ))}
                 <TableCell className="text-right">
                   <StockBadge stock={product.stock} />
                 </TableCell>

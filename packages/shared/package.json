@@ -16,12 +16,17 @@
     "build": "tsc",
     "dev": "tsc --watch --preserveWatchOutput",
     "lint": "oxlint",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@ecomshop/oxlint-config": "workspace:*",
     "@ecomshop/typescript-config": "workspace:*",
     "oxlint": "^1.94.0",
-    "typescript": "^6.0.2"
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }
