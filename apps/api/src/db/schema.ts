@@ -100,25 +100,29 @@ export const products = pgTable(
   'products',
   {
     id: uuid().primaryKey().defaultRandom(),
-    /** Upper case, as productInputSchema stores it. */
+    /** Upper case letters, digits, - and _, as productInputSchema stores it. */
     sku: text().notNull(),
-    // Texts in three versions, one per shop type; B2B and Edu may be empty,
-    // meaning "use the B2C one" (productText in shared).
-    nameB2c: text('name_b2c').notNull(),
+    // Texts in three versions, one per shop type. Any may be empty, meaning
+    // "show the first filled one: B2C, B2B, Edu" (productText in shared);
+    // at least one title is filled in.
+    nameB2c: text('name_b2c').notNull().default(''),
     nameB2b: text('name_b2b').notNull().default(''),
     nameEdu: text('name_edu').notNull().default(''),
     shortDescriptionB2c: text('short_description_b2c').notNull().default(''),
     shortDescriptionB2b: text('short_description_b2b').notNull().default(''),
     shortDescriptionEdu: text('short_description_edu').notNull().default(''),
-    /** HTML, cleaned by the API (see long-description.ts), as are the others. */
+    /** Descriptions are HTML, cleaned by the API (see description.ts). */
     longDescriptionB2c: text('long_description_b2c').notNull().default(''),
     longDescriptionB2b: text('long_description_b2b').notNull().default(''),
     longDescriptionEdu: text('long_description_edu').notNull().default(''),
     active: boolean().notNull().default(false),
-    /** In rappen. B2C includes VAT; B2B and education exclude it. */
-    priceB2c: integer('price_b2c').notNull(),
-    priceB2b: integer('price_b2b').notNull(),
-    priceEdu: integer('price_edu').notNull(),
+    /**
+     * In rappen. B2C includes VAT; B2B and education exclude it. null: no
+     * price set, so shops of that type show the product but can't sell it.
+     */
+    priceB2c: integer('price_b2c'),
+    priceB2b: integer('price_b2b'),
+    priceEdu: integer('price_edu'),
     /** Shared by all shops; may go below zero when two orders race. */
     stock: integer().notNull().default(0),
     createdAt: createdAt(),

@@ -3,9 +3,11 @@ import { useForm, useStore } from '@tanstack/react-form';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
+  htmlTextLength,
   type Product,
   type ProductInput,
   productInputSchema,
+  SHORT_DESCRIPTION_MAX_TEXT,
 } from '@ecomshop/shared';
 import {
   PRICES_INCLUDE_VAT,
@@ -31,7 +33,6 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
 import { productsQuery, saveProduct } from '@/lib/catalog';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { Link } from '@tanstack/react-router';
@@ -43,7 +44,7 @@ const emptyProduct: ProductInput = {
   name: noText,
   shortDescription: noText,
   longDescription: noText,
-  prices: { b2c: Number.NaN, b2b: Number.NaN, edu: Number.NaN },
+  prices: { b2c: null, b2b: null, edu: null },
   stock: 0,
   active: false,
 };
@@ -136,7 +137,7 @@ export function ProductForm({ product }: { product?: Product }) {
                       aria-invalid={errors.length > 0}
                     />
                     <FieldDescription>
-                      Letters and digits with single dashes, e.g. NB-A5-DOT.
+                      Letters, digits, dashes and underscores, e.g. NB-A5_DOT.
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>
@@ -147,8 +148,9 @@ export function ProductForm({ product }: { product?: Product }) {
             <FieldSet>
               <FieldLegend>Title and descriptions</FieldLegend>
               <FieldDescription>
-                One version per shop type. B2B and Edu fields left empty show
-                the B2C text.
+                One version per shop type, with a title in at least one. A field
+                left empty shows the first filled version: B2C, then B2B, then
+                Edu.
               </FieldDescription>
               <ShallowSubscribe
                 // Only what the tabs show, as flat values compared one by
@@ -157,12 +159,17 @@ export function ProductForm({ product }: { product?: Product }) {
                 store={form.store}
                 selector={(state: typeof form.state) => {
                   const shown = state.submissionAttempts > 0;
+                  const { name, shortDescription, longDescription } =
+                    state.values;
                   return {
-                    b2cName: state.values.name.b2c,
-                    b2cShort: state.values.shortDescription.b2c,
+                    // What an empty field shows instead.
+                    shownName: firstFilled(name),
+                    shortFrom: firstFilledType(shortDescription),
+                    longFrom: firstFilledType(longDescription),
                     b2cInvalid: showsError(state.fieldMeta, 'b2c', shown),
                     b2bInvalid: showsError(state.fieldMeta, 'b2b', shown),
                     eduInvalid: showsError(state.fieldMeta, 'edu', shown),
+                    b2cOwn: hasOwnText(state.values, 'b2c'),
                     b2bOwn: hasOwnText(state.values, 'b2b'),
                     eduOwn: hasOwnText(state.values, 'edu'),
                   };
@@ -185,7 +192,6 @@ export function ProductForm({ product }: { product?: Product }) {
                               <span className="sr-only">, has errors</span>
                             </>
                           ) : (
-                            type !== 'b2c' &&
                             tabState[`${type}Own`] && (
                               <>
                                 <span
@@ -221,16 +227,11 @@ export function ProductForm({ product }: { product?: Product }) {
                                 <Field data-invalid={errors.length > 0}>
                                   <FieldLabel htmlFor={field.name}>
                                     Title
-                                    {type !== 'b2c' && <OptionalHint />}
                                   </FieldLabel>
                                   <Input
                                     id={field.name}
                                     value={field.state.value}
-                                    placeholder={
-                                      type === 'b2c'
-                                        ? undefined
-                                        : tabState.b2cName
-                                    }
+                                    placeholder={tabState.shownName}
                                     onChange={(event) =>
                                       field.handleChange(event.target.value)
                                     }
@@ -251,29 +252,33 @@ export function ProductForm({ product }: { product?: Product }) {
                               );
                               return (
                                 <Field data-invalid={errors.length > 0}>
-                                  <FieldLabel htmlFor={field.name}>
+                                  <FieldLabel
+                                    id={`${field.name}-label`}
+                                    onClick={() =>
+                                      document
+                                        .getElementById(field.name)
+                                        ?.focus()
+                                    }
+                                  >
                                     Short description
                                   </FieldLabel>
-                                  <Textarea
+                                  <RichTextEditor
                                     id={field.name}
-                                    rows={2}
-                                    maxLength={300}
+                                    labelId={`${field.name}-label`}
+                                    size="small"
                                     value={field.state.value}
-                                    placeholder={
-                                      type === 'b2c'
-                                        ? undefined
-                                        : tabState.b2cShort
-                                    }
-                                    onChange={(event) =>
-                                      field.handleChange(event.target.value)
-                                    }
+                                    onChange={field.handleChange}
                                     onBlur={field.handleBlur}
-                                    aria-invalid={errors.length > 0}
+                                    invalid={errors.length > 0}
                                   />
                                   <FieldDescription>
-                                    Plain text for product lists, up to 300
-                                    characters ({field.state.value.length}{' '}
-                                    used).
+                                    For product lists, up to{' '}
+                                    {SHORT_DESCRIPTION_MAX_TEXT} characters (
+                                    {htmlTextLength(field.state.value)} used).
+                                    <FallbackNote
+                                      empty={field.state.value === ''}
+                                      from={tabState.shortFrom}
+                                    />
                                   </FieldDescription>
                                   <FieldError errors={errors} />
                                 </Field>
@@ -312,8 +317,10 @@ export function ProductForm({ product }: { product?: Product }) {
                                   />
                                   <FieldDescription>
                                     Shown on the product page.
-                                    {type !== 'b2c' &&
-                                      ' Left empty, the B2C long description is shown.'}
+                                    <FallbackNote
+                                      empty={field.state.value === ''}
+                                      from={tabState.longFrom}
+                                    />
                                   </FieldDescription>
                                   <FieldError errors={errors} />
                                 </Field>
@@ -331,7 +338,8 @@ export function ProductForm({ product }: { product?: Product }) {
             <FieldSet>
               <FieldLegend>Prices</FieldLegend>
               <FieldDescription>
-                Each shop sells at the price for its type.
+                Each shop sells at the price for its type. Left empty, shops of
+                that type show the product, but it can&rsquo;t be bought.
               </FieldDescription>
               <div className="grid gap-4 sm:grid-cols-3">
                 {SHOP_TYPES.map((type) => (
@@ -441,7 +449,7 @@ export function ProductForm({ product }: { product?: Product }) {
   );
 }
 
-/** A B2B or Edu version that differs from B2C in any field. */
+/** A version with any text of its own (title or descriptions). */
 function hasOwnText(values: ProductInput, type: ShopType) {
   return Boolean(
     values.name[type] ||
@@ -450,10 +458,20 @@ function hasOwnText(values: ProductInput, type: ShopType) {
   );
 }
 
-function OptionalHint() {
-  return (
-    <span className="font-normal text-muted-foreground">(empty: uses B2C)</span>
-  );
+/** The first filled version, in the order empty fields fall back to. */
+function firstFilledType(versions: Record<ShopType, string>) {
+  return SHOP_TYPES.find((type) => versions[type] !== '');
+}
+
+function firstFilled(versions: Record<ShopType, string>) {
+  const type = firstFilledType(versions);
+  return type ? versions[type] : undefined;
+}
+
+/** Says which version an empty description shows. */
+function FallbackNote({ empty, from }: { empty: boolean; from?: ShopType }) {
+  if (!empty || !from) return null;
+  return <> Left empty, the {SHOP_TYPE_LABELS[from]} version is shown.</>;
 }
 
 const TEXT_FIELDS = ['name', 'shortDescription', 'longDescription'] as const;

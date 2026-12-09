@@ -1,8 +1,8 @@
-import { LONG_DESCRIPTION_TAGS } from '@ecomshop/shared';
+import { DESCRIPTION_TAGS } from '@ecomshop/shared';
 import sanitizeHtml from 'sanitize-html';
 
 const OPTIONS: sanitizeHtml.IOptions = {
-  allowedTags: [...LONG_DESCRIPTION_TAGS],
+  allowedTags: [...DESCRIPTION_TAGS],
   allowedAttributes: {
     a: ['href', 'rel'],
     th: ['colspan', 'rowspan'],
@@ -17,12 +17,12 @@ const OPTIONS: sanitizeHtml.IOptions = {
 };
 
 /**
- * Cleans the long description's HTML before it is stored: only the editor's
- * formatting stays (LONG_DESCRIPTION_TAGS), with no scripts, styles or event
- * handlers, so the storefront can show it as it is. An editor left empty
- * (only empty paragraphs) becomes ''.
+ * Cleans a description's HTML (short or long) before it is stored: only the
+ * editor's formatting stays (DESCRIPTION_TAGS), with no scripts, styles or
+ * event handlers, so the storefront can show it as it is. An editor left
+ * empty (only empty paragraphs) becomes ''.
  */
-export function cleanLongDescription(html: string): string {
+export function cleanDescription(html: string): string {
   const clean = sanitizeHtml(html, OPTIONS).trim();
   return /^(<p>(<br \/>|<br>)?<\/p>\s*)*$/.test(clean) ? '' : clean;
 }

@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-// Only the formatting the API keeps (LONG_DESCRIPTION_TAGS in shared):
+// Only the formatting the API keeps (DESCRIPTION_TAGS in shared):
 // paragraphs, bold, italic, lists, two heading levels, links and tables.
 const extensions = [
   StarterKit.configure({
@@ -49,6 +49,7 @@ export function RichTextEditor({
   onBlur,
   invalid,
   labelId,
+  size = 'large',
 }: {
   id: string;
   value: string;
@@ -57,6 +58,8 @@ export function RichTextEditor({
   invalid?: boolean;
   /** The id of the visible label, for screen readers. */
   labelId: string;
+  /** The editing area's starting height. */
+  size?: 'small' | 'large';
 }) {
   const editor = useEditor({
     extensions,
@@ -71,7 +74,10 @@ export function RichTextEditor({
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-labelledby': labelId,
-        class: 'rich-text min-h-40 px-3 py-2 outline-none',
+        class: cn(
+          'rich-text px-3 py-2 outline-none',
+          size === 'small' ? 'min-h-20' : 'min-h-40',
+        ),
       },
     },
   });

@@ -3,7 +3,10 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { LONG_DESCRIPTION_MAX_LENGTH } from '@ecomshop/shared';
+import {
+  LONG_DESCRIPTION_MAX_LENGTH,
+  SHORT_DESCRIPTION_MAX_LENGTH,
+} from '@ecomshop/shared';
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
 import { inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -95,7 +98,11 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     const created = await productsService.create({
       ...product('p1'),
       name: { b2c: 'Notebook', b2b: 'Notebook, 10 pack', edu: '' },
-      shortDescription: { b2c: 'Dotted pages', b2b: '', edu: 'For class' },
+      shortDescription: {
+        b2c: '<p>Dotted <b>pages</b></p>',
+        b2b: '',
+        edu: '<p onclick="x()">For class</p>',
+      },
       longDescription: {
         b2c: '<p>Hello<script>alert(1)</script></p>',
         b2b: '',
@@ -106,8 +113,12 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     expect(created).toMatchObject({
       prices: { b2c: 1290, b2b: 1100, edu: 990 },
       name: { b2c: 'Notebook', b2b: 'Notebook, 10 pack', edu: '' },
-      shortDescription: { b2c: 'Dotted pages', b2b: '', edu: 'For class' },
-      // Each version is cleaned before it is stored.
+      // Each version of both descriptions is cleaned before it is stored.
+      shortDescription: {
+        b2c: '<p>Dotted pages</p>',
+        b2b: '',
+        edu: '<p>For class</p>',
+      },
       longDescription: { b2c: '<p>Hello</p>', b2b: '', edu: '<p>School</p>' },
       active: false,
     });
@@ -126,6 +137,19 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     expect(
       (await productsService.list()).find((p) => p.id === created.id)?.active,
     ).toBe(true);
+  });
+
+  it('stores a product with only Edu texts and unset prices', async () => {
+    const created = await productsService.create({
+      ...product('p5'),
+      name: { b2c: '', b2b: '', edu: 'Rechenrahmen' },
+      prices: { b2c: null, b2b: null, edu: 990 },
+    });
+    productIds.push(created.id);
+    expect(await productsService.get(created.id)).toMatchObject({
+      name: { b2c: '', b2b: '', edu: 'Rechenrahmen' },
+      prices: { b2c: null, b2b: null, edu: 990 },
+    });
   });
 
   it('answers 404 for an unknown product', async () => {
@@ -150,6 +174,18 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
       productsService.create({
         ...product('p4'),
         longDescription: { b2c: '', b2b: '', edu: html },
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('refuses a short description that cleaning makes too long', async () => {
+    const link = '<a href="https://example.ch">x</a>';
+    const html = `<p>${link.repeat(Math.floor((SHORT_DESCRIPTION_MAX_LENGTH - 7) / link.length))}</p>`;
+    expect(html.length).toBeLessThanOrEqual(SHORT_DESCRIPTION_MAX_LENGTH);
+    await expect(
+      productsService.create({
+        ...product('p6'),
+        shortDescription: { b2c: html, b2b: '', edu: '' },
       }),
     ).rejects.toThrow(BadRequestException);
   });

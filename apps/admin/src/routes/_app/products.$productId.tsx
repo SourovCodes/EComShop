@@ -1,4 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
+import { productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
@@ -38,7 +39,7 @@ function EditProductPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={product.name.b2c}
+        title={productText(product, 'b2c').name}
         description={
           <>
             <span className="font-mono">{product.sku}</span>

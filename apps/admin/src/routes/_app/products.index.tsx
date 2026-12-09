@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { productText } from '@ecomshop/shared';
+import { cn } from '@/lib/utils';
 import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -91,14 +93,20 @@ function ProductsPage() {
                     params={{ productId: product.id }}
                     className="font-medium hover:underline"
                   >
-                    {product.name.b2c}
+                    {productText(product, 'b2c').name}
                   </Link>
                   <div className="font-mono text-xs text-muted-foreground">
                     {product.sku}
                   </div>
                 </TableCell>
                 {SHOP_TYPES.map((type) => (
-                  <TableCell key={type} className="text-right tabular-nums">
+                  <TableCell
+                    key={type}
+                    className={cn(
+                      'text-right tabular-nums',
+                      product.prices[type] === null && 'text-muted-foreground',
+                    )}
+                  >
                     {formatChf(product.prices[type])}
                   </TableCell>
                 ))}
