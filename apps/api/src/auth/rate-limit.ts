@@ -19,3 +19,18 @@ export function clientIp(request: {
     'unknown'
   );
 }
+
+/**
+ * The key for the per-account sign-in limit: the email together with the
+ * address, so failing on purpose from elsewhere can't lock the admin out.
+ */
+export function signInAccountKey(request: {
+  body?: unknown;
+  headers?: Record<string, string | string[] | undefined>;
+  ip?: string;
+}): string {
+  const email = (request.body as { email?: unknown } | undefined)?.email;
+  const normalised =
+    typeof email === 'string' ? email.trim().toLowerCase() : '';
+  return `${normalised}|${clientIp(request)}`;
+}

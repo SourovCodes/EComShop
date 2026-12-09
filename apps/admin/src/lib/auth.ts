@@ -34,6 +34,11 @@ export function clearAdmin() {
   current = Promise.resolve(null);
 }
 
+/** Ask the API again next time: the session may have expired meanwhile. */
+export function forgetCachedAdmin() {
+  current = undefined;
+}
+
 /**
  * Where to go after signing in: only a path on this site, never another
  * site (`//evil.example` or `https://…`), so the link can't be abused.

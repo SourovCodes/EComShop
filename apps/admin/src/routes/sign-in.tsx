@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { ApiError } from '@/lib/api';
 import { getAdmin, safeRedirect, signIn } from '@/lib/auth';
+import { RouteError } from '@/components/layout/route-error';
 
 export const Route = createFileRoute('/sign-in')({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } =>
@@ -24,6 +25,7 @@ export const Route = createFileRoute('/sign-in')({
       throw redirect({ href: safeRedirect(search.redirect) });
     }
   },
+  errorComponent: RouteError,
   component: SignInPage,
 });
 

@@ -44,6 +44,6 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 
 - `@nestjs/authentication` (`src/auth/`). Its global guard requires a signed-in admin on every route: mark public ones `@Public()` and get the admin with `@CurrentUser()`.
 - Sessions are server-side, in the `sessions` table (`DrizzleSessionStore`). They live in an HttpOnly, Secure, SameSite=Lax `__Host-sid` cookie, last at most 7 days, and end after 1 day idle. Passwords are hashed with scrypt (`PasswordHasher`).
-- `POST /auth/sign-in` is rate limited per IP and per email (`@nestjs/throttler`), and `app.enableCsrfProtection()` refuses writes from other sites' pages.
+- `POST /auth/sign-in` is rate limited per IP, and per email from each IP (`@nestjs/throttler`), and `app.enableCsrfProtection()` refuses writes from other sites' pages.
 - On start, if there is no admin yet, one is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters).
 - `src/auth/drizzle-session.store.spec.ts` runs the package's store contract against PostgreSQL when `DATABASE_URL` is set, and is skipped otherwise (as in CI).

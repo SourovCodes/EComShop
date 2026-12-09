@@ -3,7 +3,7 @@ import { AuthenticationModule } from '@nestjs/authentication';
 import { minutes, ThrottlerModule } from '@nestjs/throttler';
 import { AdminUsersService } from './admin-users.service.js';
 import { AuthController } from './auth.controller.js';
-import { clientIp } from './client-ip.js';
+import { clientIp, signInAccountKey } from './rate-limit.js';
 import { DrizzleSessionStore } from './drizzle-session.store.js';
 import { SessionAuth } from './session-auth.provider.js';
 import './auth.types.js';
@@ -25,14 +25,12 @@ import './auth.types.js';
         getTracker: (request) => clientIp(request),
       },
       {
-        // Slows guessing one account's password from many addresses.
+        // Per account and address: slows guessing one password, but someone
+        // elsewhere can't lock the admin out by failing on purpose.
         name: 'email',
         ttl: minutes(15),
         limit: 10,
-        getTracker: (request) =>
-          String(request.body?.email ?? '')
-            .trim()
-            .toLowerCase(),
+        getTracker: (request) => signInAccountKey(request),
       },
     ]),
   ],

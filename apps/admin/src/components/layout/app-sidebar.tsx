@@ -1,5 +1,6 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
 import type { Admin } from '@ecomshop/shared';
+import { useState } from 'react';
 import {
   LayoutDashboard,
   LogOut,
@@ -33,6 +34,7 @@ const navItems = [
 export function AppSidebar({ admin }: { admin: Admin }) {
   const { pathname } = useLocation();
   const router = useRouter();
+  const [signOutError, setSignOutError] = useState<string>();
   // On phones the sidebar is a slide-over sheet: close it after picking a page.
   const { setOpenMobile } = useSidebar();
   const closeOnMobile = () => setOpenMobile(false);
@@ -89,7 +91,15 @@ export function AppSidebar({ admin }: { admin: Admin }) {
             <SidebarMenuButton
               tooltip="Sign out"
               onClick={async () => {
-                await signOut();
+                setSignOutError(undefined);
+                try {
+                  await signOut();
+                } catch {
+                  setSignOutError(
+                    "Couldn't sign out: the server can't be reached. Try again.",
+                  );
+                  return;
+                }
                 // Re-runs the sign-in check, which sends this page to /sign-in.
                 await router.invalidate();
               }}
@@ -97,6 +107,14 @@ export function AppSidebar({ admin }: { admin: Admin }) {
               <LogOut />
               <span>Sign out</span>
             </SidebarMenuButton>
+            {signOutError && (
+              <p
+                role="alert"
+                className="px-2 pt-1 text-xs text-destructive group-data-[collapsible=icon]:hidden"
+              >
+                {signOutError}
+              </p>
+            )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

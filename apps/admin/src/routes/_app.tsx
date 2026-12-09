@@ -7,6 +7,7 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { getAdmin } from '@/lib/auth';
+import { RouteError } from '@/components/layout/route-error';
 
 /** Every page but sign-in: needs a signed-in admin. */
 export const Route = createFileRoute('/_app')({
@@ -20,6 +21,7 @@ export const Route = createFileRoute('/_app')({
     }
     return { admin };
   },
+  errorComponent: RouteError,
   component: AppLayout,
 });
 

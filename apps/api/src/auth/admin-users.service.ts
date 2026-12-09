@@ -10,7 +10,6 @@ import { emailSchema, newAdminPasswordSchema } from '@ecomshop/shared';
 import { count, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { adminUsers, type AdminUserRow } from '../db/schema.js';
-import type { AdminUser } from './auth.types.js';
 
 @Injectable()
 export class AdminUsersService implements OnApplicationBootstrap {
@@ -36,14 +35,6 @@ export class AdminUsersService implements OnApplicationBootstrap {
       .update(adminUsers)
       .set({ passwordHash: await this.hasher.hash(password) })
       .where(eq(adminUsers.id, id));
-  }
-
-  async create(email: string, password: string): Promise<AdminUser> {
-    const [row] = await this.db
-      .insert(adminUsers)
-      .values({ email, passwordHash: await this.hasher.hash(password) })
-      .returning({ id: adminUsers.id, email: adminUsers.email });
-    return row;
   }
 
   async count(): Promise<number> {
@@ -91,13 +82,16 @@ export class AdminUsersService implements OnApplicationBootstrap {
       return;
     }
     // The unique email index stops a second instance creating it twice.
-    await this.db
+    const created = await this.db
       .insert(adminUsers)
       .values({
         email: email.data,
         passwordHash: await this.hasher.hash(password.data),
       })
-      .onConflictDoNothing();
-    this.logger.log(`Created the first admin account: ${email.data}`);
+      .onConflictDoNothing()
+      .returning({ id: adminUsers.id });
+    if (created.length > 0) {
+      this.logger.log(`Created the first admin account: ${email.data}`);
+    }
   }
 }
