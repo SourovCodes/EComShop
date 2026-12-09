@@ -16,8 +16,13 @@ import { queryClient } from '@/lib/query-client';
 export const Route = createFileRoute('/_app/products/$productId')({
   loader: ({ params }) =>
     Promise.all([
+      // Always fresh, not from the cache: the form saves every field, so
+      // an old copy would write old values (e.g. stock) back.
       loadOrNotFound(() =>
-        queryClient.ensureQueryData(productQuery(params.productId)),
+        queryClient.fetchQuery({
+          ...productQuery(params.productId),
+          staleTime: 0,
+        }),
       ),
       queryClient.ensureQueryData(productsQuery()),
       queryClient.ensureQueryData(shopsQuery()),

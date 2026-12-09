@@ -6,16 +6,24 @@
 // Runs with Node's built-in TypeScript support, so it imports only packages.
 import pg from 'pg';
 
-const url =
-  process.env.DATABASE_URL ||
-  'postgres://ecomshop:ecomshop@localhost:5432/ecomshop';
-const host = new URL(url).hostname;
-if (
-  process.env.NODE_ENV === 'production' ||
-  !['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)
-) {
-  console.error(`Refusing to seed ${host}: only a local database.`);
-  process.exit(1);
+/**
+ * Why this database must not be seeded, or null if it may: only a database
+ * on this computer, and never with NODE_ENV=production.
+ */
+export function seedRefusal(
+  url: string,
+  nodeEnv: string | undefined,
+): string | null {
+  if (nodeEnv === 'production') return 'NODE_ENV is production';
+  let host: string;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    return 'DATABASE_URL is not a URL';
+  }
+  return ['localhost', '127.0.0.1', '[::1]'].includes(host)
+    ? null
+    : `${host || 'that database'} is not on this computer`;
 }
 
 type Shop = {
@@ -150,63 +158,79 @@ const products: Product[] = [
   },
 ];
 
-const client = new pg.Client({ connectionString: url });
-await client.connect();
-try {
-  await client.query('begin');
-  let added = 0;
-  for (const shop of shops) {
-    const result = await client.query(
-      `insert into shops (id, name, type, domain, payment_methods, header_variant, footer_variant)
-       values ($1, $2, $3, $4, $5::payment_method[], $6, $7)
-       on conflict do nothing`,
-      [
-        shop.id,
-        shop.name,
-        shop.type,
-        shop.domain,
-        shop.paymentMethods,
-        shop.headerVariant,
-        shop.footerVariant,
-      ],
-    );
-    added += result.rowCount ?? 0;
+// Runs only as `node scripts/seed.ts`, not when a test imports it.
+if (import.meta.main) {
+  const url =
+    process.env.DATABASE_URL ||
+    'postgres://ecomshop:ecomshop@localhost:5432/ecomshop';
+  const refusal = seedRefusal(url, process.env.NODE_ENV);
+  if (refusal) {
+    console.error(`Refusing to seed: ${refusal}. Only a local database.`);
+    process.exit(1);
   }
-  for (const product of products) {
-    const result = await client.query(
-      `insert into products (id, sku, name, description, price_b2c, price_b2b, price_edu, stock)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
-       on conflict do nothing`,
-      [
-        product.id,
-        product.sku,
-        product.name,
-        product.description,
-        product.prices.b2c,
-        product.prices.b2b,
-        product.prices.edu,
-        product.stock,
-      ],
-    );
-    added += result.rowCount ?? 0;
-    if (result.rowCount) {
-      for (const shopId of product.shopIds) {
-        await client.query(
-          'insert into product_shops (product_id, shop_id) values ($1, $2) on conflict do nothing',
-          [product.id, shopId],
-        );
+  await seed(url);
+}
+
+async function seed(url: string) {
+  const host = new URL(url).hostname;
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query('begin');
+    let added = 0;
+    for (const shop of shops) {
+      const result = await client.query(
+        `insert into shops (id, name, type, domain, payment_methods, header_variant, footer_variant)
+         values ($1, $2, $3, $4, $5::payment_method[], $6, $7)
+         on conflict do nothing`,
+        [
+          shop.id,
+          shop.name,
+          shop.type,
+          shop.domain,
+          shop.paymentMethods,
+          shop.headerVariant,
+          shop.footerVariant,
+        ],
+      );
+      added += result.rowCount ?? 0;
+    }
+    for (const product of products) {
+      const result = await client.query(
+        `insert into products (id, sku, name, description, price_b2c, price_b2b, price_edu, stock)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict do nothing`,
+        [
+          product.id,
+          product.sku,
+          product.name,
+          product.description,
+          product.prices.b2c,
+          product.prices.b2b,
+          product.prices.edu,
+          product.stock,
+        ],
+      );
+      added += result.rowCount ?? 0;
+      if (result.rowCount) {
+        for (const shopId of product.shopIds) {
+          await client.query(
+            'insert into product_shops (product_id, shop_id) values ($1, $2) on conflict do nothing',
+            [product.id, shopId],
+          );
+        }
       }
     }
+    await client.query('commit');
+    console.log(
+      added === 0
+        ? 'Sample data is already there.'
+        : `Added ${added} sample shops and products to ${host}.`,
+    );
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    await client.end();
   }
-  await client.query('commit');
-  console.log(
-    added === 0
-      ? 'Sample data is already there.'
-      : `Added ${added} sample shops and products to ${host}.`,
-  );
-} catch (error) {
-  await client.query('rollback');
-  throw error;
-} finally {
-  await client.end();
 }

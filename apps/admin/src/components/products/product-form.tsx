@@ -139,7 +139,10 @@ export function ProductForm({ product }: { product?: Product }) {
             <form.Field
               name="sku"
               validators={{
+                // Only active products must have distinct SKUs (the API's
+                // rule), so an archived one may keep a SKU taken meanwhile.
                 onChange: ({ value }) =>
+                  !product?.archivedAt &&
                   products.some(
                     (other) =>
                       other.id !== product?.id &&

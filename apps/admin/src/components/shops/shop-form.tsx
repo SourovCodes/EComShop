@@ -179,7 +179,10 @@ export function ShopForm({ shop }: { shop?: Shop }) {
             <form.Field
               name="domain"
               validators={{
+                // Only active shops must have distinct domains (the API's
+                // rule), so an archived one may keep a domain taken meanwhile.
                 onChange: ({ value }) =>
+                  !shop?.archivedAt &&
                   shops.some(
                     (other) =>
                       other.id !== shop?.id &&

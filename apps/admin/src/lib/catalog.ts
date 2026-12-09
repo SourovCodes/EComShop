@@ -94,13 +94,21 @@ export async function setProductArchived(
 // Keep the saved row, and refetch the lists it may have moved in or out of.
 async function shopChanged(shop: Shop) {
   queryClient.setQueryData(shopQuery(shop.id).queryKey, shop);
-  await queryClient.invalidateQueries({ queryKey: ['shops', 'list'] });
+  // `all`: also the lists no page shows right now, so the page a save
+  // navigates to finds them fresh instead of showing the old rows first.
+  await queryClient.invalidateQueries({
+    queryKey: ['shops', 'list'],
+    refetchType: 'all',
+  });
 }
 
 async function productChanged(product: Product) {
   queryClient.setQueryData(productQuery(product.id).queryKey, product);
   // The shops list counts products, so it goes stale too.
-  await queryClient.invalidateQueries({ queryKey: ['products', 'list'] });
+  await queryClient.invalidateQueries({
+    queryKey: ['products', 'list'],
+    refetchType: 'all',
+  });
 }
 
 /** Reads `?view=archived` on the list pages. */

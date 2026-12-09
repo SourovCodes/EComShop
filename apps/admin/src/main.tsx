@@ -6,7 +6,7 @@ import { routeTree } from './routeTree.gen';
 import { onUnauthorized } from './lib/api';
 import { clearAdmin, forgetCachedAdmin } from './lib/auth';
 import { queryClient } from './lib/query-client';
-import { RouteError } from './components/layout/route-error';
+import { InlineRouteError } from './components/layout/route-error';
 import './index.css';
 
 const router = createRouter({
@@ -15,7 +15,8 @@ const router = createRouter({
   // keep its own copy: always run them, and let the cache decide.
   defaultPreloadStaleTime: 0,
   defaultPreload: 'intent',
-  defaultErrorComponent: RouteError,
+  // Pages inside the layout; _app and sign-in set the full-screen one.
+  defaultErrorComponent: InlineRouteError,
   defaultPendingComponent: () => (
     <p className="text-sm text-muted-foreground">Loading…</p>
   ),
