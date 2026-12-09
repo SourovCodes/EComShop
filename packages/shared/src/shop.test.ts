@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PRICES_INCLUDE_VAT, shopInputSchema } from './shop.js';
+import { PRICES_INCLUDE_VAT } from './constants.js';
+import { shopInputSchema } from './shop.js';
 
 const valid = {
   name: 'School Store',
@@ -28,10 +29,26 @@ describe('shopInputSchema', () => {
   it.each([
     'https://shop.example.ch',
     'shop.example.ch/path',
+    'shop.example.ch:3000',
+    'münchen.ch/path',
     'not a domain',
     '',
+    'shop',
+    'localhost',
+    '192.168.1.1',
   ])('rejects the domain %j', (domain) => {
     expect(shopInputSchema.safeParse({ ...valid, domain }).success).toBe(false);
+  });
+
+  it.each([
+    ['shop.example.ch.', 'shop.example.ch'],
+    ['münchen.ch', 'xn--mnchen-3ya.ch'],
+    ['Bücher-Shop.CH', 'xn--bcher-shop-9db.ch'],
+    ['xn--mnchen-3ya.ch', 'xn--mnchen-3ya.ch'],
+  ])('stores %j as %j', (input, stored) => {
+    expect(shopInputSchema.parse({ ...valid, domain: input }).domain).toBe(
+      stored,
+    );
   });
 
   it('rejects an unknown shop type', () => {

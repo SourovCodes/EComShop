@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_RAPPEN } from './money.js';
+import { MAX_RAPPEN } from './constants.js';
 import { productInputSchema, productSchema } from './product.js';
 
 const valid = {
@@ -24,7 +24,7 @@ describe('productInputSchema', () => {
     );
   });
 
-  it.each(['', '-START', 'HAS SPACE', 'UNDER_SCORE'])(
+  it.each(['', '-START', 'END-', 'DOUBLE--DASH', 'HAS SPACE', 'UNDER_SCORE'])(
     'rejects the SKU %j',
     (sku) => {
       expect(productInputSchema.safeParse({ ...valid, sku }).success).toBe(
@@ -56,6 +56,15 @@ describe('productInputSchema', () => {
     expect(productInputSchema.safeParse({ ...valid, stock: 1.5 }).success).toBe(
       false,
     );
+  });
+
+  it('trims shop ids before checking for duplicates', () => {
+    expect(
+      productInputSchema.safeParse({ ...valid, shopIds: [' a', 'a'] }).success,
+    ).toBe(false);
+    expect(
+      productInputSchema.parse({ ...valid, shopIds: [' a '] }).shopIds,
+    ).toEqual(['a']);
   });
 
   it('allows no shops but not the same shop twice', () => {

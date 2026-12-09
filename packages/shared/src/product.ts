@@ -21,8 +21,8 @@ export const productInputSchema = z.object({
     .min(1, 'Required')
     .max(64)
     .regex(
-      /^[A-Z0-9][A-Z0-9-]*$/,
-      'Use letters, digits and dashes, e.g. NB-A5-DOT',
+      /^[A-Z0-9]+(-[A-Z0-9]+)*$/,
+      'Use letters and digits, with single dashes between, e.g. NB-A5-DOT',
     ),
   name: z.string().trim().min(1, 'Required').max(200),
   description: z.string().trim().max(5000).default(''),
@@ -34,7 +34,7 @@ export const productInputSchema = z.object({
     .nonnegative('Can’t be negative'),
   /** Shops the product is active in; empty means it is sold nowhere. */
   shopIds: z
-    .array(z.string().min(1))
+    .array(z.string().trim().min(1))
     .refine((ids) => new Set(ids).size === ids.length, 'Each shop only once'),
 });
 export type ProductInput = z.input<typeof productInputSchema>;

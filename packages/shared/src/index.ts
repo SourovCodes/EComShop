@@ -1,4 +1,6 @@
 // Shared code for api, storefront and admin: types, validation, constants.
+// For constants without Zod, import '@ecomshop/shared/constants'.
+export * from './constants.js';
 export * from './money.js';
 export * from './product.js';
 export * from './shop.js';

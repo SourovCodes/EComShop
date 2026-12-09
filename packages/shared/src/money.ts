@@ -1,10 +1,5 @@
 import { z } from 'zod';
-
-/** Every price in the system is in Swiss francs. */
-export const CURRENCY = 'CHF';
-
-/** Largest amount accepted anywhere: CHF 1,000,000.00. */
-export const MAX_RAPPEN = 100_000_000;
+import { MAX_RAPPEN } from './constants.js';
 
 /**
  * An amount in rappen (1 CHF = 100 rappen), stored as a whole number so

@@ -1,33 +1,50 @@
 import { z } from 'zod';
+import { PAYMENT_METHODS, SHOP_TYPES } from './constants.js';
 
-export const SHOP_TYPES = ['b2c', 'b2b', 'edu'] as const;
 export const shopTypeSchema = z.enum(SHOP_TYPES);
-export type ShopType = z.infer<typeof shopTypeSchema>;
+export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
+
+const DOMAIN_HINT = 'Enter a domain like shop.example.ch';
 
 /**
- * Whether a shop type's prices include VAT. B2C shops show prices with VAT;
- * B2B and education shops show them without, and VAT is added at checkout.
+ * Normalises a domain the way browsers send it in the Host header:
+ * lower case, no trailing dot, and umlauts in punycode
+ * ("münchen.ch" → "xn--mnchen-3ya.ch").
  */
-export const PRICES_INCLUDE_VAT: Record<ShopType, boolean> = {
-  b2c: true,
-  b2b: false,
-  edu: false,
-};
+export function normalizeDomain(value: string): string {
+  let domain = value.trim().toLowerCase().replace(/\.$/, '');
+  // Only convert bare non-ASCII names: URL would silently drop a path,
+  // port or credentials, which must fail validation instead.
+  if (
+    [...domain].some((char) => char.charCodeAt(0) > 127) &&
+    !/[/:?#@\s\\]/.test(domain)
+  ) {
+    try {
+      domain = new URL(`http://${domain}`).hostname;
+    } catch {
+      // Leave it as is; the hostname check below rejects it.
+    }
+  }
+  return domain;
+}
 
-export const PAYMENT_METHODS = ['card', 'twint', 'invoice'] as const;
-export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
-export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
+/** A public storefront domain, e.g. "shop.example.ch". */
+export const domainSchema = z
+  .string()
+  .transform(normalizeDomain)
+  .pipe(z.hostname(DOMAIN_HINT))
+  .refine((domain) => domain.includes('.'), DOMAIN_HINT)
+  .refine(
+    (domain) => !/^[\d.]+$/.test(domain),
+    'Use a domain name, not an IP address',
+  );
 
 /** What an admin fills in to create or edit a shop. */
 export const shopInputSchema = z.object({
   name: z.string().trim().min(1, 'Required').max(100),
   type: shopTypeSchema,
-  /** The storefront domain, e.g. "shop.example.ch" (no https://, no path). */
-  domain: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .pipe(z.hostname('Enter a domain like shop.example.ch')),
+  /** The storefront domain (no https://, no path), as normalizeDomain stores it. */
+  domain: domainSchema,
   paymentMethods: z
     .array(paymentMethodSchema)
     .min(1, 'Pick at least one payment method')

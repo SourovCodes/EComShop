@@ -3,7 +3,7 @@ import {
   PRICES_INCLUDE_VAT,
   SHOP_TYPES,
   type ShopType,
-} from '@ecomshop/shared';
+} from '@ecomshop/shared/constants';
 import { createFileRoute } from '@tanstack/react-router';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
