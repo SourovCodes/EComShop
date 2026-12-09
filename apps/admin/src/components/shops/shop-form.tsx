@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import {
   type Shop,
   type ShopInput,
+  displayDomain,
   normalizeDomain,
   shopInputSchema,
 } from '@ecomshop/shared';
@@ -13,6 +14,7 @@ import {
   type ShopType,
 } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
+import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -63,7 +65,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
       ? {
           name: shop.name,
           type: shop.type,
-          domain: shop.domain,
+          domain: displayDomain(shop.domain),
           paymentMethods: shop.paymentMethods,
           headerVariant: shop.headerVariant,
           footerVariant: shop.footerVariant,
@@ -73,10 +75,12 @@ export function ShopForm({ shop }: { shop?: Shop }) {
     onSubmit: async ({ value }) => {
       const input = shopInputSchema.parse(value);
       saveShop({ ...input, id: shop?.id ?? crypto.randomUUID() });
+      markSaved();
       await navigate({ to: '/shops' });
     },
   });
 
+  const { markSaved } = useLeaveGuard(() => form.state.isDirty);
   return (
     <form
       noValidate
@@ -121,7 +125,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                       if (value) field.handleChange(value as ShopType);
                     }}
                   >
-                    <SelectTrigger id={field.name} className="w-40">
+                    <SelectTrigger id={field.name} className="w-40!">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -140,6 +144,19 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                       : 'excluding VAT'}
                     .
                   </FieldDescription>
+                  {shop && field.state.value !== shop.type && (
+                    <output className="block rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                      Changing from {SHOP_TYPE_LABELS[shop.type]} to{' '}
+                      {SHOP_TYPE_LABELS[field.state.value]} switches every
+                      product in this shop to the{' '}
+                      {SHOP_TYPE_LABELS[field.state.value]} price
+                      {PRICES_INCLUDE_VAT[shop.type] !==
+                      PRICES_INCLUDE_VAT[field.state.value]
+                        ? `, and its prices will be shown ${PRICES_INCLUDE_VAT[field.state.value] ? 'including' : 'excluding'} VAT`
+                        : ''}
+                      .
+                    </output>
+                  )}
                 </Field>
               )}
             </form.Field>

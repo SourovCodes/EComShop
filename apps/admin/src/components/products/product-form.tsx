@@ -7,6 +7,7 @@ import {
 } from '@ecomshop/shared';
 import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
+import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { PriceInput } from '@/components/forms/price-input';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -39,6 +40,20 @@ export function ProductForm({ product }: { product?: Product }) {
   const navigate = useNavigate();
   const { products, shops } = useSampleData();
 
+  // Saved links to shops that no longer exist stay listed (as "Unknown
+  // shop") so they can be unticked instead of being kept invisibly.
+  const shopOptions = [
+    ...shops.map((shop) => ({
+      id: shop.id,
+      label: shop.name,
+      hint: SHOP_TYPE_LABELS[shop.type],
+      known: true,
+    })),
+    ...(product?.shopIds ?? [])
+      .filter((id) => !shops.some((shop) => shop.id === id))
+      .map((id) => ({ id, label: 'Unknown shop', hint: id, known: false })),
+  ];
+
   const form = useForm({
     defaultValues: product
       ? {
@@ -54,10 +69,12 @@ export function ProductForm({ product }: { product?: Product }) {
     onSubmit: async ({ value }) => {
       const input = productInputSchema.parse(value);
       saveProduct({ ...input, id: product?.id ?? crypto.randomUUID() });
+      markSaved();
       await navigate({ to: '/products' });
     },
   });
 
+  const { markSaved } = useLeaveGuard(() => form.state.isDirty);
   return (
     <form
       noValidate
@@ -199,6 +216,8 @@ export function ProductForm({ product }: { product?: Product }) {
                       min={0}
                       step={1}
                       className="tabular-nums"
+                      // Stop the mouse wheel from changing the number while scrolling.
+                      onWheel={(event) => event.currentTarget.blur()}
                       value={
                         Number.isNaN(field.state.value) ? '' : field.state.value
                       }
@@ -227,30 +246,34 @@ export function ProductForm({ product }: { product?: Product }) {
                     Leave all unticked to hide the product everywhere.
                   </FieldDescription>
                   <FieldGroup data-slot="checkbox-group" className="gap-3">
-                    {shops.map((shop) => {
-                      const checked = field.state.value.includes(shop.id);
+                    {shopOptions.map((option) => {
+                      const checked = field.state.value.includes(option.id);
                       return (
-                        <Field key={shop.id} orientation="horizontal">
+                        <Field key={option.id} orientation="horizontal">
                           <Checkbox
-                            id={`shop-${shop.id}`}
+                            id={`shop-${option.id}`}
                             checked={checked}
                             onCheckedChange={(next) =>
                               field.handleChange(
                                 next
-                                  ? [...field.state.value, shop.id]
+                                  ? [...field.state.value, option.id]
                                   : field.state.value.filter(
-                                      (id) => id !== shop.id,
+                                      (id) => id !== option.id,
                                     ),
                               )
                             }
                           />
                           <FieldLabel
-                            htmlFor={`shop-${shop.id}`}
-                            className="font-normal"
+                            htmlFor={`shop-${option.id}`}
+                            className={
+                              option.known
+                                ? 'font-normal'
+                                : 'font-normal text-muted-foreground'
+                            }
                           >
-                            {shop.name}
+                            {option.label}
                             <span className="text-muted-foreground">
-                              ({SHOP_TYPE_LABELS[shop.type]})
+                              ({option.hint})
                             </span>
                           </FieldLabel>
                         </Field>

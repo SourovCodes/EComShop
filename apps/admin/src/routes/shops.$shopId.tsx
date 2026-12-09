@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router';
+import { displayDomain } from '@ecomshop/shared';
 import { PageHeader } from '@/components/layout/page-header';
 import { ShopForm } from '@/components/shops/shop-form';
 import { useSampleData } from '@/data/sample-store';
@@ -26,7 +27,7 @@ function EditShopPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={shop.name} description={shop.domain} />
+      <PageHeader title={shop.name} description={displayDomain(shop.domain)} />
       {/* key: start fresh if the URL switches to another shop */}
       <ShopForm key={shop.id} shop={shop} />
     </div>

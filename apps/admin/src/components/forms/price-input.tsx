@@ -2,11 +2,16 @@ import { useState } from 'react';
 import { parseChf } from '@ecomshop/shared';
 import { Input } from '@/components/ui/input';
 
-/** Shows rappen as CHF text ("12.90"); unreadable text becomes NaN, which the schema rejects. */
 function toText(rappen: number): string {
   return Number.isNaN(rappen) ? '' : (rappen / 100).toFixed(2);
 }
 
+/**
+ * A CHF amount field whose value is in rappen. While typing, it shows
+ * exactly what was typed; otherwise it shows the current value as "12.90",
+ * so outside changes (a reset, say) appear too. Text it can't read becomes
+ * NaN, which the schema rejects, and stays on screen so it can be fixed.
+ */
 export function PriceInput({
   id,
   value,
@@ -20,7 +25,7 @@ export function PriceInput({
   onChange: (rappen: number) => void;
   onBlur: () => void;
 }) {
-  const [text, setText] = useState(() => toText(value));
+  const [draft, setDraft] = useState<string | null>(null);
 
   return (
     <div className="relative">
@@ -33,15 +38,15 @@ export function PriceInput({
         autoComplete="off"
         placeholder="0.00"
         className="pl-11 text-right tabular-nums"
-        value={text}
+        value={draft ?? toText(value)}
         aria-invalid={invalid}
         onChange={(event) => {
-          setText(event.target.value);
+          setDraft(event.target.value);
           onChange(parseChf(event.target.value) ?? Number.NaN);
         }}
         onBlur={() => {
-          const rappen = parseChf(text);
-          if (rappen !== null) setText(toText(rappen));
+          // Readable text is shown tidied from the value; unreadable text stays.
+          if (draft === null || parseChf(draft) !== null) setDraft(null);
           onBlur();
         }}
       />

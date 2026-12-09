@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router';
+import { displayDomain } from '@ecomshop/shared';
 import { PRICES_INCLUDE_VAT } from '@ecomshop/shared/constants';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
@@ -62,7 +63,7 @@ function ShopsPage() {
                       {shop.name}
                     </Link>
                     <div className="font-mono text-xs text-muted-foreground">
-                      {shop.domain}
+                      {displayDomain(shop.domain)}
                     </div>
                   </TableCell>
                   <TableCell>
