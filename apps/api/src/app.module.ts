@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CatalogModule } from './catalog/catalog.module.js';
 import { connectionConfig } from './db/connection.js';
 import { HealthModule } from './health/health.module.js';
 
@@ -19,6 +20,7 @@ import { HealthModule } from './health/health.module.js';
       useFactory: () => ({ drizzle, connection: connectionConfig() }),
     }),
     AuthModule,
+    CatalogModule,
     HealthModule,
   ],
   controllers: [AppController],

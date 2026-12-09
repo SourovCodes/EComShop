@@ -8,6 +8,20 @@
       "when": 1796804966360,
       "tag": "0000_admin_users_and_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796810377932,
+      "tag": "0001_shops_and_products",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796810754469,
+      "tag": "0002_restrict_shop_delete",
+      "breakpoints": true
     }
   ]
 }

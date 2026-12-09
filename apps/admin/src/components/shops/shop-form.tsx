@@ -74,7 +74,11 @@ export function ShopForm({ shop }: { shop?: Shop }) {
     validators: { onChange: shopInputSchema },
     onSubmit: async ({ value }) => {
       const input = shopInputSchema.parse(value);
-      saveShop({ ...input, id: shop?.id ?? crypto.randomUUID() });
+      saveShop({
+        ...input,
+        id: shop?.id ?? crypto.randomUUID(),
+        archivedAt: shop?.archivedAt ?? null,
+      });
       markSaved();
       await navigate({ to: '/shops' });
     },
