@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useForm } from '@tanstack/react-form';
+import { useForm, useStore } from '@tanstack/react-form';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -82,8 +82,10 @@ export function ProductForm({ product }: { product?: Product }) {
     },
     // Show the first version whose fields hold an error (e.g. no B2C title).
     onSubmitInvalid: ({ formApi }) => {
-      const invalid = invalidTypes(formApi.state.fieldMeta);
-      if (invalid.length > 0) setTab(invalid[0]);
+      const first = SHOP_TYPES.find((type) =>
+        showsError(formApi.state.fieldMeta, type, true),
+      );
+      if (first) setTab(first);
     },
     onSubmit: async () => {
       markSaved();
@@ -148,13 +150,25 @@ export function ProductForm({ product }: { product?: Product }) {
                 One version per shop type. B2B and Edu fields left empty show
                 the B2C text.
               </FieldDescription>
-              <form.Subscribe
-                selector={(state) => ({
-                  values: state.values,
-                  invalid: invalidTypes(state.fieldMeta),
-                })}
+              <ShallowSubscribe
+                // Only what the tabs show, as flat values compared one by
+                // one: this part re-renders when one of them changes, not
+                // on every key typed anywhere in the form.
+                store={form.store}
+                selector={(state: typeof form.state) => {
+                  const shown = state.submissionAttempts > 0;
+                  return {
+                    b2cName: state.values.name.b2c,
+                    b2cShort: state.values.shortDescription.b2c,
+                    b2cInvalid: showsError(state.fieldMeta, 'b2c', shown),
+                    b2bInvalid: showsError(state.fieldMeta, 'b2b', shown),
+                    eduInvalid: showsError(state.fieldMeta, 'edu', shown),
+                    b2bOwn: hasOwnText(state.values, 'b2b'),
+                    eduOwn: hasOwnText(state.values, 'edu'),
+                  };
+                }}
               >
-                {({ values, invalid }) => (
+                {(tabState) => (
                   <Tabs
                     value={tab}
                     onValueChange={(next) => setTab(next as ShopType)}
@@ -163,20 +177,25 @@ export function ProductForm({ product }: { product?: Product }) {
                       {SHOP_TYPES.map((type) => (
                         <TabsTrigger key={type} value={type}>
                           {SHOP_TYPE_LABELS[type]}
-                          {invalid.includes(type) ? (
-                            <span
-                              className="text-destructive"
-                              aria-label="has errors"
-                            >
-                              !
-                            </span>
+                          {tabState[`${type}Invalid`] ? (
+                            <>
+                              <span aria-hidden className="text-destructive">
+                                !
+                              </span>
+                              <span className="sr-only">, has errors</span>
+                            </>
                           ) : (
                             type !== 'b2c' &&
-                            hasOwnText(values, type) && (
-                              <span
-                                className="size-1.5 rounded-full bg-primary"
-                                aria-label="has its own text"
-                              />
+                            tabState[`${type}Own`] && (
+                              <>
+                                <span
+                                  aria-hidden
+                                  className="size-1.5 rounded-full bg-primary"
+                                />
+                                <span className="sr-only">
+                                  , has its own text
+                                </span>
+                              </>
                             )
                           )}
                         </TabsTrigger>
@@ -210,7 +229,7 @@ export function ProductForm({ product }: { product?: Product }) {
                                     placeholder={
                                       type === 'b2c'
                                         ? undefined
-                                        : values.name.b2c
+                                        : tabState.b2cName
                                     }
                                     onChange={(event) =>
                                       field.handleChange(event.target.value)
@@ -243,7 +262,7 @@ export function ProductForm({ product }: { product?: Product }) {
                                     placeholder={
                                       type === 'b2c'
                                         ? undefined
-                                        : values.shortDescription.b2c
+                                        : tabState.b2cShort
                                     }
                                     onChange={(event) =>
                                       field.handleChange(event.target.value)
@@ -306,7 +325,7 @@ export function ProductForm({ product }: { product?: Product }) {
                     ))}
                   </Tabs>
                 )}
-              </form.Subscribe>
+              </ShallowSubscribe>
             </FieldSet>
 
             <FieldSet>
@@ -439,13 +458,40 @@ function OptionalHint() {
 
 const TEXT_FIELDS = ['name', 'shortDescription', 'longDescription'] as const;
 
-/** The shop types whose title or descriptions hold an error. */
-function invalidTypes(
-  fieldMeta: Partial<Record<string, { errors: unknown[] } | undefined>>,
-): ShopType[] {
-  return SHOP_TYPES.filter((type) =>
-    TEXT_FIELDS.some(
-      (key) => (fieldMeta[`${key}.${type}`]?.errors.length ?? 0) > 0,
-    ),
+/**
+ * Whether a version's title or descriptions show an error, by the fields'
+ * own rule (visibleErrors): once left or after a save attempt, not while
+ * a new form is still being filled in.
+ */
+function showsError(
+  fieldMeta: Partial<
+    Record<string, { isBlurred: boolean; errors: unknown[] } | undefined>
+  >,
+  type: ShopType,
+  submitted: boolean,
+): boolean {
+  return TEXT_FIELDS.some((key) => {
+    const meta = fieldMeta[`${key}.${type}`];
+    return meta ? visibleErrors(meta, submitted).length > 0 : false;
+  });
+}
+
+/**
+ * Like form.Subscribe, but re-renders only when a value of the selected
+ * object changes (form.Subscribe compares the object itself, which is new
+ * every time).
+ */
+function ShallowSubscribe<State, Selected extends Record<string, unknown>>({
+  store,
+  selector,
+  children,
+}: {
+  store: Parameters<typeof useStore<State, Selected>>[0];
+  selector: (state: State) => Selected;
+  children: (selected: Selected) => React.ReactNode;
+}) {
+  const selected = useStore(store, selector, (a, b) =>
+    Object.keys(a).every((key) => Object.is(a[key], b[key])),
   );
+  return children(selected);
 }
