@@ -4,10 +4,16 @@
 import type {
   Product,
   ProductInputData,
+  ProductPage,
+  ProductStats,
   Shop,
   ShopInputData,
 } from '@ecomshop/shared';
-import { queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import {
+  type ListSearch,
+  listQueryString,
+} from '@/components/products/product-list';
 import { notFound } from '@tanstack/react-router';
 import { api, ApiError } from './api';
 import { queryClient } from './query-client';
@@ -24,10 +30,21 @@ export const shopQuery = (id: string) =>
     queryFn: () => api<Shop>(`/shops/${encodeURIComponent(id)}`),
   });
 
-export const productsQuery = () =>
+/** The products list, a page (50) at a time, as it scrolls. */
+export const productListQuery = (search: ListSearch) =>
+  infiniteQueryOptions({
+    queryKey: ['products', 'list', listQueryString(search, 0)],
+    queryFn: ({ pageParam }) =>
+      api<ProductPage>(`/products?${listQueryString(search, pageParam)}`),
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.nextOffset ?? undefined,
+  });
+
+/** Counts over every product, for the dashboard and the list's header. */
+export const productStatsQuery = () =>
   queryOptions({
-    queryKey: ['products', 'list'],
-    queryFn: () => api<Product[]>('/products'),
+    queryKey: ['products', 'stats'],
+    queryFn: () => api<ProductStats>('/products/stats'),
   });
 
 export const productQuery = (id: string) =>
@@ -76,10 +93,17 @@ async function shopChanged(shop: Shop) {
 async function productChanged(product: Product) {
   queryClient.setQueryData(productQuery(product.id).queryKey, product);
   // The shops list counts products, so it goes stale too.
-  await queryClient.invalidateQueries({
-    queryKey: ['products', 'list'],
-    refetchType: 'all',
-  });
+  // Every cached list (each search and filter) and the counts.
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: ['products', 'list'],
+      refetchType: 'all',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['products', 'stats'],
+      refetchType: 'all',
+    }),
+  ]);
 }
 
 /**

@@ -16,6 +16,8 @@ const router = createRouter({
   // keep its own copy: always run them, and let the cache decide.
   defaultPreloadStaleTime: 0,
   defaultPreload: 'intent',
+  // Back returns to where a page was scrolled (the products list, say).
+  scrollRestoration: true,
   // Pages inside the layout; _app and sign-in set the full-screen one.
   defaultErrorComponent: InlineRouteError,
   defaultPendingComponent: () => (

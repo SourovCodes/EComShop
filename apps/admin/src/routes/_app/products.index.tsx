@@ -1,28 +1,29 @@
+import { LOW_STOCK, type ProductListItem } from '@ecomshop/shared';
 import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
-import { useSuspenseQuery } from '@tanstack/react-query';
-import { Link, createFileRoute } from '@tanstack/react-router';
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-} from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
+import { Link, createFileRoute } from '@tanstack/react-router';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { ArrowDown, ArrowUp, ArrowUpDown, Loader2, Plus } from 'lucide-react';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import {
   type Issue,
   type ListSearch,
-  LOW_STOCK,
   type Sort,
   type Status,
-  filterProducts,
   listTitle,
-  rememberListSearch,
-  pageOf,
   parseListSearch,
-  sortProducts,
+  rememberListSearch,
 } from '@/components/products/product-list';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -42,16 +43,33 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { productsQuery } from '@/lib/catalog';
+import { productListQuery, productStatsQuery } from '@/lib/catalog';
 import { formatChf, formatCount, formatQuantity } from '@/lib/format';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { queryClient } from '@/lib/query-client';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { cn } from '@/lib/utils';
 
+/** A row's height before it is measured. */
+const ROW_HEIGHT = 53;
+/** Load the next page when this many loaded rows are left below the view. */
+const LOAD_AHEAD = 20;
+
 export const Route = createFileRoute('/_app/products/')({
-  // Search, filters, sorting and page live in the URL (see product-list.ts).
+  // Search, filters and sorting live in the URL (see product-list.ts).
   validateSearch: parseListSearch,
-  loader: () => queryClient.ensureQueryData(productsQuery()),
+  // The first page, on arriving at the list. Later search changes load in
+  // the page itself (typing is debounced), so they never hold navigation.
+  shouldReload: false,
+  loader: ({ location }) =>
+    Promise.all([
+      queryClient.ensureInfiniteQueryData(
+        productListQuery(
+          parseListSearch(location.search as Record<string, unknown>),
+        ),
+      ),
+      queryClient.ensureQueryData(productStatsQuery()),
+    ]),
   staticData: { crumb: 'Products' },
   component: ProductsPage,
 });
@@ -70,25 +88,30 @@ const issueItems: { value: Issue; label: string }[] = [
 ];
 
 function ProductsPage() {
-  const { data: allProducts } = useSuspenseQuery(productsQuery());
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   useEffect(() => rememberListSearch(search), [search]);
 
-  const matching = sortProducts(filterProducts(allProducts, search), search);
-  const shown = pageOf(matching, search.page);
+  // Search as typing pauses; filters and sorting at once.
+  const typed = useDebouncedValue(search.q, 250);
+  // A cleared search applies at once, with the other filters it's cleared
+  // with (Clear filters), rather than one request later.
+  const q = search.q === undefined ? undefined : typed;
+  const list = useInfiniteQuery({
+    ...productListQuery({ ...search, q }),
+    // While a new search loads, keep showing the last results.
+    placeholderData: keepPreviousData,
+  });
+  const { data: stats } = useQuery(productStatsQuery());
+  const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
+  const total = list.data?.pages[0]?.total ?? 0;
   const filtered = Boolean(search.q?.trim() || search.status || search.issue);
-  const activeCount = allProducts.filter((p) => p.active).length;
 
-  /** Changes the list's search params; anything but paging starts at page 1. */
+  /** Changes the list's search params. */
   const update = (change: Partial<ListSearch>) =>
     void navigate({
       search: (prev) =>
-        parseListSearch({
-          ...prev,
-          page: undefined,
-          ...change,
-        } as Record<string, unknown>),
+        parseListSearch({ ...prev, ...change } as Record<string, unknown>),
       replace: true,
     });
 
@@ -106,9 +129,10 @@ function ProductsPage() {
       <PageHeader
         title="Products"
         description={
-          `${formatQuantity(allProducts.length, 'product')}, ${formatCount(activeCount)} active` +
-          (filtered ? ` · ${formatCount(matching.length)} shown` : '') +
-          '.'
+          stats &&
+          `${formatQuantity(stats.total, 'product')}, ${formatCount(stats.active)} active` +
+            (filtered && list.data ? ` · ${formatCount(total)} match` : '') +
+            '.'
         }
         actions={
           <Link to="/products/new" className={buttonVariants()}>
@@ -204,118 +228,210 @@ function ProductsPage() {
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody>
-            {shown.items.map((product) => {
-              const title = listTitle(product);
-              return (
-                <TableRow key={product.id}>
-                  {/* Long titles are cut with "…" so the prices stay in view. */}
-                  <TableCell className="max-w-80 min-w-48">
-                    <Link
-                      to="/products/$productId"
-                      params={{ productId: product.id }}
-                      title={title}
-                      className="block truncate font-medium hover:underline"
-                    >
-                      {title}
-                    </Link>
-                    <div className="truncate font-mono text-xs text-muted-foreground">
-                      {product.sku}
-                    </div>
-                  </TableCell>
-                  {SHOP_TYPES.map((type) => (
-                    <TableCell
-                      key={type}
-                      className={cn(
-                        'text-right tabular-nums',
-                        product.prices[type] === null &&
-                          'text-muted-foreground',
-                      )}
-                    >
-                      {formatChf(product.prices[type])}
-                    </TableCell>
-                  ))}
-                  <TableCell className="text-right">
-                    <StockBadge stock={product.stock} />
-                  </TableCell>
-                  <TableCell>
-                    {product.active ? (
-                      <Badge variant="secondary">Active</Badge>
-                    ) : (
-                      <Badge
-                        variant="outline"
-                        className="text-muted-foreground"
-                      >
-                        Inactive
-                      </Badge>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-            {matching.length === 0 && (
-              <TableRow>
-                <TableCell
-                  colSpan={6}
-                  className="h-24 text-center text-muted-foreground"
-                >
-                  {filtered
-                    ? 'No products match these filters.'
-                    : 'No products yet.'}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
+          <ProductRows
+            items={items}
+            // After a failed page, wait for Retry rather than asking again.
+            hasMore={list.hasNextPage && !list.isFetchNextPageError}
+            loadMore={() => {
+              if (!list.isFetchingNextPage) void list.fetchNextPage();
+            }}
+            empty={
+              list.isError ? (
+                <span className="text-destructive">
+                  Couldn’t load the products.{' '}
+                  <RetryButton onClick={() => void list.refetch()} />
+                </span>
+              ) : list.isPending ? (
+                'Loading…'
+              ) : filtered ? (
+                'No products match these filters.'
+              ) : (
+                'No products yet.'
+              )
+            }
+          />
         </Table>
       </div>
 
-      {matching.length > 0 && (
-        <nav
-          aria-label="Pages"
-          className="flex items-center justify-between gap-4 text-sm text-muted-foreground"
+      {items.length > 0 && (
+        <p
+          className="flex items-center gap-2 text-sm text-muted-foreground"
+          aria-live="polite"
         >
+          {list.isFetchingNextPage && (
+            <Loader2 aria-hidden className="size-4 animate-spin" />
+          )}
           <span>
-            {formatCount(shown.from)}–{formatCount(shown.to)} of{' '}
-            {formatCount(matching.length)}
+            {formatCount(items.length)} of {formatCount(total)} loaded
+            {list.isFetchNextPageError ? (
+              <span className="text-destructive">
+                ; couldn’t load more.{' '}
+                <RetryButton onClick={() => void list.fetchNextPage()} />
+              </span>
+            ) : list.hasNextPage ? (
+              '; more load as you scroll.'
+            ) : (
+              '.'
+            )}
           </span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={shown.page <= 1}
-              onClick={() =>
-                void navigate({
-                  search: (prev) =>
-                    parseListSearch({ ...prev, page: shown.page - 1 }),
-                  resetScroll: true,
-                })
-              }
-            >
-              <ChevronLeft />
-              Previous
-            </Button>
-            <span className="tabular-nums">
-              Page {formatCount(shown.page)} of {formatCount(shown.pages)}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={shown.page >= shown.pages}
-              onClick={() =>
-                void navigate({
-                  search: (prev) =>
-                    parseListSearch({ ...prev, page: shown.page + 1 }),
-                  resetScroll: true,
-                })
-              }
-            >
-              Next
-              <ChevronRight />
-            </Button>
-          </div>
-        </nav>
+        </p>
       )}
     </div>
+  );
+}
+
+function RetryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="link" size="sm" className="h-auto p-0" onClick={onClick}>
+      Retry
+    </Button>
+  );
+}
+
+/**
+ * Each product once. Offset pages can overlap when the list changes between
+ * two loads (an edit moves a product past the page boundary).
+ */
+function uniqueById(items: ProductListItem[] = []): ProductListItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.id) && seen.add(item.id));
+}
+
+/**
+ * The table's rows, drawing only those near the screen (the page scrolls,
+ * not the table), and asking for the next page before the end is reached.
+ */
+function ProductRows({
+  items,
+  hasMore,
+  loadMore,
+  empty,
+}: {
+  items: ProductListItem[];
+  hasMore: boolean;
+  loadMore: () => void;
+  empty: ReactNode;
+}) {
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  // Where the rows start on the page, for the window virtualizer; it moves
+  // when anything above them changes size (the filters wrap, say).
+  const [scrollMargin, setScrollMargin] = useState(0);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const body = bodyRef.current;
+      if (body) {
+        setScrollMargin(body.getBoundingClientRect().top + window.scrollY);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    return () => observer.disconnect();
+  }, []);
+  // TanStack Virtual's functions can't be memoized by the React Compiler,
+  // which the admin doesn't use.
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useWindowVirtualizer({
+    count: items.length,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 10,
+    scrollMargin,
+    getItemKey: (index) => items[index].id,
+  });
+  const rows = virtualizer.getVirtualItems();
+  const lastShown = rows.at(-1)?.index ?? -1;
+
+  useEffect(() => {
+    if (hasMore && lastShown >= items.length - LOAD_AHEAD) loadMore();
+  }, [hasMore, lastShown, items.length, loadMore]);
+
+  if (items.length === 0) {
+    return (
+      <TableBody ref={bodyRef}>
+        <TableRow>
+          <TableCell
+            colSpan={6}
+            className="h-24 text-center text-muted-foreground"
+          >
+            {empty}
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    );
+  }
+
+  // Empty rows stand in for the ones not drawn, above and below.
+  const before = rows.length > 0 ? rows[0].start - scrollMargin : 0;
+  const after =
+    rows.length > 0
+      ? virtualizer.getTotalSize() - (rows[rows.length - 1].end - scrollMargin)
+      : 0;
+  return (
+    <TableBody ref={bodyRef}>
+      {before > 0 && <tr aria-hidden style={{ height: before }} />}
+      {rows.map((row) => (
+        <ProductRow
+          key={row.key}
+          product={items[row.index]}
+          index={row.index}
+          measure={virtualizer.measureElement}
+        />
+      ))}
+      {after > 0 && <tr aria-hidden style={{ height: after }} />}
+    </TableBody>
+  );
+}
+
+function ProductRow({
+  product,
+  index,
+  measure,
+}: {
+  product: ProductListItem;
+  index: number;
+  measure: (element: Element | null) => void;
+}) {
+  const title = listTitle(product);
+  return (
+    <TableRow data-index={index} ref={measure}>
+      {/* Long titles are cut with "…" so the prices stay in view. */}
+      <TableCell className="max-w-80 min-w-48">
+        <Link
+          to="/products/$productId"
+          params={{ productId: product.id }}
+          title={title}
+          className="block truncate font-medium hover:underline"
+        >
+          {title}
+        </Link>
+        <div className="truncate font-mono text-xs text-muted-foreground">
+          {product.sku}
+        </div>
+      </TableCell>
+      {SHOP_TYPES.map((type) => (
+        <TableCell
+          key={type}
+          className={cn(
+            'text-right tabular-nums',
+            product.prices[type] === null && 'text-muted-foreground',
+          )}
+        >
+          {formatChf(product.prices[type])}
+        </TableCell>
+      ))}
+      <TableCell className="text-right">
+        <StockBadge stock={product.stock} />
+      </TableCell>
+      <TableCell>
+        {product.active ? (
+          <Badge variant="secondary">Active</Badge>
+        ) : (
+          <Badge variant="outline" className="text-muted-foreground">
+            Inactive
+          </Badge>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }
 

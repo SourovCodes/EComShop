@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   LONG_DESCRIPTION_MAX_LENGTH,
+  productListQuerySchema,
   SHORT_DESCRIPTION_MAX_LENGTH,
 } from '@ecomshop/shared';
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
@@ -134,9 +135,76 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
       longDescription: { b2c: '', b2b: '', edu: '' },
       active: true,
     });
-    expect(
-      (await productsService.list()).find((p) => p.id === created.id)?.active,
-    ).toBe(true);
+    const page = await productsService.list(
+      productListQuerySchema.parse({ q: created.sku }),
+    );
+    expect(page.items.map((p) => [p.id, p.active])).toEqual([
+      [created.id, true],
+    ]);
+  });
+
+  it('pages, searches, filters and sorts the list', async () => {
+    // Only this run's products: their SKUs end in the run's suffix.
+    const list = (query: Record<string, unknown>) =>
+      productsService.list(productListQuerySchema.parse({ q: run, ...query }));
+    const make = async (
+      sku: string,
+      name: string,
+      change: Partial<ProductInputData>,
+    ) => {
+      const created = await productsService.create({
+        ...product(sku),
+        name: { b2c: '', b2b: '', edu: name },
+        ...change,
+      });
+      productIds.push(created.id);
+      return created.sku;
+    };
+    const a = await make('list-a', `Apple ${run}`, { stock: 0 });
+    const b = await make('list-b', `Banana ${run}`, {
+      stock: 3,
+      active: true,
+      prices: { b2c: 500, b2b: null, edu: 400 },
+    });
+    const c = await make('list-c', `Cherry ${run}`, {
+      stock: 50,
+      active: true,
+      prices: { b2c: 900, b2b: 800, edu: 700 },
+    });
+    const skus = (page: { items: { sku: string }[] }) =>
+      page.items.map((p) => p.sku).filter((sku) => [a, b, c].includes(sku));
+
+    // The title shown is the first filled version: Edu here.
+    expect(skus(await list({}))).toEqual([a, b, c]);
+    expect(skus(await list({ dir: 'desc' }))).toEqual([c, b, a]);
+    // B2B: c 800, a 1100, b unset. Unset prices last, in both directions.
+    expect(skus(await list({ sort: 'b2b' }))).toEqual([c, a, b]);
+    expect(skus(await list({ sort: 'b2b', dir: 'desc' }))).toEqual([a, c, b]);
+    expect(skus(await list({ sort: 'stock', dir: 'desc' }))).toEqual([c, b, a]);
+
+    expect(skus(await list({ q: `banana ${run}` }))).toEqual([b]);
+    expect(skus(await list({ q: b.toLowerCase() }))).toEqual([b]);
+    // % and _ are searched as text, not as wildcards.
+    expect((await list({ q: `%${run}` })).total).toBe(0);
+    expect(skus(await list({ status: 'inactive' }))).toEqual([a]);
+    expect(skus(await list({ issue: 'no-price' }))).toEqual([b]);
+    expect(skus(await list({ issue: 'low-stock' }))).toEqual([b]);
+    expect(skus(await list({ issue: 'out-of-stock' }))).toEqual([a]);
+
+    const first = await list({ q: 'list-', limit: 2 });
+    expect(first).toMatchObject({ total: 3, nextOffset: 2 });
+    expect(first.items[0]).not.toHaveProperty('longDescription');
+    const last = await list({ q: 'list-', limit: 2, offset: 2 });
+    expect(last.nextOffset).toBeNull();
+    expect([...first.items, ...last.items].map((p) => p.sku)).toEqual([
+      a,
+      b,
+      c,
+    ]);
+
+    const stats = await productsService.stats();
+    expect(stats.total).toBeGreaterThanOrEqual(3);
+    expect(stats.noPrice).toBeGreaterThanOrEqual(1);
   });
 
   it('stores a product with only Edu texts and unset prices', async () => {
@@ -160,6 +228,33 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     await expect(
       productsService.update(missing, product('p2')),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('sorts titles with numbers by value and umlauts with their letter', async () => {
+    const names = [
+      `10 Boxes ${run}`,
+      `2 Boxes ${run}`,
+      `Äpfel ${run}`,
+      `Birnen ${run}`,
+    ];
+    for (const [i, name] of names.entries()) {
+      const created = await productsService.create({
+        ...product(`sort-${i}`),
+        name: { b2c: name, b2b: '', edu: '' },
+      });
+      productIds.push(created.id);
+    }
+    const page = await productsService.list(
+      productListQuerySchema.parse({ q: `sort-` }),
+    );
+    expect(
+      page.items.map((p) => p.name.b2c).filter((n) => n.endsWith(run)),
+    ).toEqual([
+      `2 Boxes ${run}`,
+      `10 Boxes ${run}`,
+      `Äpfel ${run}`,
+      `Birnen ${run}`,
+    ]);
   });
 
   it('refuses a long description that cleaning makes too long', async () => {
