@@ -7,11 +7,29 @@ import {
 import { InjectDrizzle } from '@nestjs/drizzle';
 import {
   LONG_DESCRIPTION_MAX_LENGTH,
+  LOW_STOCK,
   SHORT_DESCRIPTION_MAX_LENGTH,
   type Product,
   type ProductInputData,
+  type ProductListItem,
+  type ProductListQueryData,
+  type ProductPage,
+  type ProductStats,
 } from '@ecomshop/shared';
-import { asc, eq, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  isNull,
+  lte,
+  or,
+  sql,
+  type AnyColumn,
+  type SQL,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { products, type ProductRow } from '../db/schema.js';
 import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
@@ -21,17 +39,39 @@ import { cleanDescription } from './description.js';
 export class ProductsService {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
-  /** Every product, by the title the list shows (B2C, else B2B, else Edu). */
-  async list(): Promise<Product[]> {
-    const rows = await this.db
-      .select()
-      .from(products)
-      .orderBy(
-        asc(
-          sql`coalesce(nullif(${products.nameB2c}, ''), nullif(${products.nameB2b}, ''), ${products.nameEdu})`,
-        ),
-      );
-    return rows.map(toProduct);
+  /** One page of the products list, searched, filtered and sorted. */
+  async list(query: ProductListQueryData): Promise<ProductPage> {
+    const where = listFilter(query);
+    const [rows, [{ total }]] = await Promise.all([
+      this.db
+        .select(listColumns)
+        .from(products)
+        .where(where)
+        .orderBy(...listOrder(query))
+        .limit(query.limit)
+        .offset(query.offset),
+      this.db.select({ total: count() }).from(products).where(where),
+    ]);
+    const next = query.offset + rows.length;
+    return {
+      items: rows.map(toListItem),
+      total,
+      nextOffset: rows.length === query.limit && next < total ? next : null,
+    };
+  }
+
+  /** Counts over every product, for the dashboard. */
+  async stats(): Promise<ProductStats> {
+    const [row] = await this.db
+      .select({
+        total: count(),
+        active: countWhere(eq(products.active, true)),
+        noPrice: countWhere(missingPrice),
+        lowStock: countWhere(lowStock),
+        outOfStock: countWhere(lte(products.stock, 0)),
+      })
+      .from(products);
+    return row;
   }
 
   async get(id: string): Promise<Product> {
@@ -77,6 +117,91 @@ export class ProductsService {
     }
   }
 }
+
+/** The title the list shows: B2C, else B2B, else Edu. */
+const title = sql`coalesce(nullif(${products.nameB2c}, ''), nullif(${products.nameB2b}, ''), ${products.nameEdu})`;
+
+const missingPrice = or(
+  isNull(products.priceB2c),
+  isNull(products.priceB2b),
+  isNull(products.priceEdu),
+);
+function countWhere(condition: SQL | undefined) {
+  return sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
+}
+
+const lowStock = sql`${products.stock} between 1 and ${LOW_STOCK}`;
+
+/** Everything but the descriptions, which can be long. */
+const listColumns = {
+  id: products.id,
+  sku: products.sku,
+  nameB2c: products.nameB2c,
+  nameB2b: products.nameB2b,
+  nameEdu: products.nameEdu,
+  priceB2c: products.priceB2c,
+  priceB2b: products.priceB2b,
+  priceEdu: products.priceEdu,
+  stock: products.stock,
+  active: products.active,
+};
+
+function listFilter(query: ProductListQueryData): SQL | undefined {
+  const conditions: (SQL | undefined)[] = [];
+  if (query.q) {
+    // Any title version or the SKU contains the text, ignoring case.
+    const pattern = `%${query.q.replace(/[\\%_]/g, '\\$&')}%`;
+    conditions.push(
+      or(
+        ilike(products.nameB2c, pattern),
+        ilike(products.nameB2b, pattern),
+        ilike(products.nameEdu, pattern),
+        ilike(products.sku, pattern),
+      ),
+    );
+  }
+  if (query.status !== 'all') {
+    conditions.push(eq(products.active, query.status === 'active'));
+  }
+  if (query.issue === 'no-price') conditions.push(missingPrice);
+  if (query.issue === 'low-stock') conditions.push(lowStock);
+  if (query.issue === 'out-of-stock') conditions.push(lte(products.stock, 0));
+  return and(...conditions);
+}
+
+function listOrder(query: ProductListQueryData): SQL[] {
+  const by = (column: SQL | AnyColumn) =>
+    query.dir === 'asc' ? asc(column) : desc(column);
+  const price = {
+    b2c: products.priceB2c,
+    b2b: products.priceB2b,
+    edu: products.priceEdu,
+  };
+  const first =
+    query.sort === 'name'
+      ? by(title)
+      : query.sort === 'sku'
+        ? by(products.sku)
+        : query.sort === 'stock'
+          ? by(products.stock)
+          : // Unset prices last, in both directions.
+            sql`${price[query.sort]} ${sql.raw(query.dir)} nulls last`;
+  // Ties keep a fixed order, so pages neither repeat nor skip a product.
+  return [first, asc(products.id)];
+}
+
+function toListItem(row: ListRow): ProductListItem {
+  return {
+    id: row.id,
+    sku: row.sku,
+    name: { b2c: row.nameB2c, b2b: row.nameB2b, edu: row.nameEdu },
+    prices: { b2c: row.priceB2c, b2b: row.priceB2b, edu: row.priceEdu },
+    stock: row.stock,
+    active: row.active,
+  };
+}
+
+type ListRow = Pick<ProductRow, keyof typeof listColumns>;
 
 function notFound() {
   return new NotFoundException('Product not found');

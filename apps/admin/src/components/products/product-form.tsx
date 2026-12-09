@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useForm, useStore } from '@tanstack/react-form';
-import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
   htmlTextLength,
@@ -33,7 +32,7 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { productsQuery, saveProduct } from '@/lib/catalog';
+import { saveProduct } from '@/lib/catalog';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { Link } from '@tanstack/react-router';
 import { toast } from 'sonner';
@@ -55,7 +54,6 @@ const emptyProduct: ProductInput = {
 export function ProductForm({ product }: { product?: Product }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<ShopType>('b2c');
-  const { data: products } = useSuspenseQuery(productsQuery());
 
   const form = useForm({
     defaultValues: product
@@ -119,19 +117,8 @@ export function ProductForm({ product }: { product?: Product }) {
       <form.Subscribe selector={(state) => state.submissionAttempts > 0}>
         {(submitted) => (
           <FieldGroup>
-            <form.Field
-              name="sku"
-              validators={{
-                onChange: ({ value }) =>
-                  products.some(
-                    (other) =>
-                      other.id !== product?.id &&
-                      other.sku === value.trim().toUpperCase(),
-                  )
-                    ? 'Another product already uses this SKU'
-                    : undefined,
-              }}
-            >
+            {/* A taken SKU is reported by the server on save (409). */}
+            <form.Field name="sku">
               {(field) => {
                 const errors = visibleErrors(field.state.meta, submitted);
                 return (

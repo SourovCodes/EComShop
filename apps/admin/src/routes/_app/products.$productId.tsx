@@ -3,22 +3,19 @@ import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
-import { loadOrNotFound, productQuery, productsQuery } from '@/lib/catalog';
+import { loadOrNotFound, productQuery } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/products/$productId')({
+  // Always fresh, not from the cache: the form saves every field, so an
+  // old copy would write old values (e.g. stock) back.
   loader: ({ params }) =>
-    Promise.all([
-      // Always fresh, not from the cache: the form saves every field, so
-      // an old copy would write old values (e.g. stock) back.
-      loadOrNotFound(() =>
-        queryClient.fetchQuery({
-          ...productQuery(params.productId),
-          staleTime: 0,
-        }),
-      ),
-      queryClient.ensureQueryData(productsQuery()),
-    ]),
+    loadOrNotFound(() =>
+      queryClient.fetchQuery({
+        ...productQuery(params.productId),
+        staleTime: 0,
+      }),
+    ),
   notFoundComponent: () => (
     <PageHeader
       title="Product not found"
@@ -31,7 +28,7 @@ export const Route = createFileRoute('/_app/products/$productId')({
   ),
   staticData: {
     section: 'products',
-    crumb: (data) => productText((data as [Product, Product[]])[0], 'b2c').name,
+    crumb: (data) => productText(data as Product, 'b2c').name,
   },
   component: EditProductPage,
 });
