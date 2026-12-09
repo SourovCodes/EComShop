@@ -1,4 +1,5 @@
 import { useForm } from '@tanstack/react-form';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   type Shop,
@@ -14,6 +15,8 @@ import {
   type ShopType,
 } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
+import { FormError } from '@/components/forms/form-error';
+import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -34,7 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { saveShop, useSampleData } from '@/data/sample-store';
+import { saveShop, shopsQuery } from '@/lib/catalog';
 import {
   LAYOUT_VARIANTS,
   PAYMENT_METHOD_LABELS,
@@ -58,7 +61,8 @@ const typeItems = SHOP_TYPES.map((type) => ({
 /** Create a shop (no `shop`) or edit one. */
 export function ShopForm({ shop }: { shop?: Shop }) {
   const navigate = useNavigate();
-  const { shops } = useSampleData();
+  // Active shops, to warn about a domain in use before saving.
+  const { data: shops } = useSuspenseQuery(shopsQuery());
 
   const form = useForm({
     defaultValues: shop
@@ -71,14 +75,21 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           footerVariant: shop.footerVariant,
         }
       : emptyShop,
-    validators: { onChange: shopInputSchema },
-    onSubmit: async ({ value }) => {
-      const input = shopInputSchema.parse(value);
-      saveShop({
-        ...input,
-        id: shop?.id ?? crypto.randomUUID(),
-        archivedAt: shop?.archivedAt ?? null,
-      });
+    validators: {
+      onChange: shopInputSchema,
+      // Saving is the last check: the server may still refuse the domain.
+      onSubmitAsync: async ({ value }) => {
+        try {
+          await saveShop(shopInputSchema.parse(value), shop?.id);
+          return undefined;
+        } catch (error) {
+          return isConflict(error)
+            ? { fields: { domain: error.message } }
+            : { form: saveErrorMessage(error), fields: {} };
+        }
+      },
+    },
+    onSubmit: async () => {
       markSaved();
       await navigate({ to: '/shops' });
     },
@@ -294,6 +305,9 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 Cancel
               </Link>
             </div>
+            <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+              {(error) => <FormError error={error} />}
+            </form.Subscribe>
           </FieldGroup>
         )}
       </form.Subscribe>

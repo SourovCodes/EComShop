@@ -21,7 +21,8 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "db:generate": "pnpm --filter @ecomshop/shared build && drizzle-kit generate",
     "db:migrate": "pnpm --filter @ecomshop/shared build && drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:seed": "node scripts/seed.ts"
   },
   "dependencies": {
     "@ecomshop/shared": "workspace:*",
