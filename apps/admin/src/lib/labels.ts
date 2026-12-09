@@ -7,8 +7,7 @@ export const SHOP_TYPE_LABELS: Record<ShopType, string> = {
 };
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  card: 'Card',
-  twint: 'TWINT',
+  stripe: 'Stripe',
   invoice: 'Invoice',
 };
 
