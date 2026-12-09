@@ -4,14 +4,14 @@ pnpm + Turborepo monorepo. No business logic or database yet.
 
 ## Layout
 
-| Path                         | What                                                                                            | Dev port |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- | -------- |
-| `apps/api`                   | NestJS 12 API (ESM, Vitest)                                                                     | 4000     |
-| `apps/storefront`            | Next.js 16 (App Router, Tailwind v4)                                                            | 3000     |
-| `apps/admin`                 | Vite + React SPA, TanStack Router (file-based, `src/routes`), Tailwind v4, shadcn/ui on Base UI | 5173     |
-| `packages/shared`            | `@ecomshop/shared`: code shared by all apps; built to `dist/` with `tsc`                        | –        |
-| `packages/typescript-config` | `@ecomshop/typescript-config`: `base`, `nestjs`, `nextjs`, `vite-react`, `library`              | –        |
-| `packages/oxlint-config`     | `@ecomshop/oxlint-config`: `base`, `node`, `react`, `next`                                      | –        |
+| Path                         | What                                                                                                                                         | Dev port |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `apps/api`                   | NestJS 12 API (ESM, Vitest)                                                                                                                  | 4000     |
+| `apps/storefront`            | Next.js 16 (App Router, Tailwind v4)                                                                                                         | 3000     |
+| `apps/admin`                 | Vite + React SPA, TanStack Router (file-based, `src/routes`), Tailwind v4, shadcn/ui on Base UI                                              | 5173     |
+| `packages/shared`            | `@ecomshop/shared`: Zod schemas, types and constants shared by all apps (money in integer rappen); Vitest tests; built to `dist/` with `tsc` | –        |
+| `packages/typescript-config` | `@ecomshop/typescript-config`: `base`, `nestjs`, `nextjs`, `vite-react`, `library`                                                           | –        |
+| `packages/oxlint-config`     | `@ecomshop/oxlint-config`: `base`, `node`, `react`, `next`                                                                                   | –        |
 
 Each app has its own `AGENTS.md` with framework-specific notes; read it before working in that app.
 

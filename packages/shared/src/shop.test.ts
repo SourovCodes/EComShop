@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { PRICES_INCLUDE_VAT } from './constants.js';
+import { shopInputSchema } from './shop.js';
+
+const valid = {
+  name: 'School Store',
+  type: 'edu',
+  domain: 'school.example.ch',
+  paymentMethods: ['card', 'twint', 'invoice'],
+};
+
+describe('shopInputSchema', () => {
+  it('accepts a valid shop and fills in default header and footer', () => {
+    expect(shopInputSchema.parse(valid)).toEqual({
+      ...valid,
+      headerVariant: 'default',
+      footerVariant: 'default',
+    });
+  });
+
+  it('trims and lower-cases the domain', () => {
+    const shop = shopInputSchema.parse({
+      ...valid,
+      domain: ' Shop.Example.CH ',
+    });
+    expect(shop.domain).toBe('shop.example.ch');
+  });
+
+  it.each([
+    'https://shop.example.ch',
+    'shop.example.ch/path',
+    'shop.example.ch:3000',
+    'münchen.ch/path',
+    'not a domain',
+    '',
+    'shop',
+    'localhost',
+    '192.168.1.1',
+  ])('rejects the domain %j', (domain) => {
+    expect(shopInputSchema.safeParse({ ...valid, domain }).success).toBe(false);
+  });
+
+  it.each([
+    ['shop.example.ch.', 'shop.example.ch'],
+    ['münchen.ch', 'xn--mnchen-3ya.ch'],
+    ['Bücher-Shop.CH', 'xn--bcher-shop-9db.ch'],
+    ['xn--mnchen-3ya.ch', 'xn--mnchen-3ya.ch'],
+  ])('stores %j as %j', (input, stored) => {
+    expect(shopInputSchema.parse({ ...valid, domain: input }).domain).toBe(
+      stored,
+    );
+  });
+
+  it('rejects an unknown shop type', () => {
+    expect(
+      shopInputSchema.safeParse({ ...valid, type: 'retail' }).success,
+    ).toBe(false);
+  });
+
+  it('needs at least one payment method, each only once', () => {
+    expect(
+      shopInputSchema.safeParse({ ...valid, paymentMethods: [] }).success,
+    ).toBe(false);
+    expect(
+      shopInputSchema.safeParse({ ...valid, paymentMethods: ['card', 'card'] })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe('PRICES_INCLUDE_VAT', () => {
+  it('includes VAT for B2C only', () => {
+    expect(PRICES_INCLUDE_VAT).toEqual({ b2c: true, b2b: false, edu: false });
+  });
+});
