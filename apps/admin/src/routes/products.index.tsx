@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import {
-  PRICES_INCLUDE_VAT,
-  SHOP_TYPES,
-  type ShopType,
-} from '@ecomshop/shared/constants';
-import { createFileRoute } from '@tanstack/react-router';
+import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
+import { Link, createFileRoute } from '@tanstack/react-router';
+import { Plus } from 'lucide-react';
+import { PageHeader } from '@/components/layout/page-header';
+import { buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
@@ -15,25 +14,22 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { sampleProducts, sampleShops } from '@/data/sample-products';
+import { useSampleData } from '@/data/sample-store';
+import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { formatChf, formatCount } from '@/lib/format';
 
-export const Route = createFileRoute('/products')({
+export const Route = createFileRoute('/products/')({
   component: ProductsPage,
 });
 
 const LOW_STOCK = 20;
-const SHOP_TYPE_LABELS: Record<ShopType, string> = {
-  b2c: 'B2C',
-  b2b: 'B2B',
-  edu: 'Edu',
-};
-const shopNames = new Map(sampleShops.map((shop) => [shop.id, shop.name]));
 
 function ProductsPage() {
+  const { products: allProducts, shops } = useSampleData();
+  const shopNames = new Map(shops.map((shop) => [shop.id, shop.name]));
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
-  const products = sampleProducts.filter(
+  const products = allProducts.filter(
     (product) =>
       product.name.toLowerCase().includes(query) ||
       product.sku.toLowerCase().includes(query),
@@ -41,15 +37,20 @@ function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
-        <p className="text-sm text-muted-foreground">
-          {query
-            ? `${products.length} of ${sampleProducts.length} products shown.`
-            : `${sampleProducts.length} products, shared by all shops.`}{' '}
-          Sample data for now.
-        </p>
-      </div>
+      <PageHeader
+        title="Products"
+        description={
+          query
+            ? `${products.length} of ${allProducts.length} products shown.`
+            : `${allProducts.length} products, shared by all shops. Sample data: changes are lost when you reload.`
+        }
+        actions={
+          <Link to="/products/new" className={buttonVariants()}>
+            <Plus />
+            New product
+          </Link>
+        }
+      />
 
       <Input
         type="search"
@@ -81,7 +82,13 @@ function ProductsPage() {
             {products.map((product) => (
               <TableRow key={product.id}>
                 <TableCell>
-                  <div className="font-medium">{product.name}</div>
+                  <Link
+                    to="/products/$productId"
+                    params={{ productId: product.id }}
+                    className="font-medium hover:underline"
+                  >
+                    {product.name}
+                  </Link>
                   <div className="font-mono text-xs text-muted-foreground">
                     {product.sku}
                   </div>

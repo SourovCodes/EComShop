@@ -1,5 +1,11 @@
 import { Link, useLocation } from '@tanstack/react-router';
-import { LayoutDashboard, Package, ShoppingCart, Store } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Package,
+  ShoppingBag,
+  ShoppingCart,
+  Store,
+} from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -15,6 +21,7 @@ import {
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/shops', label: 'Shops', icon: Store },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/orders', label: 'Orders', icon: ShoppingCart },
 ] as const;
@@ -35,7 +42,7 @@ export function AppSidebar() {
               render={<Link to="/" onClick={closeOnMobile} />}
             >
               <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <Store className="size-4" />
+                <ShoppingBag className="size-4" />
               </div>
               <span className="truncate font-semibold group-data-[collapsible=icon]:hidden">
                 EComShop Admin
