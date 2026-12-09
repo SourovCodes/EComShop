@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_RAPPEN } from './constants.js';
-import { productInputSchema, productSchema, productText } from './product.js';
+import {
+  htmlTextLength,
+  productInputSchema,
+  productSchema,
+  productText,
+} from './product.js';
 
 const valid = {
   sku: 'NB-A5-DOT',
@@ -25,31 +30,50 @@ describe('productInputSchema', () => {
     },
   );
 
-  it('needs the B2C title, not the B2B or Edu one', () => {
+  it('needs a title in at least one version, any of them', () => {
     const named = (name: Record<string, string>) =>
-      productInputSchema.safeParse({ ...valid, name }).success;
-    expect(named({ b2c: ' ', b2b: 'Notebook', edu: 'Notebook' })).toBe(false);
-    expect(named({ b2c: 'Notebook', b2b: '', edu: '' })).toBe(true);
-    expect(named({ b2c: 'Notebook', b2b: '' })).toBe(false); // edu missing
+      productInputSchema.safeParse({ ...valid, name });
+    expect(named({ b2c: '', b2b: '', edu: 'Notebook' }).success).toBe(true);
+    expect(named({ b2c: '', b2b: 'Notebook', edu: '' }).success).toBe(true);
+    expect(named({ b2c: 'Notebook', b2b: '' }).success).toBe(false); // edu missing
+    const none = named({ b2c: ' ', b2b: '', edu: '' });
+    expect(none.success).toBe(false);
+    // Reported on the B2C title, where the form shows it.
+    expect(none.error?.issues[0]?.path).toEqual(['name', 'b2c']);
   });
 
-  it('limits each short description to 300 characters', () => {
-    const at = (length: number) =>
+  it('limits each short description to 1000 characters of text', () => {
+    const at = (html: string) =>
       productInputSchema.safeParse({
         ...valid,
-        shortDescription: { b2c: '', b2b: 'x'.repeat(length), edu: '' },
+        shortDescription: { b2c: '', b2b: html, edu: '' },
       }).success;
-    expect(at(300)).toBe(true);
-    expect(at(301)).toBe(false);
+    // Tags don't count, so formatting leaves the text limit alone.
+    expect(at(`<p><strong>${'x'.repeat(1000)}</strong></p>`)).toBe(true);
+    expect(at(`<p>${'x'.repeat(1001)}</p>`)).toBe(false);
+    // An entity counts as the one character it shows.
+    expect(at(`<p>${'&amp;'.repeat(900)}${'x'.repeat(100)}</p>`)).toBe(true);
+    expect(at(`<p>${'&amp;'.repeat(900)}${'x'.repeat(101)}</p>`)).toBe(false);
+    // The stored HTML has its own, larger cap.
+    expect(at(`<p>${'<br>'.repeat(1300)}</p>`)).toBe(false);
   });
 
   it('trims and upper-cases the SKU', () => {
-    expect(productInputSchema.parse({ ...valid, sku: ' nb-a5-dot ' }).sku).toBe(
-      'NB-A5-DOT',
+    expect(productInputSchema.parse({ ...valid, sku: ' nb-a5_dot ' }).sku).toBe(
+      'NB-A5_DOT',
     );
   });
 
-  it.each(['', '-START', 'END-', 'DOUBLE--DASH', 'HAS SPACE', 'UNDER_SCORE'])(
+  it.each(['VDS_BEWC-F-BW', '-START_', 'DOUBLE--DASH', '123'])(
+    'accepts the SKU %j',
+    (sku) => {
+      expect(productInputSchema.safeParse({ ...valid, sku }).success).toBe(
+        true,
+      );
+    },
+  );
+
+  it.each(['', 'HAS SPACE', 'SLASH/1', 'DOT.1', 'ÄPFEL', '-', '__', '-_-'])(
     'rejects the SKU %j',
     (sku) => {
       expect(productInputSchema.safeParse({ ...valid, sku }).success).toBe(
@@ -66,12 +90,11 @@ describe('productInputSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it('needs all three prices', () => {
-    const result = productInputSchema.safeParse({
-      ...valid,
-      prices: { b2c: 1290, b2b: 990 },
-    });
-    expect(result.success).toBe(false);
+  it('allows a price to be unset (null), but not left out', () => {
+    const priced = (prices: Record<string, number | null>) =>
+      productInputSchema.safeParse({ ...valid, prices }).success;
+    expect(priced({ b2c: null, b2b: null, edu: 850 })).toBe(true);
+    expect(priced({ b2c: 1290, b2b: 990 })).toBe(false);
   });
 
   it('rejects negative or fractional stock', () => {
@@ -108,7 +131,7 @@ describe('productText', () => {
     expect(productText(product, 'edu').shortDescription).toBe('For school');
   });
 
-  it('falls back to the B2C text, field by field', () => {
+  it('falls back to the B2C text first, field by field', () => {
     expect(productText(product, 'b2b')).toEqual({
       name: 'Notebook (pack of 10)',
       shortDescription: 'Dotted',
@@ -116,5 +139,31 @@ describe('productText', () => {
     });
     expect(productText(product, 'edu').name).toBe('Notebook');
     expect(productText(product, 'b2c').name).toBe('Notebook');
+  });
+
+  it('falls back to B2B, then Edu, when B2C is empty', () => {
+    const edu = {
+      name: { b2c: '', b2b: '', edu: 'Rechenrahmen' },
+      shortDescription: { b2c: '', b2b: '<p>B2B</p>', edu: '<p>Edu</p>' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
+    };
+    expect(productText(edu, 'b2c')).toEqual({
+      name: 'Rechenrahmen',
+      shortDescription: '<p>B2B</p>',
+      longDescription: '',
+    });
+    expect(productText(edu, 'b2b').name).toBe('Rechenrahmen');
+    expect(productText(edu, 'edu').shortDescription).toBe('<p>Edu</p>');
+  });
+});
+
+describe('htmlTextLength', () => {
+  it('counts the text, not the tags', () => {
+    expect(htmlTextLength('<p>Hi <strong>you</strong></p>')).toBe(6);
+    expect(htmlTextLength('<p>Tom &amp; Jerry&nbsp;&#x2013; &#169;</p>')).toBe(
+      15,
+    );
+    expect(htmlTextLength('')).toBe(0);
+    expect(htmlTextLength('a < b and c > d')).toBe(15);
   });
 });

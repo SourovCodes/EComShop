@@ -4,8 +4,9 @@ const chf = new Intl.NumberFormat('de-CH', {
 });
 
 /** Formats an amount in rappen (1 CHF = 100) as e.g. "CHF 12.90". */
-export function formatChf(rappen: number): string {
-  return chf.format(rappen / 100);
+/** A CHF amount, or "Not set" for a price that isn't set (null). */
+export function formatChf(rappen: number | null): string {
+  return rappen === null ? 'Not set' : chf.format(rappen / 100);
 }
 
 const count = new Intl.NumberFormat('de-CH');

@@ -7,25 +7,30 @@ import {
 import { InjectDrizzle } from '@nestjs/drizzle';
 import {
   LONG_DESCRIPTION_MAX_LENGTH,
+  SHORT_DESCRIPTION_MAX_LENGTH,
   type Product,
   type ProductInputData,
 } from '@ecomshop/shared';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { products, type ProductRow } from '../db/schema.js';
 import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
-import { cleanLongDescription } from './long-description.js';
+import { cleanDescription } from './description.js';
 
 @Injectable()
 export class ProductsService {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
-  /** Every product, by name. */
+  /** Every product, by the title the list shows (B2C, else B2B, else Edu). */
   async list(): Promise<Product[]> {
     const rows = await this.db
       .select()
       .from(products)
-      .orderBy(asc(products.nameB2c));
+      .orderBy(
+        asc(
+          sql`coalesce(nullif(${products.nameB2c}, ''), nullif(${products.nameB2b}, ''), ${products.nameEdu})`,
+        ),
+      );
     return rows.map(toProduct);
   }
 
@@ -78,18 +83,14 @@ function notFound() {
 }
 
 function toColumns(input: ProductInputData) {
-  const long = {
-    b2c: cleanLongDescription(input.longDescription.b2c),
-    b2b: cleanLongDescription(input.longDescription.b2b),
-    edu: cleanLongDescription(input.longDescription.edu),
-  };
-  // Cleaning adds rel="…" to links, so the stored text can be longer than
+  const short = cleanVersions(input.shortDescription);
+  const long = cleanVersions(input.longDescription);
+  // Cleaning adds rel="…" to links, so the stored HTML can be longer than
   // what was checked; the form would then refuse it on the next save.
-  if (
-    Object.values(long).some(
-      (html) => html.length > LONG_DESCRIPTION_MAX_LENGTH,
-    )
-  ) {
+  if (tooLong(short, SHORT_DESCRIPTION_MAX_LENGTH)) {
+    throw new BadRequestException('The short description is too long');
+  }
+  if (tooLong(long, LONG_DESCRIPTION_MAX_LENGTH)) {
     throw new BadRequestException('The long description is too long');
   }
   return {
@@ -97,9 +98,9 @@ function toColumns(input: ProductInputData) {
     nameB2c: input.name.b2c,
     nameB2b: input.name.b2b,
     nameEdu: input.name.edu,
-    shortDescriptionB2c: input.shortDescription.b2c,
-    shortDescriptionB2b: input.shortDescription.b2b,
-    shortDescriptionEdu: input.shortDescription.edu,
+    shortDescriptionB2c: short.b2c,
+    shortDescriptionB2b: short.b2b,
+    shortDescriptionEdu: short.edu,
     longDescriptionB2c: long.b2c,
     longDescriptionB2b: long.b2b,
     longDescriptionEdu: long.edu,
@@ -109,6 +110,20 @@ function toColumns(input: ProductInputData) {
     stock: input.stock,
     active: input.active,
   };
+}
+
+type Versions = ProductInputData['longDescription'];
+
+function cleanVersions(versions: Versions): Versions {
+  return {
+    b2c: cleanDescription(versions.b2c),
+    b2b: cleanDescription(versions.b2b),
+    edu: cleanDescription(versions.edu),
+  };
+}
+
+function tooLong(versions: Versions, max: number): boolean {
+  return Object.values(versions).some((html) => html.length > max);
 }
 
 function toProduct(row: ProductRow): Product {

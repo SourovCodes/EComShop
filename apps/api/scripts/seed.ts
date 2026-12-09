@@ -39,12 +39,14 @@ type Texts = { b2c: string; b2b: string; edu: string };
 type Product = {
   id: string;
   sku: string;
-  /** Empty B2B or Edu texts show the B2C one. */
+  /** An empty version shows the first filled one: B2C, B2B, Edu. */
   name: Texts;
+  /** Both descriptions are HTML; the seed writes them directly, so keep
+   * them to the allowed tags (DESCRIPTION_TAGS). */
   shortDescription: Texts;
-  /** HTML; the seed writes it directly, so keep it to the allowed tags. */
   longDescription: Texts;
-  prices: { b2c: number; b2b: number; edu: number };
+  /** null: no price set (shown, but can't be bought). */
+  prices: { b2c: number | null; b2b: number | null; edu: number | null };
   stock: number;
   active: boolean;
 };
@@ -89,9 +91,9 @@ const products: Product[] = [
       edu: '',
     },
     shortDescription: {
-      b2c: '96 sheets of dotted paper in a hard cover.',
+      b2c: '<p>96 sheets of dotted paper in a hard cover.</p>',
       b2b: '',
-      edu: 'Dotted exercise book for class, 96 sheets.',
+      edu: '<p>Dotted exercise book for class, 96 sheets.</p>',
     },
     longDescription: {
       b2b: '',
