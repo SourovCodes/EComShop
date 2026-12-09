@@ -35,13 +35,15 @@ type Shop = {
   headerVariant: string;
   footerVariant: string;
 };
+type Texts = { b2c: string; b2b: string; edu: string };
 type Product = {
   id: string;
   sku: string;
-  name: string;
-  shortDescription: string;
+  /** Empty B2B or Edu texts show the B2C one. */
+  name: Texts;
+  shortDescription: Texts;
   /** HTML; the seed writes it directly, so keep it to the allowed tags. */
-  longDescription: string;
+  longDescription: Texts;
   prices: { b2c: number; b2b: number; edu: number };
   stock: number;
   active: boolean;
@@ -81,12 +83,24 @@ const products: Product[] = [
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d401',
     sku: 'NB-A5-DOT',
-    name: 'A5 dotted notebook',
-    shortDescription: '96 sheets of dotted paper in a hard cover.',
-    longDescription:
-      '<h2>Details</h2><p>Dotted 5 mm grid on <strong>100 g/m² paper</strong> that fountain pens don’t bleed through.</p>' +
-      '<ul><li><p>96 sheets, numbered pages</p></li><li><p>Ribbon bookmark and elastic band</p></li></ul>' +
-      '<h3>Size</h3><table><tbody><tr><th><p>Format</p></th><th><p>Weight</p></th></tr><tr><td><p>A5 (148 × 210 mm)</p></td><td><p>310 g</p></td></tr></tbody></table>',
+    name: {
+      b2c: 'A5 dotted notebook',
+      b2b: 'A5 dotted notebook (pack of 10)',
+      edu: '',
+    },
+    shortDescription: {
+      b2c: '96 sheets of dotted paper in a hard cover.',
+      b2b: '',
+      edu: 'Dotted exercise book for class, 96 sheets.',
+    },
+    longDescription: {
+      b2b: '',
+      edu: '',
+      b2c:
+        '<h2>Details</h2><p>Dotted 5 mm grid on <strong>100 g/m² paper</strong> that fountain pens don’t bleed through.</p>' +
+        '<ul><li><p>96 sheets, numbered pages</p></li><li><p>Ribbon bookmark and elastic band</p></li></ul>' +
+        '<h3>Size</h3><table><tbody><tr><th><p>Format</p></th><th><p>Weight</p></th></tr><tr><td><p>A5 (148 × 210 mm)</p></td><td><p>310 g</p></td></tr></tbody></table>',
+    },
     prices: { b2c: 1290, b2b: 990, edu: 850 },
     stock: 240,
     active: true,
@@ -94,9 +108,9 @@ const products: Product[] = [
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d402',
     sku: 'PEN-GEL-BLK',
-    name: 'Gel pen, black (10 pack)',
-    shortDescription: '',
-    longDescription: '',
+    name: { b2c: 'Gel pen, black (10 pack)', b2b: '', edu: '' },
+    shortDescription: { b2c: '', b2b: '', edu: '' },
+    longDescription: { b2c: '', b2b: '', edu: '' },
     prices: { b2c: 1490, b2b: 1150, edu: 990 },
     stock: 18,
     active: true,
@@ -104,9 +118,9 @@ const products: Product[] = [
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d403',
     sku: 'DESK-LAMP-LED',
-    name: 'LED desk lamp',
-    shortDescription: '',
-    longDescription: '',
+    name: { b2c: 'LED desk lamp', b2b: '', edu: '' },
+    shortDescription: { b2c: '', b2b: '', edu: '' },
+    longDescription: { b2c: '', b2b: '', edu: '' },
     prices: { b2c: 5900, b2b: 4790, edu: 4500 },
     stock: 0,
     active: true,
@@ -114,9 +128,9 @@ const products: Product[] = [
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d404',
     sku: 'CALC-SCI-82',
-    name: 'Scientific calculator',
-    shortDescription: '',
-    longDescription: '',
+    name: { b2c: 'Scientific calculator', b2b: '', edu: '' },
+    shortDescription: { b2c: '', b2b: '', edu: '' },
+    longDescription: { b2c: '', b2b: '', edu: '' },
     prices: { b2c: 3490, b2b: 2890, edu: 2490 },
     stock: 75,
     active: true,
@@ -124,9 +138,9 @@ const products: Product[] = [
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d405',
     sku: 'BAG-LAPTOP-15',
-    name: 'Laptop bag 15"',
-    shortDescription: '',
-    longDescription: '',
+    name: { b2c: 'Laptop bag 15"', b2b: '', edu: '' },
+    shortDescription: { b2c: '', b2b: '', edu: '' },
+    longDescription: { b2c: '', b2b: '', edu: '' },
     prices: { b2c: 7900, b2b: 6490, edu: 5990 },
     stock: 9,
     active: true,
@@ -134,9 +148,9 @@ const products: Product[] = [
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d406',
     sku: 'PAPER-A4-500',
-    name: 'Copy paper A4, 500 sheets',
-    shortDescription: '',
-    longDescription: '',
+    name: { b2c: 'Copy paper A4, 500 sheets', b2b: '', edu: '' },
+    shortDescription: { b2c: '', b2b: '', edu: '' },
+    longDescription: { b2c: '', b2b: '', edu: '' },
     prices: { b2c: 890, b2b: 650, edu: 620 },
     stock: 1200,
     active: true,
@@ -144,9 +158,9 @@ const products: Product[] = [
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d407',
     sku: 'MUG-LOGO',
-    name: 'Ceramic mug',
-    shortDescription: '',
-    longDescription: '',
+    name: { b2c: 'Ceramic mug', b2b: '', edu: '' },
+    shortDescription: { b2c: '', b2b: '', edu: '' },
+    longDescription: { b2c: '', b2b: '', edu: '' },
     prices: { b2c: 1800, b2b: 1400, edu: 1400 },
     stock: 54,
     active: false,
@@ -192,15 +206,18 @@ async function seed(url: string) {
     }
     for (const product of products) {
       const result = await client.query(
-        `insert into products (id, sku, name, short_description, long_description, price_b2c, price_b2b, price_edu, stock, active)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `insert into products (id, sku, name_b2c, name_b2b, name_edu,
+           short_description_b2c, short_description_b2b, short_description_edu,
+           long_description_b2c, long_description_b2b, long_description_edu,
+           price_b2c, price_b2b, price_edu, stock, active)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          on conflict do nothing`,
         [
           product.id,
           product.sku,
-          product.name,
-          product.shortDescription,
-          product.longDescription,
+          ...Object.values(pickTexts(product.name)),
+          ...Object.values(pickTexts(product.shortDescription)),
+          ...Object.values(pickTexts(product.longDescription)),
           product.prices.b2c,
           product.prices.b2b,
           product.prices.edu,
@@ -222,4 +239,9 @@ async function seed(url: string) {
   } finally {
     await client.end();
   }
+}
+
+/** The three versions in column order. */
+function pickTexts({ b2c, b2b, edu }: Texts) {
+  return { b2c, b2b, edu };
 }

@@ -25,7 +25,7 @@ export class ProductsService {
     const rows = await this.db
       .select()
       .from(products)
-      .orderBy(asc(products.name));
+      .orderBy(asc(products.nameB2c));
     return rows.map(toProduct);
   }
 
@@ -78,17 +78,31 @@ function notFound() {
 }
 
 function toColumns(input: ProductInputData) {
-  const longDescription = cleanLongDescription(input.longDescription);
+  const long = {
+    b2c: cleanLongDescription(input.longDescription.b2c),
+    b2b: cleanLongDescription(input.longDescription.b2b),
+    edu: cleanLongDescription(input.longDescription.edu),
+  };
   // Cleaning adds rel="…" to links, so the stored text can be longer than
   // what was checked; the form would then refuse it on the next save.
-  if (longDescription.length > LONG_DESCRIPTION_MAX_LENGTH) {
+  if (
+    Object.values(long).some(
+      (html) => html.length > LONG_DESCRIPTION_MAX_LENGTH,
+    )
+  ) {
     throw new BadRequestException('The long description is too long');
   }
   return {
     sku: input.sku,
-    name: input.name,
-    shortDescription: input.shortDescription,
-    longDescription,
+    nameB2c: input.name.b2c,
+    nameB2b: input.name.b2b,
+    nameEdu: input.name.edu,
+    shortDescriptionB2c: input.shortDescription.b2c,
+    shortDescriptionB2b: input.shortDescription.b2b,
+    shortDescriptionEdu: input.shortDescription.edu,
+    longDescriptionB2c: long.b2c,
+    longDescriptionB2b: long.b2b,
+    longDescriptionEdu: long.edu,
     priceB2c: input.prices.b2c,
     priceB2b: input.prices.b2b,
     priceEdu: input.prices.edu,
@@ -101,9 +115,17 @@ function toProduct(row: ProductRow): Product {
   return {
     id: row.id,
     sku: row.sku,
-    name: row.name,
-    shortDescription: row.shortDescription,
-    longDescription: row.longDescription,
+    name: { b2c: row.nameB2c, b2b: row.nameB2b, edu: row.nameEdu },
+    shortDescription: {
+      b2c: row.shortDescriptionB2c,
+      b2b: row.shortDescriptionB2b,
+      edu: row.shortDescriptionEdu,
+    },
+    longDescription: {
+      b2c: row.longDescriptionB2c,
+      b2b: row.longDescriptionB2b,
+      edu: row.longDescriptionEdu,
+    },
     prices: { b2c: row.priceB2c, b2b: row.priceB2b, edu: row.priceEdu },
     stock: row.stock,
     active: row.active,
