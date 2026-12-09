@@ -1,4 +1,9 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { LONG_DESCRIPTION_MAX_LENGTH } from '@ecomshop/shared';
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
 import { inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -124,6 +129,19 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     await expect(
       productsService.update(missing, product('p2')),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('refuses a long description that cleaning makes too long', async () => {
+    // Each link gets rel="noopener nofollow" (24 characters) when cleaned.
+    const link = '<a href="https://example.ch">x</a>';
+    const links = Math.ceil(LONG_DESCRIPTION_MAX_LENGTH / link.length);
+    const html = `<p>${link.repeat(links)}</p>`.slice(
+      0,
+      LONG_DESCRIPTION_MAX_LENGTH,
+    );
+    await expect(
+      productsService.create({ ...product('p4'), longDescription: html }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('refuses a duplicate SKU', async () => {

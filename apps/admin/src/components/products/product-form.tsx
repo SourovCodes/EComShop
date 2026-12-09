@@ -161,7 +161,7 @@ export function ProductForm({ product }: { product?: Product }) {
                       id={field.name}
                       rows={2}
                       maxLength={300}
-                      value={field.state.value ?? ''}
+                      value={field.state.value}
                       onChange={(event) =>
                         field.handleChange(event.target.value)
                       }
@@ -170,7 +170,7 @@ export function ProductForm({ product }: { product?: Product }) {
                     />
                     <FieldDescription>
                       Plain text for product lists, up to 300 characters (
-                      {(field.state.value ?? '').length} used).
+                      {field.state.value.length} used).
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>
@@ -183,13 +183,21 @@ export function ProductForm({ product }: { product?: Product }) {
                 const errors = visibleErrors(field.state.meta, submitted);
                 return (
                   <Field data-invalid={errors.length > 0}>
-                    <FieldLabel id={`${field.name}-label`} htmlFor={field.name}>
+                    {/* A label can't focus the editor (it's no form control), so
+                        a click does it instead; screen readers get the name
+                        through aria-labelledby. */}
+                    <FieldLabel
+                      id={`${field.name}-label`}
+                      onClick={() =>
+                        document.getElementById(field.name)?.focus()
+                      }
+                    >
                       Long description
                     </FieldLabel>
                     <RichTextEditor
                       id={field.name}
                       labelId={`${field.name}-label`}
-                      value={field.state.value ?? ''}
+                      value={field.state.value}
                       onChange={field.handleChange}
                       onBlur={field.handleBlur}
                       invalid={errors.length > 0}
@@ -278,7 +286,7 @@ export function ProductForm({ product }: { product?: Product }) {
                 <Field orientation="horizontal">
                   <Switch
                     id={field.name}
-                    checked={field.state.value ?? false}
+                    checked={field.state.value}
                     onCheckedChange={(checked) => field.handleChange(checked)}
                   />
                   <FieldLabel htmlFor={field.name} className="font-normal">

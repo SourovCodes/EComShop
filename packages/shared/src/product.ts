@@ -12,7 +12,15 @@ export const productPricesSchema = z.object({
 });
 export type ProductPrices = z.infer<typeof productPricesSchema>;
 
-/** What an admin fills in to create or edit a product. */
+/** The most characters the long description's HTML may have, when stored. */
+export const LONG_DESCRIPTION_MAX_LENGTH = 50_000;
+
+/**
+ * What an admin fills in to create or edit a product. Every field is
+ * required, also the empty or false ones: saving replaces the whole product,
+ * so a client that leaves a field out (e.g. an older admin) is refused
+ * instead of wiping it.
+ */
 export const productInputSchema = z.object({
   sku: z
     .string()
@@ -26,7 +34,7 @@ export const productInputSchema = z.object({
     ),
   name: z.string().trim().min(1, 'Required').max(200),
   /** Plain text, for product lists and previews. */
-  shortDescription: z.string().trim().max(300).default(''),
+  shortDescription: z.string().trim().max(300),
   /**
    * Rich text as HTML, from the admin's editor. The API cleans it on save
    * (only the tags in LONG_DESCRIPTION_TAGS stay), so show it as returned.
@@ -34,19 +42,18 @@ export const productInputSchema = z.object({
   longDescription: z
     .string()
     .trim()
-    .max(50_000, 'The text is too long')
-    .default(''),
+    .max(LONG_DESCRIPTION_MAX_LENGTH, 'The text is too long'),
   prices: productPricesSchema,
   /** Shared by all shops. */
   stock: z
     .number({ error: 'Enter a whole number' })
     .int('Must be a whole number')
     .nonnegative('Can’t be negative'),
-  /** Sold in every shop when true; new products start inactive. */
-  active: z.boolean().default(false),
+  /** Sold in every shop when true; the admin starts new products inactive. */
+  active: z.boolean(),
 });
 export type ProductInput = z.input<typeof productInputSchema>;
-/** A product input after validation (SKU upper case, defaults filled in). */
+/** A product input after validation (trimmed, SKU upper case). */
 export type ProductInputData = z.output<typeof productInputSchema>;
 
 /**

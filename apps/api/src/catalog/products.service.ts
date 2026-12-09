@@ -1,10 +1,15 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import type { Product, ProductInputData } from '@ecomshop/shared';
+import {
+  LONG_DESCRIPTION_MAX_LENGTH,
+  type Product,
+  type ProductInputData,
+} from '@ecomshop/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { products, type ProductRow } from '../db/schema.js';
@@ -73,11 +78,17 @@ function notFound() {
 }
 
 function toColumns(input: ProductInputData) {
+  const longDescription = cleanLongDescription(input.longDescription);
+  // Cleaning adds rel="…" to links, so the stored text can be longer than
+  // what was checked; the form would then refuse it on the next save.
+  if (longDescription.length > LONG_DESCRIPTION_MAX_LENGTH) {
+    throw new BadRequestException('The long description is too long');
+  }
   return {
     sku: input.sku,
     name: input.name,
     shortDescription: input.shortDescription,
-    longDescription: cleanLongDescription(input.longDescription),
+    longDescription,
     priceB2c: input.prices.b2c,
     priceB2b: input.prices.b2b,
     priceEdu: input.prices.edu,
