@@ -33,3 +33,12 @@ Only variables prefixed `VITE_` reach the browser, and they are baked in at buil
 - Call the API with `api()` from `@/lib/api`, on paths like `/auth/me`. It requests `/api/...` on the admin's own origin. nginx (`deploy/nginx/admin.conf`) forwards that to the API in production, and Vite's `server.proxy` does it in development. So the browser sends the session cookie with no CORS, and `VITE_API_URL` isn't used for it.
 - `@/lib/auth` holds the signed-in admin: `getAdmin()`, `signIn()`, `signOut()`. A 401 from any other call clears it and sends the page to sign-in (`onUnauthorized` in `main.tsx`).
 - After sign-in, only send people to paths on this site: use `safeRedirect()`.
+
+## Shops and products
+
+- Data comes from the API through TanStack Query (`@/lib/query-client`, `@/lib/catalog`). Each page's `loader` fills the cache with `queryClient.ensureQueryData(...)`, and the component reads the same query with `useSuspenseQuery`, so pages render with their data and never show a half-loaded state.
+- Writes go through `saveShop`, `saveProduct`, `setShopArchived` and `setProductArchived` in `@/lib/catalog`: they store the answer and mark the lists stale.
+- Forms validate with the shared Zod schemas, then save in `validators.onSubmitAsync`: a 409 goes under its field (domain, SKU), other failures above the buttons as `{ form, fields: {} }` (TanStack Form ignores `form` without `fields`).
+- Lists show active rows; `?view=archived` shows archived ones with Restore. Archiving is on the edit page and asks first.
+- The cache is cleared on sign-in, sign-out and when a request finds the session gone, so nothing carries over between admins.
+- Sample data lives in the local database only: `pnpm --filter api db:seed`.

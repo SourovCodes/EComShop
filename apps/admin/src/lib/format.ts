@@ -17,3 +17,12 @@ const count = new Intl.NumberFormat('de-CH');
 export function formatCount(value: number): string {
   return count.format(value);
 }
+
+/** "1 shop", "3 shops": a count with the noun in singular or plural. */
+export function formatQuantity(
+  value: number,
+  singular: string,
+  plural = `${singular}s`,
+): string {
+  return `${formatCount(value)} ${value === 1 ? singular : plural}`;
+}

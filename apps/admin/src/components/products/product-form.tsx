@@ -1,4 +1,5 @@
 import { useForm } from '@tanstack/react-form';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
   type Product,
@@ -7,6 +8,8 @@ import {
 } from '@ecomshop/shared';
 import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
+import { FormError } from '@/components/forms/form-error';
+import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { PriceInput } from '@/components/forms/price-input';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -22,7 +25,7 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { saveProduct, useSampleData } from '@/data/sample-store';
+import { productsQuery, saveProduct, shopsQuery } from '@/lib/catalog';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { Link } from '@tanstack/react-router';
 
@@ -38,10 +41,14 @@ const emptyProduct: ProductInput = {
 /** Create a product (no `product`) or edit one. */
 export function ProductForm({ product }: { product?: Product }) {
   const navigate = useNavigate();
-  const { products, shops } = useSampleData();
+  const { data: products } = useSuspenseQuery(productsQuery());
+  const { data: shops } = useSuspenseQuery(shopsQuery());
+  const { data: archivedShops } = useSuspenseQuery(shopsQuery('archived'));
 
-  // Saved links to shops that no longer exist stay listed (as "Unknown
-  // shop") so they can be unticked instead of being kept invisibly.
+  // Active shops can be ticked. Archived shops this product is already in
+  // stay listed so they can be unticked (they can't get new products), and
+  // so do ids of shops that no longer exist.
+  const linked = product?.shopIds ?? [];
   const shopOptions = [
     ...shops.map((shop) => ({
       id: shop.id,
@@ -49,8 +56,18 @@ export function ProductForm({ product }: { product?: Product }) {
       hint: SHOP_TYPE_LABELS[shop.type],
       known: true,
     })),
-    ...(product?.shopIds ?? [])
-      .filter((id) => !shops.some((shop) => shop.id === id))
+    ...archivedShops
+      .filter((shop) => linked.includes(shop.id))
+      .map((shop) => ({
+        id: shop.id,
+        label: shop.name,
+        hint: 'archived',
+        known: true,
+      })),
+    ...linked
+      .filter(
+        (id) => ![...shops, ...archivedShops].some((shop) => shop.id === id),
+      )
       .map((id) => ({ id, label: 'Unknown shop', hint: id, known: false })),
   ];
 
@@ -65,14 +82,21 @@ export function ProductForm({ product }: { product?: Product }) {
           shopIds: product.shopIds,
         }
       : emptyProduct,
-    validators: { onChange: productInputSchema },
-    onSubmit: async ({ value }) => {
-      const input = productInputSchema.parse(value);
-      saveProduct({
-        ...input,
-        id: product?.id ?? crypto.randomUUID(),
-        archivedAt: product?.archivedAt ?? null,
-      });
+    validators: {
+      onChange: productInputSchema,
+      // Saving is the last check: the server may still refuse the SKU.
+      onSubmitAsync: async ({ value }) => {
+        try {
+          await saveProduct(productInputSchema.parse(value), product?.id);
+          return undefined;
+        } catch (error) {
+          return isConflict(error)
+            ? { fields: { sku: error.message } }
+            : { form: saveErrorMessage(error), fields: {} };
+        }
+      },
+    },
+    onSubmit: async () => {
       markSaved();
       await navigate({ to: '/products' });
     },
@@ -115,7 +139,10 @@ export function ProductForm({ product }: { product?: Product }) {
             <form.Field
               name="sku"
               validators={{
+                // Only active products must have distinct SKUs (the API's
+                // rule), so an archived one may keep a SKU taken meanwhile.
                 onChange: ({ value }) =>
+                  !product?.archivedAt &&
                   products.some(
                     (other) =>
                       other.id !== product?.id &&
@@ -303,6 +330,9 @@ export function ProductForm({ product }: { product?: Product }) {
                 Cancel
               </Link>
             </div>
+            <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+              {(error) => <FormError error={error} />}
+            </form.Subscribe>
           </FieldGroup>
         )}
       </form.Subscribe>

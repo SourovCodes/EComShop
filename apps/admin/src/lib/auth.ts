@@ -1,5 +1,6 @@
 import type { Admin, SignInData } from '@ecomshop/shared';
 import { api, ApiError } from './api';
+import { queryClient } from './query-client';
 
 // The signed-in admin, asked from the API once and then kept until sign-in,
 // sign-out or an expired session changes it.
@@ -21,12 +22,14 @@ export async function signIn(input: SignInData): Promise<Admin> {
     body: input,
   });
   current = Promise.resolve(admin);
+  queryClient.clear(); // nothing cached from a previous admin
   return admin;
 }
 
 export async function signOut(): Promise<void> {
   await api('/auth/sign-out', { method: 'POST' });
   current = Promise.resolve(null);
+  queryClient.clear(); // shops and products stay out of a signed-out tab
 }
 
 /** Forget the admin (the API said the session is gone). */

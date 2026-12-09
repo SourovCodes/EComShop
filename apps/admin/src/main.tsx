@@ -1,23 +1,38 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRouter } from '@tanstack/react-router';
 import { routeTree } from './routeTree.gen';
 import { onUnauthorized } from './lib/api';
 import { clearAdmin, forgetCachedAdmin } from './lib/auth';
+import { queryClient } from './lib/query-client';
+import { InlineRouteError } from './components/layout/route-error';
 import './index.css';
 
-const router = createRouter({ routeTree });
+const router = createRouter({
+  routeTree,
+  // Pages' loaders read through the query cache, so the router needn't
+  // keep its own copy: always run them, and let the cache decide.
+  defaultPreloadStaleTime: 0,
+  defaultPreload: 'intent',
+  // Pages inside the layout; _app and sign-in set the full-screen one.
+  defaultErrorComponent: InlineRouteError,
+  defaultPendingComponent: () => (
+    <p className="text-sm text-muted-foreground">Loading…</p>
+  ),
+});
 
 // A request found the session gone (it expired, or the admin signed out in
 // another tab): forget the admin and let the sign-in check redirect.
 onUnauthorized(() => {
   clearAdmin();
+  queryClient.clear();
   void router.invalidate();
 });
 
-// Sessions end after a day idle, and no page asks the API by itself yet: when
-// the tab comes back after a while, check the session again (sign-in page if
-// it is gone).
+// Sessions end after a day idle: when the tab comes back after a while,
+// check the session again (sign-in page if it is gone), even on a page that
+// has nothing to refetch.
 const RECHECK_AFTER_MS = 60_000;
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
@@ -37,6 +52,8 @@ declare module '@tanstack/react-router' {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   </StrictMode>,
 );
