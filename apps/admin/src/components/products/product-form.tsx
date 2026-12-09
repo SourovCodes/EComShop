@@ -44,8 +44,8 @@ export function ProductForm({ product }: { product?: Product }) {
   const { data: products } = useSuspenseQuery(productsQuery());
   const { data: shops } = useSuspenseQuery(shopsQuery());
 
-  // Saved links to shops that no longer exist stay listed (as "Unknown
-  // shop") so they can be unticked instead of being kept invisibly.
+  // A linked shop missing from the list (it shouldn't be: the edit page
+  // loads both fresh) stays listed, so it can't be kept invisibly.
   const shopOptions = [
     ...shops.map((shop) => ({
       id: shop.id,

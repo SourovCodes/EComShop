@@ -22,7 +22,8 @@ export const Route = createFileRoute('/_app/products/$productId')({
         }),
       ),
       queryClient.ensureQueryData(productsQuery()),
-      queryClient.ensureQueryData(shopsQuery()),
+      // Fresh too, so every shop the product links to has its name here.
+      queryClient.fetchQuery({ ...shopsQuery(), staleTime: 0 }),
     ]),
   notFoundComponent: () => (
     <PageHeader
