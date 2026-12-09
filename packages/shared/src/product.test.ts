@@ -73,7 +73,7 @@ describe('productInputSchema', () => {
     },
   );
 
-  it.each(['', 'HAS SPACE', 'SLASH/1', 'DOT.1', 'ÄPFEL'])(
+  it.each(['', 'HAS SPACE', 'SLASH/1', 'DOT.1', 'ÄPFEL', '-', '__', '-_-'])(
     'rejects the SKU %j',
     (sku) => {
       expect(productInputSchema.safeParse({ ...valid, sku }).success).toBe(
@@ -164,5 +164,6 @@ describe('htmlTextLength', () => {
       15,
     );
     expect(htmlTextLength('')).toBe(0);
+    expect(htmlTextLength('a < b and c > d')).toBe(15);
   });
 });

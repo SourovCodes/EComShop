@@ -169,7 +169,6 @@ export function ProductForm({ product }: { product?: Product }) {
                     b2cInvalid: showsError(state.fieldMeta, 'b2c', shown),
                     b2bInvalid: showsError(state.fieldMeta, 'b2b', shown),
                     eduInvalid: showsError(state.fieldMeta, 'edu', shown),
-                    b2cOwn: hasOwnText(state.values, 'b2c'),
                     b2bOwn: hasOwnText(state.values, 'b2b'),
                     eduOwn: hasOwnText(state.values, 'edu'),
                   };
@@ -192,6 +191,9 @@ export function ProductForm({ product }: { product?: Product }) {
                               <span className="sr-only">, has errors</span>
                             </>
                           ) : (
+                            // B2C is what empty fields show first, so only
+                            // B2B and Edu get the "own text" dot.
+                            type !== 'b2c' &&
                             tabState[`${type}Own`] && (
                               <>
                                 <span
@@ -449,7 +451,7 @@ export function ProductForm({ product }: { product?: Product }) {
   );
 }
 
-/** A version with any text of its own (title or descriptions). */
+/** A B2B or Edu version with any text of its own (title or descriptions). */
 function hasOwnText(values: ProductInput, type: ShopType) {
   return Boolean(
     values.name[type] ||
@@ -460,7 +462,8 @@ function hasOwnText(values: ProductInput, type: ShopType) {
 
 /** The first filled version, in the order empty fields fall back to. */
 function firstFilledType(versions: Record<ShopType, string>) {
-  return SHOP_TYPES.find((type) => versions[type] !== '');
+  // Trimmed, as the schema stores it: a title of spaces counts as empty.
+  return SHOP_TYPES.find((type) => versions[type].trim() !== '');
 }
 
 function firstFilled(versions: Record<ShopType, string>) {

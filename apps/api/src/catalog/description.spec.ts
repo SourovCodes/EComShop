@@ -43,4 +43,10 @@ describe('cleanDescription', () => {
     expect(cleanDescription('<p></p><p><br></p>')).toBe('');
     expect(cleanDescription('<p>x</p>')).toBe('<p>x</p>');
   });
+
+  it('puts loose text into a paragraph, as the editor saves it', () => {
+    expect(cleanDescription('Tom & Jerry')).toBe('<p>Tom &amp; Jerry</p>');
+    expect(cleanDescription('a<br>b')).toBe('<p>a<br />b</p>');
+    expect(cleanDescription('<ul><li>x</li></ul>')).toBe('<ul><li>x</li></ul>');
+  });
 });

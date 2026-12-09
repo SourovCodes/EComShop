@@ -62,7 +62,9 @@ export const productInputSchema = z.object({
     .regex(
       /^[A-Z0-9_-]*$/,
       'Use letters, digits, dashes and underscores, e.g. NB-A5_DOT',
-    ),
+    )
+    // Not only dashes and underscores ('' is already "Required").
+    .regex(/^$|[A-Z0-9]/, 'Needs at least one letter or digit'),
   /**
    * One version per shop type, at least one of them filled in; an empty
    * one shows another (see productText).
@@ -164,9 +166,12 @@ const ENTITIES: Record<string, string> = {
  * in the admin and the API alike.
  */
 export function htmlTextLength(html: string): number {
-  return html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, name: string) =>
-      name.startsWith('#') || name.toLowerCase() in ENTITIES ? '_' : entity,
-    ).length;
+  return (
+    html
+      // A tag starts with a letter, / or ! ("a < b" in plain text is text).
+      .replace(/<[a-z/!][^>]*>/gi, '')
+      .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, name: string) =>
+        name.startsWith('#') || name.toLowerCase() in ENTITIES ? '_' : entity,
+      ).length
+  );
 }
