@@ -4,6 +4,7 @@ import { DrizzleModule } from '@nestjs/drizzle';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { connectionConfig } from './db/connection.js';
 import { HealthModule } from './health/health.module.js';
 
@@ -17,6 +18,7 @@ import { HealthModule } from './health/health.module.js';
       inject: [ConfigService],
       useFactory: () => ({ drizzle, connection: connectionConfig() }),
     }),
+    AuthModule,
     HealthModule,
   ],
   controllers: [AppController],

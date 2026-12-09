@@ -26,6 +26,10 @@ services:
       # PGPASSWORD), so it can contain any characters.
       DATABASE_URL: postgres://${POSTGRES_USER:-ecomshop}@db:5432/${POSTGRES_DB:-ecomshop}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      # Create the first admin on start when there is none yet; ignored
+      # once an admin exists (the password can be removed afterwards).
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     expose:
       - '4000'
     depends_on:
@@ -73,6 +77,9 @@ services:
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
     restart: unless-stopped
+    # nginx forwards /api/* to the api service.
+    depends_on:
+      - api
     expose:
       - '8080'
     healthcheck:

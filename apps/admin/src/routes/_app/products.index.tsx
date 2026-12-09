@@ -18,7 +18,7 @@ import { useSampleData } from '@/data/sample-store';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { formatChf, formatCount } from '@/lib/format';
 
-export const Route = createFileRoute('/products/')({
+export const Route = createFileRoute('/_app/products/')({
   component: ProductsPage,
 });
 

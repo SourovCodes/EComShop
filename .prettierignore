@@ -7,3 +7,5 @@ coverage
 apps/admin/src/routeTree.gen.ts
 apps/storefront/next-env.d.ts
 .tanstack
+# Written by drizzle-kit; reformatting them would only churn.
+apps/api/drizzle/meta

@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { ShopForm } from '@/components/shops/shop-form';
 import { useSampleData } from '@/data/sample-store';
 
-export const Route = createFileRoute('/shops/$shopId')({
+export const Route = createFileRoute('/_app/shops/$shopId')({
   component: EditShopPage,
 });
 

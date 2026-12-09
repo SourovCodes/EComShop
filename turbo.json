@@ -17,7 +17,12 @@
       "cache": false,
       "persistent": true,
       "dependsOn": ["^build"],
-      "passThroughEnv": ["PORT", "DATABASE_URL"]
+      "passThroughEnv": [
+        "PORT",
+        "DATABASE_URL",
+        "ADMIN_EMAIL",
+        "ADMIN_PASSWORD"
+      ]
     },
     "test": {
       "dependsOn": ["^build"],

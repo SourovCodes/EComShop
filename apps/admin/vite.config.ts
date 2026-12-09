@@ -16,5 +16,13 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // Same as nginx in production (deploy/nginx/admin.conf): /api/* goes to
+    // the API, so the browser sees one origin and sends the session cookie.
+    proxy: {
+      '/api': {
+        target: 'http://localhost:4000',
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+    },
   },
 });
