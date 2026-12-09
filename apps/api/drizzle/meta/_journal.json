@@ -57,6 +57,13 @@
       "when": 1796830137176,
       "tag": "0007_product_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796836165422,
+      "tag": "0008_natural_sort",
+      "breakpoints": true
     }
   ]
 }

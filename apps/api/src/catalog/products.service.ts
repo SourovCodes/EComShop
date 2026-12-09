@@ -121,6 +121,9 @@ export class ProductsService {
 /** The title the list shows: B2C, else B2B, else Edu. */
 const title = sql`coalesce(nullif(${products.nameB2c}, ''), nullif(${products.nameB2b}, ''), ${products.nameEdu})`;
 
+/** Numbers by value ("2 …" before "10 …"), Ä with A (migration 0008). */
+const titleOrder = sql`${title} collate "natural_de"`;
+
 const missingPrice = or(
   isNull(products.priceB2c),
   isNull(products.priceB2b),
@@ -179,9 +182,9 @@ function listOrder(query: ProductListQueryData): SQL[] {
   };
   const first =
     query.sort === 'name'
-      ? by(title)
+      ? by(titleOrder)
       : query.sort === 'sku'
-        ? by(products.sku)
+        ? by(sql`${products.sku} collate "natural_de"`)
         : query.sort === 'stock'
           ? by(products.stock)
           : // Unset prices last, in both directions.

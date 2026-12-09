@@ -230,6 +230,33 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
+  it('sorts titles with numbers by value and umlauts with their letter', async () => {
+    const names = [
+      `10 Boxes ${run}`,
+      `2 Boxes ${run}`,
+      `Äpfel ${run}`,
+      `Birnen ${run}`,
+    ];
+    for (const [i, name] of names.entries()) {
+      const created = await productsService.create({
+        ...product(`sort-${i}`),
+        name: { b2c: name, b2b: '', edu: '' },
+      });
+      productIds.push(created.id);
+    }
+    const page = await productsService.list(
+      productListQuerySchema.parse({ q: `sort-` }),
+    );
+    expect(
+      page.items.map((p) => p.name.b2c).filter((n) => n.endsWith(run)),
+    ).toEqual([
+      `2 Boxes ${run}`,
+      `10 Boxes ${run}`,
+      `Äpfel ${run}`,
+      `Birnen ${run}`,
+    ]);
+  });
+
   it('refuses a long description that cleaning makes too long', async () => {
     // Each link gets rel="noopener nofollow" (24 characters) when cleaned.
     const link = '<a href="https://example.ch">x</a>';

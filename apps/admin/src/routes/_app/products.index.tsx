@@ -93,14 +93,17 @@ function ProductsPage() {
   useEffect(() => rememberListSearch(search), [search]);
 
   // Search as typing pauses; filters and sorting at once.
-  const q = useDebouncedValue(search.q, 250);
+  const typed = useDebouncedValue(search.q, 250);
+  // A cleared search applies at once, with the other filters it's cleared
+  // with (Clear filters), rather than one request later.
+  const q = search.q === undefined ? undefined : typed;
   const list = useInfiniteQuery({
     ...productListQuery({ ...search, q }),
     // While a new search loads, keep showing the last results.
     placeholderData: keepPreviousData,
   });
   const { data: stats } = useQuery(productStatsQuery());
-  const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
   const total = list.data?.pages[0]?.total ?? 0;
   const filtered = Boolean(search.q?.trim() || search.status || search.issue);
 
@@ -128,7 +131,7 @@ function ProductsPage() {
         description={
           stats &&
           `${formatQuantity(stats.total, 'product')}, ${formatCount(stats.active)} active` +
-            (filtered ? ` · ${formatCount(total)} match` : '') +
+            (filtered && list.data ? ` · ${formatCount(total)} match` : '') +
             '.'
         }
         actions={
@@ -227,16 +230,24 @@ function ProductsPage() {
           </TableHeader>
           <ProductRows
             items={items}
-            hasMore={list.hasNextPage}
+            // After a failed page, wait for Retry rather than asking again.
+            hasMore={list.hasNextPage && !list.isFetchNextPageError}
             loadMore={() => {
               if (!list.isFetchingNextPage) void list.fetchNextPage();
             }}
             empty={
-              list.isPending
-                ? 'Loading…'
-                : filtered
-                  ? 'No products match these filters.'
-                  : 'No products yet.'
+              list.isError ? (
+                <span className="text-destructive">
+                  Couldn’t load the products.{' '}
+                  <RetryButton onClick={() => void list.refetch()} />
+                </span>
+              ) : list.isPending ? (
+                'Loading…'
+              ) : filtered ? (
+                'No products match these filters.'
+              ) : (
+                'No products yet.'
+              )
             }
           />
         </Table>
@@ -250,12 +261,40 @@ function ProductsPage() {
           {list.isFetchingNextPage && (
             <Loader2 aria-hidden className="size-4 animate-spin" />
           )}
-          {formatCount(items.length)} of {formatCount(total)} loaded
-          {list.hasNextPage ? '; more load as you scroll.' : '.'}
+          <span>
+            {formatCount(items.length)} of {formatCount(total)} loaded
+            {list.isFetchNextPageError ? (
+              <span className="text-destructive">
+                ; couldn’t load more.{' '}
+                <RetryButton onClick={() => void list.fetchNextPage()} />
+              </span>
+            ) : list.hasNextPage ? (
+              '; more load as you scroll.'
+            ) : (
+              '.'
+            )}
+          </span>
         </p>
       )}
     </div>
   );
+}
+
+function RetryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button variant="link" size="sm" className="h-auto p-0" onClick={onClick}>
+      Retry
+    </Button>
+  );
+}
+
+/**
+ * Each product once. Offset pages can overlap when the list changes between
+ * two loads (an edit moves a product past the page boundary).
+ */
+function uniqueById(items: ProductListItem[] = []): ProductListItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.id) && seen.add(item.id));
 }
 
 /**
@@ -271,7 +310,7 @@ function ProductRows({
   items: ProductListItem[];
   hasMore: boolean;
   loadMore: () => void;
-  empty: string;
+  empty: ReactNode;
 }) {
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   // Where the rows start on the page, for the window virtualizer; it moves
