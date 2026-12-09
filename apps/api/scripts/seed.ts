@@ -39,10 +39,12 @@ type Product = {
   id: string;
   sku: string;
   name: string;
-  description: string;
+  shortDescription: string;
+  /** HTML; the seed writes it directly, so keep it to the allowed tags. */
+  longDescription: string;
   prices: { b2c: number; b2b: number; edu: number };
   stock: number;
-  shopIds: string[];
+  active: boolean;
 };
 
 const shops: Shop[] = [
@@ -80,81 +82,74 @@ const products: Product[] = [
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d401',
     sku: 'NB-A5-DOT',
     name: 'A5 dotted notebook',
-    description: '',
+    shortDescription: '96 sheets of dotted paper in a hard cover.',
+    longDescription:
+      '<h2>Details</h2><p>Dotted 5 mm grid on <strong>100 g/m² paper</strong> that fountain pens don’t bleed through.</p>' +
+      '<ul><li><p>96 sheets, numbered pages</p></li><li><p>Ribbon bookmark and elastic band</p></li></ul>' +
+      '<h3>Size</h3><table><tbody><tr><th><p>Format</p></th><th><p>Weight</p></th></tr><tr><td><p>A5 (148 × 210 mm)</p></td><td><p>310 g</p></td></tr></tbody></table>',
     prices: { b2c: 1290, b2b: 990, edu: 850 },
     stock: 240,
-    shopIds: [
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
-    ],
+    active: true,
   },
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d402',
     sku: 'PEN-GEL-BLK',
     name: 'Gel pen, black (10 pack)',
-    description: '',
+    shortDescription: '',
+    longDescription: '',
     prices: { b2c: 1490, b2b: 1150, edu: 990 },
     stock: 18,
-    shopIds: [
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
-    ],
+    active: true,
   },
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d403',
     sku: 'DESK-LAMP-LED',
     name: 'LED desk lamp',
-    description: '',
+    shortDescription: '',
+    longDescription: '',
     prices: { b2c: 5900, b2b: 4790, edu: 4500 },
     stock: 0,
-    shopIds: [
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
-    ],
+    active: true,
   },
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d404',
     sku: 'CALC-SCI-82',
     name: 'Scientific calculator',
-    description: '',
+    shortDescription: '',
+    longDescription: '',
     prices: { b2c: 3490, b2b: 2890, edu: 2490 },
     stock: 75,
-    shopIds: ['0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03'],
+    active: true,
   },
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d405',
     sku: 'BAG-LAPTOP-15',
     name: 'Laptop bag 15"',
-    description: '',
+    shortDescription: '',
+    longDescription: '',
     prices: { b2c: 7900, b2b: 6490, edu: 5990 },
     stock: 9,
-    shopIds: [
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
-    ],
+    active: true,
   },
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d406',
     sku: 'PAPER-A4-500',
     name: 'Copy paper A4, 500 sheets',
-    description: '',
+    shortDescription: '',
+    longDescription: '',
     prices: { b2c: 890, b2b: 650, edu: 620 },
     stock: 1200,
-    shopIds: [
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
-      '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
-    ],
+    active: true,
   },
   {
     id: '7c1d2e3f-4a5b-4c6d-8e7f-90a1b2c3d407',
     sku: 'MUG-LOGO',
     name: 'Ceramic mug',
-    description: '',
+    shortDescription: '',
+    longDescription: '',
     prices: { b2c: 1800, b2b: 1400, edu: 1400 },
     stock: 54,
-    shopIds: [],
+    active: false,
   },
 ];
 
@@ -197,29 +192,23 @@ async function seed(url: string) {
     }
     for (const product of products) {
       const result = await client.query(
-        `insert into products (id, sku, name, description, price_b2c, price_b2b, price_edu, stock)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
+        `insert into products (id, sku, name, short_description, long_description, price_b2c, price_b2b, price_edu, stock, active)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          on conflict do nothing`,
         [
           product.id,
           product.sku,
           product.name,
-          product.description,
+          product.shortDescription,
+          product.longDescription,
           product.prices.b2c,
           product.prices.b2b,
           product.prices.edu,
           product.stock,
+          product.active,
         ],
       );
       added += result.rowCount ?? 0;
-      if (result.rowCount) {
-        for (const shopId of product.shopIds) {
-          await client.query(
-            'insert into product_shops (product_id, shop_id) values ($1, $2) on conflict do nothing',
-            [product.id, shopId],
-          );
-        }
-      }
     }
     await client.query('commit');
     console.log(

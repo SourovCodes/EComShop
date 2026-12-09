@@ -2,12 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
-import {
-  loadOrNotFound,
-  productQuery,
-  productsQuery,
-  shopsQuery,
-} from '@/lib/catalog';
+import { loadOrNotFound, productQuery, productsQuery } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/products/$productId')({
@@ -22,8 +17,6 @@ export const Route = createFileRoute('/_app/products/$productId')({
         }),
       ),
       queryClient.ensureQueryData(productsQuery()),
-      // Fresh too, so every shop the product links to has its name here.
-      queryClient.fetchQuery({ ...shopsQuery(), staleTime: 0 }),
     ]),
   notFoundComponent: () => (
     <PageHeader

@@ -12,8 +12,9 @@ import { FormError } from '@/components/forms/form-error';
 import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { PriceInput } from '@/components/forms/price-input';
+import { RichTextEditor } from '@/components/forms/rich-text-editor';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
 import {
   Field,
   FieldDescription,
@@ -25,48 +26,35 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { productsQuery, saveProduct, shopsQuery } from '@/lib/catalog';
+import { productsQuery, saveProduct } from '@/lib/catalog';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { Link } from '@tanstack/react-router';
 
 const emptyProduct: ProductInput = {
   sku: '',
   name: '',
-  description: '',
+  shortDescription: '',
+  longDescription: '',
   prices: { b2c: Number.NaN, b2b: Number.NaN, edu: Number.NaN },
   stock: 0,
-  shopIds: [],
+  active: false,
 };
 
 /** Create a product (no `product`) or edit one. */
 export function ProductForm({ product }: { product?: Product }) {
   const navigate = useNavigate();
   const { data: products } = useSuspenseQuery(productsQuery());
-  const { data: shops } = useSuspenseQuery(shopsQuery());
-
-  // A linked shop missing from the list (it shouldn't be: the edit page
-  // loads both fresh) stays listed, so it can't be kept invisibly.
-  const shopOptions = [
-    ...shops.map((shop) => ({
-      id: shop.id,
-      label: shop.name,
-      hint: SHOP_TYPE_LABELS[shop.type],
-      known: true,
-    })),
-    ...(product?.shopIds ?? [])
-      .filter((id) => !shops.some((shop) => shop.id === id))
-      .map((id) => ({ id, label: 'Unknown shop', hint: id, known: false })),
-  ];
 
   const form = useForm({
     defaultValues: product
       ? {
           sku: product.sku,
           name: product.name,
-          description: product.description,
+          shortDescription: product.shortDescription,
+          longDescription: product.longDescription,
           prices: product.prices,
           stock: product.stock,
-          shopIds: product.shopIds,
+          active: product.active,
         }
       : emptyProduct,
     validators: {
@@ -161,15 +149,18 @@ export function ProductForm({ product }: { product?: Product }) {
               }}
             </form.Field>
 
-            <form.Field name="description">
+            <form.Field name="shortDescription">
               {(field) => {
                 const errors = visibleErrors(field.state.meta, submitted);
                 return (
                   <Field data-invalid={errors.length > 0}>
-                    <FieldLabel htmlFor={field.name}>Description</FieldLabel>
+                    <FieldLabel htmlFor={field.name}>
+                      Short description
+                    </FieldLabel>
                     <Textarea
                       id={field.name}
-                      rows={4}
+                      rows={2}
+                      maxLength={300}
                       value={field.state.value}
                       onChange={(event) =>
                         field.handleChange(event.target.value)
@@ -177,6 +168,43 @@ export function ProductForm({ product }: { product?: Product }) {
                       onBlur={field.handleBlur}
                       aria-invalid={errors.length > 0}
                     />
+                    <FieldDescription>
+                      Plain text for product lists, up to 300 characters (
+                      {field.state.value.length} used).
+                    </FieldDescription>
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="longDescription">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    {/* A label can't focus the editor (it's no form control), so
+                        a click does it instead; screen readers get the name
+                        through aria-labelledby. */}
+                    <FieldLabel
+                      id={`${field.name}-label`}
+                      onClick={() =>
+                        document.getElementById(field.name)?.focus()
+                      }
+                    >
+                      Long description
+                    </FieldLabel>
+                    <RichTextEditor
+                      id={field.name}
+                      labelId={`${field.name}-label`}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                      onBlur={field.handleBlur}
+                      invalid={errors.length > 0}
+                    />
+                    <FieldDescription>
+                      Shown on the product page.
+                    </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>
                 );
@@ -253,49 +281,21 @@ export function ProductForm({ product }: { product?: Product }) {
               }}
             </form.Field>
 
-            <form.Field name="shopIds">
+            <form.Field name="active">
               {(field) => (
-                <FieldSet>
-                  <FieldLegend variant="label">Active in</FieldLegend>
-                  <FieldDescription>
-                    Leave all unticked to hide the product everywhere.
-                  </FieldDescription>
-                  <FieldGroup data-slot="checkbox-group" className="gap-3">
-                    {shopOptions.map((option) => {
-                      const checked = field.state.value.includes(option.id);
-                      return (
-                        <Field key={option.id} orientation="horizontal">
-                          <Checkbox
-                            id={`shop-${option.id}`}
-                            checked={checked}
-                            onCheckedChange={(next) =>
-                              field.handleChange(
-                                next
-                                  ? [...field.state.value, option.id]
-                                  : field.state.value.filter(
-                                      (id) => id !== option.id,
-                                    ),
-                              )
-                            }
-                          />
-                          <FieldLabel
-                            htmlFor={`shop-${option.id}`}
-                            className={
-                              option.known
-                                ? 'font-normal'
-                                : 'font-normal text-muted-foreground'
-                            }
-                          >
-                            {option.label}
-                            <span className="text-muted-foreground">
-                              ({option.hint})
-                            </span>
-                          </FieldLabel>
-                        </Field>
-                      );
-                    })}
-                  </FieldGroup>
-                </FieldSet>
+                <Field orientation="horizontal">
+                  <Switch
+                    id={field.name}
+                    checked={field.state.value}
+                    onCheckedChange={(checked) => field.handleChange(checked)}
+                  />
+                  <FieldLabel htmlFor={field.name} className="font-normal">
+                    Active
+                    <span className="text-muted-foreground">
+                      (sold in every shop)
+                    </span>
+                  </FieldLabel>
+                </Field>
               )}
             </form.Field>
 

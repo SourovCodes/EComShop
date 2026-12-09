@@ -1,15 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { productsQuery, shopsQuery } from '@/lib/catalog';
+import { productsQuery } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
 
 export const Route = createFileRoute('/_app/products/new')({
-  loader: () =>
-    Promise.all([
-      queryClient.ensureQueryData(productsQuery()),
-      queryClient.ensureQueryData(shopsQuery()),
-    ]),
+  loader: () => queryClient.ensureQueryData(productsQuery()),
   component: NewProductPage,
 });
 

@@ -2,22 +2,37 @@ import { describe, expect, it } from 'vitest';
 import { MAX_RAPPEN } from './constants.js';
 import { productInputSchema, productSchema } from './product.js';
 
-const SHOP = '8aed5139-84d9-4fdd-9f01-737b5aa75423';
-
 const valid = {
   sku: 'NB-A5-DOT',
   name: 'A5 dotted notebook',
+  shortDescription: '',
+  longDescription: '',
   prices: { b2c: 1290, b2b: 990, edu: 850 },
   stock: 240,
-  shopIds: [SHOP],
+  active: false,
 };
 
 describe('productInputSchema', () => {
-  it('accepts a valid product and defaults the description to empty', () => {
-    expect(productInputSchema.parse(valid)).toEqual({
-      ...valid,
-      description: '',
-    });
+  it('accepts a valid product with empty descriptions', () => {
+    expect(productInputSchema.parse(valid)).toEqual(valid);
+  });
+
+  it.each(['shortDescription', 'longDescription', 'active'] as const)(
+    'refuses a product without %s (saving replaces every field)',
+    (key) => {
+      const { [key]: _left, ...rest } = valid;
+      expect(productInputSchema.safeParse(rest).success).toBe(false);
+    },
+  );
+
+  it('limits the short description to 300 characters', () => {
+    const at = (length: number) =>
+      productInputSchema.safeParse({
+        ...valid,
+        shortDescription: 'x'.repeat(length),
+      }).success;
+    expect(at(300)).toBe(true);
+    expect(at(301)).toBe(false);
   });
 
   it('trims and upper-cases the SKU', () => {
@@ -58,37 +73,6 @@ describe('productInputSchema', () => {
     expect(productInputSchema.safeParse({ ...valid, stock: 1.5 }).success).toBe(
       false,
     );
-  });
-
-  it('lower-cases shop ids before checking for duplicates', () => {
-    expect(
-      productInputSchema.safeParse({
-        ...valid,
-        shopIds: [` ${SHOP.toUpperCase()}`, SHOP],
-      }).success,
-    ).toBe(false);
-    expect(
-      productInputSchema.parse({
-        ...valid,
-        shopIds: [` ${SHOP.toUpperCase()} `],
-      }).shopIds,
-    ).toEqual([SHOP]);
-  });
-
-  it('refuses shop ids that are not UUIDs', () => {
-    expect(
-      productInputSchema.safeParse({ ...valid, shopIds: ['shop-home'] })
-        .success,
-    ).toBe(false);
-  });
-
-  it('allows no shops but not the same shop twice', () => {
-    expect(
-      productInputSchema.safeParse({ ...valid, shopIds: [] }).success,
-    ).toBe(true);
-    expect(
-      productInputSchema.safeParse({ ...valid, shopIds: [SHOP, SHOP] }).success,
-    ).toBe(false);
   });
 });
 

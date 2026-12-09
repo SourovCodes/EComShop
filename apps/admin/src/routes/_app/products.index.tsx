@@ -15,17 +15,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { productsQuery, shopsQuery } from '@/lib/catalog';
+import { productsQuery } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { formatChf, formatCount, formatQuantity } from '@/lib/format';
 
 export const Route = createFileRoute('/_app/products/')({
-  loader: () =>
-    Promise.all([
-      queryClient.ensureQueryData(productsQuery()),
-      queryClient.ensureQueryData(shopsQuery()),
-    ]),
+  loader: () => queryClient.ensureQueryData(productsQuery()),
   component: ProductsPage,
 });
 
@@ -33,8 +29,6 @@ const LOW_STOCK = 20;
 
 function ProductsPage() {
   const { data: allProducts } = useSuspenseQuery(productsQuery());
-  const { data: shops } = useSuspenseQuery(shopsQuery());
-  const shopNames = new Map(shops.map((shop) => [shop.id, shop.name]));
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
   const products = allProducts.filter(
@@ -50,7 +44,7 @@ function ProductsPage() {
         description={
           query
             ? `${products.length} of ${allProducts.length} products shown.`
-            : `${formatQuantity(allProducts.length, 'product')}, shared by all shops.`
+            : `${formatQuantity(allProducts.length, 'product')}, ${allProducts.filter((p) => p.active).length} active.`
         }
         actions={
           <Link to="/products/new" className={buttonVariants()}>
@@ -83,7 +77,7 @@ function ProductsPage() {
                 </TableHead>
               ))}
               <TableHead className="text-right">Stock</TableHead>
-              <TableHead>Active in</TableHead>
+              <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -110,30 +104,12 @@ function ProductsPage() {
                   <StockBadge stock={product.stock} />
                 </TableCell>
                 <TableCell>
-                  {product.shopIds.length === 0 ? (
-                    <span className="text-sm text-muted-foreground">
-                      No shop
-                    </span>
+                  {product.active ? (
+                    <Badge variant="secondary">Active</Badge>
                   ) : (
-                    <div className="flex flex-wrap gap-1">
-                      {product.shopIds.map((id) => {
-                        const name = shopNames.get(id);
-                        return name ? (
-                          <Badge key={id} variant="outline">
-                            {name}
-                          </Badge>
-                        ) : (
-                          <Badge
-                            key={id}
-                            variant="ghost"
-                            className="text-muted-foreground"
-                            title={`No shop with id ${id}`}
-                          >
-                            Unknown shop
-                          </Badge>
-                        );
-                      })}
-                    </div>
+                    <Badge variant="outline" className="text-muted-foreground">
+                      Inactive
+                    </Badge>
                   )}
                 </TableCell>
               </TableRow>
