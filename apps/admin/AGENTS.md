@@ -37,8 +37,7 @@ Only variables prefixed `VITE_` reach the browser, and they are baked in at buil
 ## Shops and products
 
 - Data comes from the API through TanStack Query (`@/lib/query-client`, `@/lib/catalog`). Each page's `loader` fills the cache with `queryClient.ensureQueryData(...)`, and the component reads the same query with `useSuspenseQuery`, so pages render with their data and never show a half-loaded state.
-- Writes go through `saveShop`, `saveProduct`, `setShopArchived` and `setProductArchived` in `@/lib/catalog`: they store the answer and mark the lists stale.
+- Writes go through `saveShop` and `saveProduct` in `@/lib/catalog`: they store the answer and refetch the lists. Shops and products can only be created and edited: there is no delete or archive.
 - Forms validate with the shared Zod schemas, then save in `validators.onSubmitAsync`: a 409 goes under its field (domain, SKU), other failures above the buttons as `{ form, fields: {} }` (TanStack Form ignores `form` without `fields`).
-- Lists show active rows; `?view=archived` shows archived ones with Restore. Archiving is on the edit page and asks first.
 - The cache is cleared on sign-in, sign-out and when a request finds the session gone, so nothing carries over between admins.
 - Sample data lives in the local database only: `pnpm --filter api db:seed`.

@@ -15,26 +15,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ArchiveButton } from '@/components/catalog/archive-button';
-import { ListViewSwitch } from '@/components/catalog/list-view-switch';
-import {
-  productsQuery,
-  setProductArchived,
-  shopsQuery,
-  validateListSearch,
-} from '@/lib/catalog';
+import { productsQuery, shopsQuery } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { formatChf, formatCount, formatQuantity } from '@/lib/format';
 
 export const Route = createFileRoute('/_app/products/')({
-  validateSearch: validateListSearch,
-  loaderDeps: ({ search }) => ({ view: search.view ?? 'active' }),
-  loader: ({ deps }) =>
+  loader: () =>
     Promise.all([
-      queryClient.ensureQueryData(productsQuery(deps.view)),
+      queryClient.ensureQueryData(productsQuery()),
       queryClient.ensureQueryData(shopsQuery()),
-      queryClient.ensureQueryData(shopsQuery('archived')),
     ]),
   component: ProductsPage,
 });
@@ -42,17 +32,9 @@ export const Route = createFileRoute('/_app/products/')({
 const LOW_STOCK = 20;
 
 function ProductsPage() {
-  const view = Route.useSearch().view ?? 'active';
-  const archived = view === 'archived';
-  const { data: allProducts } = useSuspenseQuery(productsQuery(view));
+  const { data: allProducts } = useSuspenseQuery(productsQuery());
   const { data: shops } = useSuspenseQuery(shopsQuery());
-  const { data: archivedShops } = useSuspenseQuery(shopsQuery('archived'));
-  const shopNames = new Map([
-    ...shops.map((shop) => [shop.id, shop.name] as const),
-    ...archivedShops.map(
-      (shop) => [shop.id, `${shop.name} (archived)`] as const,
-    ),
-  ]);
+  const shopNames = new Map(shops.map((shop) => [shop.id, shop.name]));
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
   const products = allProducts.filter(
@@ -68,9 +50,7 @@ function ProductsPage() {
         description={
           query
             ? `${products.length} of ${allProducts.length} products shown.`
-            : archived
-              ? `${formatQuantity(allProducts.length, 'archived product')}: hidden until restored.`
-              : `${formatQuantity(allProducts.length, 'product')}, shared by all shops.`
+            : `${formatQuantity(allProducts.length, 'product')}, shared by all shops.`
         }
         actions={
           <Link to="/products/new" className={buttonVariants()}>
@@ -80,17 +60,14 @@ function ProductsPage() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <ListViewSwitch to="/products" view={view} />
-        <Input
-          type="search"
-          placeholder="Search by name or SKU"
-          aria-label="Search products"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="max-w-xs"
-        />
-      </div>
+      <Input
+        type="search"
+        placeholder="Search by name or SKU"
+        aria-label="Search products"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        className="max-w-xs"
+      />
 
       <div className="rounded-lg border">
         <Table>
@@ -107,7 +84,6 @@ function ProductsPage() {
               ))}
               <TableHead className="text-right">Stock</TableHead>
               <TableHead>Active in</TableHead>
-              {archived && <TableHead className="sr-only">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -160,29 +136,17 @@ function ProductsPage() {
                     </div>
                   )}
                 </TableCell>
-                {archived && (
-                  <TableCell className="text-right">
-                    <ArchiveButton
-                      archived
-                      size="sm"
-                      what={`the product “${product.name}”`}
-                      onChange={() => setProductArchived(product.id, false)}
-                    />
-                  </TableCell>
-                )}
               </TableRow>
             ))}
             {products.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={archived ? 7 : 6}
+                  colSpan={6}
                   className="h-24 text-center text-muted-foreground"
                 >
                   {query
                     ? `No products match “${search.trim()}”.`
-                    : archived
-                      ? 'No archived products.'
-                      : 'No products yet.'}
+                    : 'No products yet.'}
                 </TableCell>
               </TableRow>
             )}

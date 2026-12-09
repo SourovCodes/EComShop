@@ -9,7 +9,6 @@ export const Route = createFileRoute('/_app/products/new')({
     Promise.all([
       queryClient.ensureQueryData(productsQuery()),
       queryClient.ensureQueryData(shopsQuery()),
-      queryClient.ensureQueryData(shopsQuery('archived')),
     ]),
   component: NewProductPage,
 });

@@ -12,15 +12,10 @@ import { notFound } from '@tanstack/react-router';
 import { api, ApiError } from './api';
 import { queryClient } from './query-client';
 
-export type ListView = 'active' | 'archived';
-
-const archivedParam = (view: ListView) =>
-  view === 'archived' ? '?archived=true' : '';
-
-export const shopsQuery = (view: ListView = 'active') =>
+export const shopsQuery = () =>
   queryOptions({
-    queryKey: ['shops', 'list', view],
-    queryFn: () => api<Shop[]>(`/shops${archivedParam(view)}`),
+    queryKey: ['shops', 'list'],
+    queryFn: () => api<Shop[]>('/shops'),
   });
 
 export const shopQuery = (id: string) =>
@@ -29,10 +24,10 @@ export const shopQuery = (id: string) =>
     queryFn: () => api<Shop>(`/shops/${encodeURIComponent(id)}`),
   });
 
-export const productsQuery = (view: ListView = 'active') =>
+export const productsQuery = () =>
   queryOptions({
-    queryKey: ['products', 'list', view],
-    queryFn: () => api<Product[]>(`/products${archivedParam(view)}`),
+    queryKey: ['products', 'list'],
+    queryFn: () => api<Product[]>('/products'),
   });
 
 export const productQuery = (id: string) =>
@@ -54,18 +49,6 @@ export async function saveShop(
   return shop;
 }
 
-export async function setShopArchived(
-  id: string,
-  archived: boolean,
-): Promise<Shop> {
-  const shop = await api<Shop>(
-    `/shops/${id}/${archived ? 'archive' : 'restore'}`,
-    { method: 'POST' },
-  );
-  await shopChanged(shop);
-  return shop;
-}
-
 /** Creates a product, or replaces every field and its shops (`id`). */
 export async function saveProduct(
   input: ProductInputData,
@@ -79,23 +62,11 @@ export async function saveProduct(
   return product;
 }
 
-export async function setProductArchived(
-  id: string,
-  archived: boolean,
-): Promise<Product> {
-  const product = await api<Product>(
-    `/products/${id}/${archived ? 'archive' : 'restore'}`,
-    { method: 'POST' },
-  );
-  await productChanged(product);
-  return product;
-}
-
-// Keep the saved row, and refetch the lists it may have moved in or out of.
+// Keep the saved row, and refetch the lists that show it.
 async function shopChanged(shop: Shop) {
   queryClient.setQueryData(shopQuery(shop.id).queryKey, shop);
-  // `all`: also the lists no page shows right now, so the page a save
-  // navigates to finds them fresh instead of showing the old rows first.
+  // `all`: also when no page shows the list right now, so the page a save
+  // navigates to finds it fresh instead of showing the old rows first.
   await queryClient.invalidateQueries({
     queryKey: ['shops', 'list'],
     refetchType: 'all',
@@ -109,13 +80,6 @@ async function productChanged(product: Product) {
     queryKey: ['products', 'list'],
     refetchType: 'all',
   });
-}
-
-/** Reads `?view=archived` on the list pages. */
-export function validateListSearch(search: Record<string, unknown>): {
-  view?: ListView;
-} {
-  return search.view === 'archived' ? { view: 'archived' } : {};
 }
 
 /**

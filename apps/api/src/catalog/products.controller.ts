@@ -2,13 +2,10 @@ import {
   Body,
   Controller,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
-  Query,
   StandardSchemaValidationPipe,
 } from '@nestjs/common';
 import {
@@ -16,7 +13,6 @@ import {
   type Product,
   type ProductInputData,
 } from '@ecomshop/shared';
-import { parseArchived } from './archived-query.js';
 import { ProductsService } from './products.service.js';
 
 const validProduct = {
@@ -29,10 +25,9 @@ const validProduct = {
 export class ProductsController {
   constructor(private readonly products: ProductsService) {}
 
-  /** Active products with their shop ids; `?archived=true` lists archived ones. */
   @Get()
-  list(@Query('archived') archived?: string): Promise<Product[]> {
-    return this.products.list(parseArchived(archived));
+  list(): Promise<Product[]> {
+    return this.products.list();
   }
 
   @Get(':id')
@@ -51,17 +46,5 @@ export class ProductsController {
     @Body(validProduct) body: ProductInputData,
   ): Promise<Product> {
     return this.products.update(id, body);
-  }
-
-  @Post(':id/archive')
-  @HttpCode(HttpStatus.OK)
-  archive(@Param('id', ParseUUIDPipe) id: string): Promise<Product> {
-    return this.products.archive(id);
-  }
-
-  @Post(':id/restore')
-  @HttpCode(HttpStatus.OK)
-  restore(@Param('id', ParseUUIDPipe) id: string): Promise<Product> {
-    return this.products.restore(id);
   }
 }

@@ -3,7 +3,7 @@
 // ./drizzle (commit it), and `pnpm db:migrate` applies it locally.
 import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { PaymentMethod } from '@ecomshop/shared/constants';
-import { isNull, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
   check,
   index,
@@ -25,8 +25,6 @@ const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date());
-/** Set when an admin archives the row; null while it is active. */
-const archivedAt = () => timestamp('archived_at', { withTimezone: true });
 
 /** People who can sign in to the admin panel. */
 export const adminUsers = pgTable(
@@ -93,14 +91,8 @@ export const shops = pgTable(
     footerVariant: text('footer_variant').notNull().default('default'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
-    archivedAt: archivedAt(),
   },
-  (table) => [
-    // An archived shop gives its domain up for a new one.
-    uniqueIndex('shops_domain_key')
-      .on(table.domain)
-      .where(isNull(table.archivedAt)),
-  ],
+  (table) => [uniqueIndex('shops_domain_key').on(table.domain)],
 );
 
 /** Products are shared by all shops; product_shops says where each is sold. */
@@ -120,12 +112,9 @@ export const products = pgTable(
     stock: integer().notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
-    archivedAt: archivedAt(),
   },
   (table) => [
-    uniqueIndex('products_sku_key')
-      .on(table.sku)
-      .where(isNull(table.archivedAt)),
+    uniqueIndex('products_sku_key').on(table.sku),
     check(
       'products_prices_not_negative',
       sql`${table.priceB2c} >= 0 and ${table.priceB2b} >= 0 and ${table.priceEdu} >= 0`,
@@ -134,8 +123,8 @@ export const products = pgTable(
 );
 
 /**
- * Which shops a product is active in. Archiving keeps the links. A shop
- * with products can't be deleted (shops are archived, not deleted).
+ * Which shops a product is active in. A shop with products can't be
+ * deleted (nothing deletes shops or products).
  */
 export const productShops = pgTable(
   'product_shops',

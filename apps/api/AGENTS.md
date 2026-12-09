@@ -51,8 +51,8 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 ## Shops and products
 
 - `src/catalog/`: `/shops` and `/products`, admin only (the global guard). Bodies are validated with `shopInputSchema` and `productInputSchema` from `@ecomshop/shared`, and answers match `Shop` and `Product` there.
-- `GET /shops`, `GET /shops/:id`, `POST /shops`, `PUT /shops/:id` (replaces every field), `POST /shops/:id/archive`, `POST /shops/:id/restore`; the same for `/products`. Ids are UUIDs.
-- Nothing is deleted: archiving sets `archived_at`, and lists show active rows unless called with `?archived=true`. An archived shop or product frees its domain or SKU; restoring it answers 409 if another one took it meanwhile.
-- A product's shops live in `product_shops`; editing a product replaces the list. Shop ids must be UUIDs. A product can't get a new link to an archived shop (it keeps the ones it had), and a shop with products can't be deleted in the database. Prices are in rappen (`price_b2c` includes VAT, `price_b2b` and `price_edu` exclude it). Lists aren't paged yet.
+- `GET /shops`, `GET /shops/:id`, `POST /shops`, `PUT /shops/:id` (replaces every field); the same for `/products`. Ids are UUIDs.
+- Shops and products are never deleted or archived (the user's choice): only created and edited. Domains and SKUs are unique (409 when taken).
+- A product's shops live in `product_shops`; editing a product replaces the list. Shop ids must be UUIDs. A shop with products can't be deleted in the database. Prices are in rappen (`price_b2c` includes VAT, `price_b2b` and `price_edu` exclude it). Lists aren't paged yet.
 - `pnpm db:seed` (`scripts/seed.ts`, run by Node's own TypeScript support, so it imports only packages) adds sample shops and products to the local database. It refuses production and any host but this computer, and leaves existing rows alone.
 - `src/catalog/catalog.spec.ts` runs against PostgreSQL when `DATABASE_URL` is set, like the session store test. `test/migrate-test-db.ts` (Vitest `globalSetup`) applies the migrations once before them.

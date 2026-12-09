@@ -1,14 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { ArchiveButton } from '@/components/catalog/archive-button';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
-import { Badge } from '@/components/ui/badge';
 import {
   loadOrNotFound,
   productQuery,
   productsQuery,
-  setProductArchived,
   shopsQuery,
 } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
@@ -25,8 +22,8 @@ export const Route = createFileRoute('/_app/products/$productId')({
         }),
       ),
       queryClient.ensureQueryData(productsQuery()),
-      queryClient.ensureQueryData(shopsQuery()),
-      queryClient.ensureQueryData(shopsQuery('archived')),
+      // Fresh too, so every shop the product links to has its name here.
+      queryClient.fetchQuery({ ...shopsQuery(), staleTime: 0 }),
     ]),
   notFoundComponent: () => (
     <PageHeader
@@ -44,7 +41,6 @@ export const Route = createFileRoute('/_app/products/$productId')({
 function EditProductPage() {
   const { productId } = Route.useParams();
   const { data: product } = useSuspenseQuery(productQuery(productId));
-  const archived = product.archivedAt !== null;
 
   return (
     <div className="space-y-6">
@@ -53,19 +49,7 @@ function EditProductPage() {
         description={
           <>
             <span className="font-mono">{product.sku}</span>
-            {archived && (
-              <Badge variant="secondary" className="ml-2">
-                Archived
-              </Badge>
-            )}
           </>
-        }
-        actions={
-          <ArchiveButton
-            archived={archived}
-            what={`the product “${product.name}”`}
-            onChange={(archive) => setProductArchived(product.id, archive)}
-          />
         }
       />
       {/* key: start fresh if the URL switches to another product */}

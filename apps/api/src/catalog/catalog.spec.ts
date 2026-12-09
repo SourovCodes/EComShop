@@ -59,45 +59,24 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     await pool.end();
   });
 
-  it('creates, edits, archives and restores a shop', async () => {
+  it('creates, lists and edits a shop', async () => {
     const created = await shopsService.create(shop('Alpha'));
     shopIds.push(created.id);
-    expect(created).toMatchObject({ name: 'Alpha', archivedAt: null });
+    expect(created).toMatchObject({ name: 'Alpha' });
+    expect((await shopsService.list()).map((s) => s.id)).toContain(created.id);
 
     const edited = await shopsService.update(created.id, {
       ...shop('Alpha'),
       name: 'Alpha 2',
     });
     expect(edited.name).toBe('Alpha 2');
-
-    const archived = await shopsService.archive(created.id);
-    expect(archived.archivedAt).not.toBeNull();
-    expect((await shopsService.list()).map((s) => s.id)).not.toContain(
-      created.id,
-    );
-    expect((await shopsService.list(true)).map((s) => s.id)).toContain(
-      created.id,
-    );
-    // Archiving twice keeps the first date.
-    expect((await shopsService.archive(created.id)).archivedAt).toBe(
-      archived.archivedAt,
-    );
-
-    expect((await shopsService.restore(created.id)).archivedAt).toBeNull();
+    expect((await shopsService.get(created.id)).name).toBe('Alpha 2');
   });
 
-  it('refuses a second active shop on the same domain', async () => {
+  it('refuses a second shop on the same domain', async () => {
     const first = await shopsService.create(shop('Beta'));
     shopIds.push(first.id);
     await expect(shopsService.create(shop('Beta'))).rejects.toThrow(
-      ConflictException,
-    );
-
-    // Archiving frees the domain; restoring the old one then conflicts.
-    await shopsService.archive(first.id);
-    const second = await shopsService.create(shop('Beta'));
-    shopIds.push(second.id);
-    await expect(shopsService.restore(first.id)).rejects.toThrow(
       ConflictException,
     );
   });
@@ -120,35 +99,22 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     expect(created).toMatchObject({
       prices: { b2c: 1290, b2b: 1100, edu: 990 },
       shopIds: [a.id],
-      archivedAt: null,
     });
 
+    await productsService.update(created.id, product('p1', [a.id, b.id]));
+    expect((await productsService.get(created.id)).shopIds).toEqual(
+      [a.id, b.id].sort(),
+    );
     await productsService.update(created.id, product('p1', [b.id]));
     expect((await productsService.get(created.id)).shopIds).toEqual([b.id]);
     expect(
       (await productsService.list()).find((p) => p.id === created.id)?.shopIds,
     ).toEqual([b.id]);
 
-    // An archived shop keeps its links, also through an edit…
-    await shopsService.archive(b.id);
-    expect((await productsService.get(created.id)).shopIds).toEqual([b.id]);
-    await productsService.update(created.id, product('p1', [a.id, b.id]));
-    expect((await productsService.get(created.id)).shopIds).toEqual(
-      [a.id, b.id].sort(),
-    );
-    // …but gets no new ones.
-    await expect(productsService.create(product('p4', [b.id]))).rejects.toThrow(
-      BadRequestException,
-    );
-    await productsService.update(created.id, product('p1', [a.id]));
+    // A shop with products can't be deleted.
     await expect(
-      productsService.update(created.id, product('p1', [a.id, b.id])),
-    ).rejects.toThrow(BadRequestException);
-
-    // A shop with products can't be deleted, only archived.
-    await expect(
-      db.delete(shops).where(eq(shops.id, a.id)),
-    ).rejects.toMatchObject({ cause: { code: '23001' } }); // restrict_violation;
+      db.delete(shops).where(eq(shops.id, b.id)),
+    ).rejects.toMatchObject({ cause: { code: '23001' } }); // restrict_violation
   });
 
   it('refuses unknown shops and leaves nothing half-saved', async () => {
@@ -163,16 +129,10 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     expect(skus).not.toContain(`P2-${run}`.toUpperCase());
   });
 
-  it('refuses a duplicate SKU, and frees it on archive', async () => {
+  it('refuses a duplicate SKU', async () => {
     const first = await productsService.create(product('p3', []));
     productIds.push(first.id);
     await expect(productsService.create(product('p3', []))).rejects.toThrow(
-      ConflictException,
-    );
-    await productsService.archive(first.id);
-    const second = await productsService.create(product('p3', []));
-    productIds.push(second.id);
-    await expect(productsService.restore(first.id)).rejects.toThrow(
       ConflictException,
     );
   });
