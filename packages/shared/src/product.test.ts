@@ -80,7 +80,12 @@ describe('productInputSchema', () => {
 describe('productSchema', () => {
   it('allows negative stock on a stored product (oversold)', () => {
     expect(
-      productSchema.safeParse({ ...valid, id: 'p1', stock: -2 }).success,
+      productSchema.safeParse({
+        ...valid,
+        id: 'p1',
+        stock: -2,
+        archivedAt: null,
+      }).success,
     ).toBe(true);
   });
 });

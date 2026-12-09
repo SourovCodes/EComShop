@@ -1,6 +1,6 @@
 # EComShop
 
-pnpm + Turborepo monorepo. No business logic yet; the API has a PostgreSQL database (Drizzle) with no tables so far.
+pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has admin sign-in and admin-only endpoints for shops and products; the admin panel still shows sample data, and the storefront has no business logic yet.
 
 ## Layout
 

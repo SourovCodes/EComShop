@@ -54,10 +54,14 @@ export const shopInputSchema = z.object({
   footerVariant: z.string().trim().min(1).max(50).default('default'),
 });
 export type ShopInput = z.input<typeof shopInputSchema>;
+/** A shop input after validation (defaults filled in, domain normalised). */
+export type ShopInputData = z.output<typeof shopInputSchema>;
 
 /** A shop as stored and returned by the API. */
 export const shopSchema = shopInputSchema.extend({
   id: z.string().min(1),
+  /** When an admin archived it (ISO 8601), or null while it is active. */
+  archivedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type Shop = z.infer<typeof shopSchema>;
 

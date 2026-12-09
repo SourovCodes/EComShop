@@ -68,7 +68,11 @@ export function ProductForm({ product }: { product?: Product }) {
     validators: { onChange: productInputSchema },
     onSubmit: async ({ value }) => {
       const input = productInputSchema.parse(value);
-      saveProduct({ ...input, id: product?.id ?? crypto.randomUUID() });
+      saveProduct({
+        ...input,
+        id: product?.id ?? crypto.randomUUID(),
+        archivedAt: product?.archivedAt ?? null,
+      });
       markSaved();
       await navigate({ to: '/products' });
     },

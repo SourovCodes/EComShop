@@ -47,3 +47,11 @@ When a task says how to test, follow it. When it says nothing, cover the behavio
 - `POST /auth/sign-in` is rate limited per IP, and per email from each IP (`@nestjs/throttler`), and `app.enableCsrfProtection()` refuses writes from other sites' pages.
 - On start, if there is no admin yet, one is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters).
 - `src/auth/drizzle-session.store.spec.ts` runs the package's store contract against PostgreSQL when `DATABASE_URL` is set, and is skipped otherwise (as in CI).
+
+## Shops and products
+
+- `src/catalog/`: `/shops` and `/products`, admin only (the global guard). Bodies are validated with `shopInputSchema` and `productInputSchema` from `@ecomshop/shared`, and answers match `Shop` and `Product` there.
+- `GET /shops`, `GET /shops/:id`, `POST /shops`, `PUT /shops/:id` (replaces every field), `POST /shops/:id/archive`, `POST /shops/:id/restore`; the same for `/products`. Ids are UUIDs.
+- Nothing is deleted: archiving sets `archived_at`, and lists show active rows unless called with `?archived=true`. An archived shop or product frees its domain or SKU; restoring it answers 409 if another one took it meanwhile.
+- A product's shops live in `product_shops`; editing a product replaces the list. Prices are in rappen (`price_b2c` includes VAT, `price_b2b` and `price_edu` exclude it). Lists aren't paged yet.
+- `src/catalog/catalog.spec.ts` runs against PostgreSQL when `DATABASE_URL` is set, like the session store test.

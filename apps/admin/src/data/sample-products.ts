@@ -5,6 +5,7 @@ import type { Product, Shop } from '@ecomshop/shared';
 export const sampleShops: Shop[] = [
   {
     id: 'shop-home',
+    archivedAt: null,
     name: 'Home Shop',
     type: 'b2c',
     domain: 'home-shop.example.ch',
@@ -14,6 +15,7 @@ export const sampleShops: Shop[] = [
   },
   {
     id: 'shop-office',
+    archivedAt: null,
     name: 'Office Supply',
     type: 'b2b',
     domain: 'office-supply.example.ch',
@@ -23,6 +25,7 @@ export const sampleShops: Shop[] = [
   },
   {
     id: 'shop-school',
+    archivedAt: null,
     name: 'School Store',
     type: 'edu',
     domain: 'school-store.example.ch',
@@ -35,6 +38,7 @@ export const sampleShops: Shop[] = [
 export const sampleProducts: Product[] = [
   {
     id: 'p1',
+    archivedAt: null,
     sku: 'NB-A5-DOT',
     name: 'A5 dotted notebook',
     description: '',
@@ -44,6 +48,7 @@ export const sampleProducts: Product[] = [
   },
   {
     id: 'p2',
+    archivedAt: null,
     sku: 'PEN-GEL-BLK',
     name: 'Gel pen, black (10 pack)',
     description: '',
@@ -53,6 +58,7 @@ export const sampleProducts: Product[] = [
   },
   {
     id: 'p3',
+    archivedAt: null,
     sku: 'DESK-LAMP-LED',
     name: 'LED desk lamp',
     description: '',
@@ -62,6 +68,7 @@ export const sampleProducts: Product[] = [
   },
   {
     id: 'p4',
+    archivedAt: null,
     sku: 'CALC-SCI-82',
     name: 'Scientific calculator',
     description: '',
@@ -71,6 +78,7 @@ export const sampleProducts: Product[] = [
   },
   {
     id: 'p5',
+    archivedAt: null,
     sku: 'BAG-LAPTOP-15',
     name: 'Laptop bag 15"',
     description: '',
@@ -80,6 +88,7 @@ export const sampleProducts: Product[] = [
   },
   {
     id: 'p6',
+    archivedAt: null,
     sku: 'PAPER-A4-500',
     name: 'Copy paper A4, 500 sheets',
     description: '',
@@ -89,6 +98,7 @@ export const sampleProducts: Product[] = [
   },
   {
     id: 'p7',
+    archivedAt: null,
     sku: 'MUG-LOGO',
     name: 'Ceramic mug',
     description: '',
