@@ -92,6 +92,8 @@ export const categorySchema = categoryInputSchema.extend({
   productCount: z.number().int().min(0),
   /** Set with PUT …/:id/image, not with the other fields. */
   image: categoryImageSchema.nullable(),
+  /** Its id in Kontor (the CRM) if it came from there; set by the sync. */
+  kontorCategoryId: z.string().nullable(),
 });
 export type Category = z.infer<typeof categorySchema>;
 

@@ -4,6 +4,7 @@ export * from './auth.js';
 export * from './category.js';
 export * from './constants.js';
 export * from './domain.js';
+export * from './kontor.js';
 export * from './money.js';
 export * from './product.js';
 export * from './product-image.js';

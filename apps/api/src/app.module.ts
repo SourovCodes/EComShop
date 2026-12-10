@@ -9,6 +9,7 @@ import { connectionConfig } from './db/connection.js';
 import { HealthModule } from './health/health.module.js';
 import { MediaController } from './media/media.controller.js';
 import { storageOptions } from './media/storage.config.js';
+import { KontorModule } from './kontor/kontor.module.js';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { storageOptions } from './media/storage.config.js';
     }),
     AuthModule,
     CatalogModule,
+    KontorModule,
     HealthModule,
   ],
   controllers: [MediaController],

@@ -1,0 +1,184 @@
+import type {
+  KontorCategoryPreview,
+  KontorCategoryPreviewAnswer,
+} from '@ecomshop/shared';
+import { useQuery } from '@tanstack/react-query';
+import { RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
+import { errorMessage } from '@/components/forms/save-error';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { kontorPreviewQuery } from '@/lib/categories';
+import { formatQuantity } from '@/lib/format';
+
+/**
+ * Kontor's category tree for a shop, each category marked with what a sync
+ * would do here. Read only: the sync itself comes later.
+ */
+export function KontorPreview({ shopId }: { shopId: string }) {
+  const query = useQuery(kontorPreviewQuery(shopId));
+
+  if (query.isPending) {
+    return (
+      <div className="space-y-2 px-4" aria-busy="true">
+        <p className="text-sm text-muted-foreground">Asking Kontor…</p>
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton key={index} className="h-6 w-full" />
+        ))}
+      </div>
+    );
+  }
+  if (query.isError) {
+    return (
+      <div className="space-y-3 px-4">
+        <p role="alert" className="text-sm text-destructive">
+          {errorMessage(query.error)}
+        </p>
+        <Button variant="outline" onClick={() => void query.refetch()}>
+          <RefreshCwIcon />
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <Plan
+      plan={query.data}
+      refreshing={query.isFetching}
+      onRefresh={() => void query.refetch()}
+    />
+  );
+}
+
+function Plan({
+  plan,
+  refreshing,
+  onRefresh,
+}: {
+  plan: KontorCategoryPreviewAnswer;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const { counts } = plan;
+  const changes =
+    counts.new + counts.renamed + counts.moved + counts.deleted + counts.kept;
+  const summary = [
+    counts.new && `${counts.new} new`,
+    counts.renamed && `${counts.renamed} renamed`,
+    counts.moved && `${counts.moved} moved`,
+    counts.deleted && `${counts.deleted} to delete`,
+    counts.kept && `${counts.kept} kept though removed in Kontor`,
+  ].filter(Boolean);
+
+  return (
+    <div className="space-y-4 px-4 pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="text-sm">
+          <p>
+            {formatQuantity(plan.categories.length, 'category', 'categories')}{' '}
+            in Kontor (shop{' '}
+            <span className="font-mono text-xs">{plan.kontorShopId}</span>).
+          </p>
+          <p className="text-muted-foreground">
+            {changes === 0
+              ? 'Everything already matches.'
+              : `A sync would make: ${summary.join(', ')}.`}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={refreshing}
+          onClick={onRefresh}
+        >
+          <RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />
+          Refresh
+        </Button>
+      </div>
+
+      {plan.warnings.length > 0 && (
+        <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          {plan.warnings.map((warning) => (
+            <p key={warning} className="flex gap-2">
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              {warning}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {plan.categories.length > 0 && (
+        <ul
+          className="rounded-md border text-sm"
+          aria-label="Kontor's categories"
+        >
+          {plan.categories.map((category) => (
+            <Row key={category.kontorId} category={category} />
+          ))}
+        </ul>
+      )}
+
+      {plan.removed.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium">No longer in Kontor</h3>
+          <ul className="rounded-md border text-sm">
+            {plan.removed.map((category) => (
+              <li
+                key={category.categoryId}
+                className="flex items-center justify-between gap-2 border-b px-3 py-1.5 last:border-b-0"
+              >
+                <span className="truncate">{category.name}</span>
+                {category.deletable ? (
+                  <Badge variant="destructive">Delete</Badge>
+                ) : (
+                  <Badge
+                    variant="outline"
+                    title="Products or categories made here are still in it"
+                  >
+                    Keep, not empty
+                  </Badge>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <p className="text-xs text-muted-foreground">
+        Categories made here, without a Kontor ID, are left alone. Syncing comes
+        in the next update.
+      </p>
+    </div>
+  );
+}
+
+function Row({ category }: { category: KontorCategoryPreview }) {
+  const isNew = category.categoryId === null;
+  return (
+    <li
+      className="flex items-center gap-2 border-b py-1.5 pr-3 last:border-b-0"
+      style={{ paddingLeft: `${0.75 + category.depth * 1.25}rem` }}
+    >
+      <span className="min-w-0 flex-1 truncate" title={category.kontorId}>
+        {category.name}
+        {category.renamedFrom !== null && (
+          <span className="ml-2 text-muted-foreground line-through">
+            {category.renamedFrom}
+          </span>
+        )}
+      </span>
+      {isNew && <Badge>New</Badge>}
+      {category.renamedFrom !== null && (
+        <Badge variant="secondary">Renamed</Badge>
+      )}
+      {category.moved && (
+        <Badge
+          variant="secondary"
+          title={`Now ${category.movedFrom ? `under ${category.movedFrom}` : 'on the top level'}`}
+        >
+          Moved
+        </Badge>
+      )}
+    </li>
+  );
+}

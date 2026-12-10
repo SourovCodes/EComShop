@@ -4,6 +4,7 @@ import type {
   Category,
   CategoryInputData,
   CategoryProductPage,
+  KontorCategoryPreviewAnswer,
   ShopPage,
 } from '@ecomshop/shared';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
@@ -167,3 +168,17 @@ export function refreshCategories(shopId: string) {
     exact: true,
   });
 }
+
+/**
+ * The shop's categories in Kontor (the CRM) and what a sync would change.
+ * Asks Kontor each time it is opened: never served from the cache.
+ */
+export const kontorPreviewQuery = (shopId: string) =>
+  queryOptions({
+    queryKey: ['categories', shopId, 'kontor'],
+    queryFn: () =>
+      api<KontorCategoryPreviewAnswer>(`/shops/${shopId}/kontor/categories`),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });

@@ -59,6 +59,7 @@ const columns = {
   imageThumbnailKey: categories.imageThumbnailKey,
   imageWidth: categories.imageWidth,
   imageHeight: categories.imageHeight,
+  kontorCategoryId: categories.kontorCategoryId,
   childCount: sql<number>`(
     select count(*) from categories child
     where child.parent_id = "categories"."id"

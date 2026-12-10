@@ -1,0 +1,152 @@
+import {
+  BadGatewayException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+/** Kontor's API (the CRM), without the trailing /search. */
+const DEFAULT_URL = 'https://sp3api.kontor-crm.de/api/v1/kontor';
+/** Kontor answers in well under a second; don't hold a request longer. */
+const TIMEOUT_MS = 15_000;
+
+/** A category as Kontor sends it, its name already decoded. */
+export type KontorCategory = {
+  id: string;
+  /** Null for a top-level category. */
+  parentId: string | null;
+  name: string;
+};
+
+/** Kontor's answer to a search: `{ success, message, data }`. */
+type SearchAnswer = { success: boolean; message?: unknown; data?: unknown };
+
+function isSearchAnswer(value: unknown): value is SearchAnswer {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as SearchAnswer).success === 'boolean'
+  );
+}
+
+/** A category row: `{ Katid, Katidparent, Katname }`. */
+function categoryRow(
+  row: unknown,
+): { Katid: string; Katidparent: string | null; Katname: string } | null {
+  if (typeof row !== 'object' || row === null) return null;
+  const { Katid, Katidparent, Katname } = row as Record<string, unknown>;
+  if (typeof Katid !== 'string' || !Katid) return null;
+  if (typeof Katname !== 'string') return null;
+  if (Katidparent != null && typeof Katidparent !== 'string') return null;
+  return { Katid, Katidparent: Katidparent ?? null, Katname };
+}
+
+/**
+ * Reads from Kontor's search API with the key in KONTOR_API_KEY (and
+ * KONTOR_API_URL, if it ever moves). Every failure becomes an HTTP error
+ * the admin can show as it is.
+ */
+@Injectable()
+export class KontorClient {
+  constructor(private readonly config: ConfigService) {}
+
+  /** Every category of a Kontor shop (an unknown shop has none). */
+  async categories(kontorShopId: string): Promise<KontorCategory[]> {
+    const rows = await this.search({
+      entity: 'categories',
+      filter: { shopid: kontorShopId },
+    });
+    return rows.map((row, index) => {
+      const parsed = categoryRow(row);
+      if (!parsed) {
+        throw new BadGatewayException(
+          `Kontor sent a category in an unexpected shape (row ${index + 1})`,
+        );
+      }
+      const { Katid, Katidparent, Katname } = parsed;
+      return {
+        id: Katid,
+        parentId: Katidparent || null,
+        name: decodeEntities(Katname).trim(),
+      };
+    });
+  }
+
+  private async search(body: unknown): Promise<unknown[]> {
+    const key = this.config.get<string>('KONTOR_API_KEY');
+    if (!key) {
+      throw new ServiceUnavailableException(
+        'Kontor isn’t set up: the API has no KONTOR_API_KEY',
+      );
+    }
+    const url = this.config.get<string>('KONTOR_API_URL') || DEFAULT_URL;
+    let response: Response;
+    try {
+      response = await fetch(`${url.replace(/\/$/, '')}/search`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      throw new BadGatewayException('Couldn’t reach Kontor');
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new BadGatewayException('Kontor refused the API key');
+    }
+    let answer: unknown;
+    try {
+      answer = await response.json();
+    } catch {
+      answer = undefined;
+    }
+    if (!isSearchAnswer(answer)) {
+      throw new BadGatewayException(
+        `Kontor answered in an unexpected shape (HTTP ${response.status})`,
+      );
+    }
+    if (!response.ok || !answer.success) {
+      const message =
+        typeof answer.message === 'string' && answer.message
+          ? answer.message
+          : `HTTP ${response.status}`;
+      throw new BadGatewayException(`Kontor answered: ${message}`);
+    }
+    if (answer.data == null) return [];
+    if (!Array.isArray(answer.data)) {
+      throw new BadGatewayException('Kontor answered in an unexpected shape');
+    }
+    return answer.data;
+  }
+}
+
+const NAMED: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+/**
+ * Turns HTML entities back into text: Kontor sends "Spiele &amp; Puzzle".
+ * Unknown named entities stay as they are.
+ */
+export function decodeEntities(text: string): string {
+  return text.replace(
+    /&(#x[\da-f]+|#\d+|[a-z]+);/gi,
+    (entity: string, code: string) => {
+      if (code[0] === '#') {
+        const value =
+          code[1].toLowerCase() === 'x'
+            ? parseInt(code.slice(2), 16)
+            : parseInt(code.slice(1), 10);
+        return value > 0 && value <= 0x10ffff
+          ? String.fromCodePoint(value)
+          : entity;
+      }
+      return NAMED[code.toLowerCase()] ?? entity;
+    },
+  );
+}

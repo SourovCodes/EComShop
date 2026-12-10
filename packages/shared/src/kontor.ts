@@ -1,0 +1,57 @@
+// Syncing a shop's categories from Kontor (the CRM): what a sync would
+// change, as GET /shops/:shopId/kontor/categories shows it.
+
+/** A Kontor category, and what a sync would do with it here. */
+export type KontorCategoryPreview = {
+  kontorId: string;
+  /** Kontor's name, decoded ("Spiele & Puzzle"). */
+  name: string;
+  /** Its parent in Kontor; null at the top. */
+  parentKontorId: string | null;
+  /** 0 at the top, 1 under a top-level category, … */
+  depth: number;
+  /** The category here that has this Kontor id; null if it would be new. */
+  categoryId: string | null;
+  /** The name here, when Kontor's differs (it would be renamed). */
+  renamedFrom: string | null;
+  /**
+   * Whether it would move to another parent here. `movedFrom` names the
+   * parent it is under now (null: the top level).
+   */
+  moved: boolean;
+  movedFrom: string | null;
+};
+
+/** A category here whose Kontor id Kontor no longer has. */
+export type KontorRemovedCategory = {
+  categoryId: string;
+  name: string;
+  kontorId: string;
+  /**
+   * Whether a sync would delete it: nothing is left in it (no products, no
+   * categories made here, nothing else that stays). Otherwise it is kept.
+   */
+  deletable: boolean;
+};
+
+export type KontorCategoryPlan = {
+  /** Kontor's categories, parents before their children, in Kontor's order. */
+  categories: KontorCategoryPreview[];
+  removed: KontorRemovedCategory[];
+  counts: {
+    new: number;
+    renamed: number;
+    moved: number;
+    /** Removed in Kontor and empty here: would be deleted. */
+    deleted: number;
+    /** Removed in Kontor but not empty here: would be kept. */
+    kept: number;
+    unchanged: number;
+  };
+  /** Things in Kontor's data a sync can't follow, said plainly. */
+  warnings: string[];
+};
+
+export type KontorCategoryPreviewAnswer = KontorCategoryPlan & {
+  kontorShopId: string;
+};
