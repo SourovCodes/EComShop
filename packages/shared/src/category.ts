@@ -93,6 +93,33 @@ export const categorySchema = categoryInputSchema.extend({
 });
 export type Category = z.infer<typeof categorySchema>;
 
+/** A product in a category's list (GET …/:id/products). */
+export type CategoryProduct = {
+  id: string;
+  sku: string;
+  /** The title this category's shop shows (its type's, else the first filled). */
+  name: string;
+  active: boolean;
+  thumbnailUrl: string | null;
+};
+
+/** A page of a category's products, by title. */
+export type CategoryProductPage = {
+  items: CategoryProduct[];
+  total: number;
+  /** Where the next page starts; null after the last one. */
+  nextOffset: number | null;
+};
+
+/** ?offset=&limit= for a category's products: 50 a page, at most 100. */
+export const categoryProductsQuerySchema = z.object({
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type CategoryProductsQuery = z.output<
+  typeof categoryProductsQuerySchema
+>;
+
 /** A new order for the categories under one parent (null: the top level). */
 export const categoryOrderSchema = z.object({
   parentId: z.uuid().nullable(),

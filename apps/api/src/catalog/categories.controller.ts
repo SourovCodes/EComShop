@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   StandardSchemaValidationPipe,
   UploadedFile,
   UseInterceptors,
@@ -18,18 +19,25 @@ import {
   PRODUCT_IMAGE_MAX_BYTES,
   categoryInputSchema,
   categoryOrderSchema,
+  categoryProductsQuerySchema,
   type Category,
+  type CategoryProductPage,
+  type CategoryProductsQuery,
   type CategoryInputData,
   type CategoryOrderInput,
 } from '@ecomshop/shared';
 import { CategoriesService } from './categories.service.js';
+import { CategoryProductsService } from './category-products.service.js';
 
 const pipes = [new StandardSchemaValidationPipe()];
 
 /** A shop's category tree. Admin only: the global guard. */
 @Controller('shops/:shopId/categories')
 export class CategoriesController {
-  constructor(private readonly categories: CategoriesService) {}
+  constructor(
+    private readonly categories: CategoriesService,
+    private readonly products: CategoryProductsService,
+  ) {}
 
   /** Every category of the shop, flat: by parent, then position. */
   @Get()
@@ -96,6 +104,39 @@ export class CategoriesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     return this.categories.removeImage(shopId, id);
+  }
+
+  /** Its products, by the title its shop shows: `?offset=&limit=`. */
+  @Get(':id/products')
+  listProducts(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query({ schema: categoryProductsQuerySchema, pipes })
+    query: CategoryProductsQuery,
+  ): Promise<CategoryProductPage> {
+    return this.products.list(shopId, id, query);
+  }
+
+  /** Puts a product in it (204, also if it already is). */
+  @Put(':id/products/:productId')
+  @HttpCode(204)
+  addProduct(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+  ): Promise<void> {
+    return this.products.add(shopId, id, productId);
+  }
+
+  /** Takes a product out of it (204, also if it wasn't in). */
+  @Delete(':id/products/:productId')
+  @HttpCode(204)
+  removeProduct(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+  ): Promise<void> {
+    return this.products.remove(shopId, id, productId);
   }
 
   /** 409 while it has subcategories or products (deletes its picture too). */

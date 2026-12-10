@@ -50,6 +50,7 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     prices: { b2c: 1290, b2b: 1100, edu: 990 },
     stock: 5,
     active: false,
+    categoryIds: [],
   });
 
   beforeAll(async () => {
@@ -196,6 +197,7 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
       },
       longDescription: { b2c: '<p>Hello</p>', b2b: '', edu: '<p>School</p>' },
       active: false,
+      categoryIds: [],
     });
 
     await productsService.update(created.id, {

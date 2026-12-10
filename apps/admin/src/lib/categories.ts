@@ -1,7 +1,12 @@
 // A shop's category tree (/shops/:shopId/categories). Each change saves at
 // once and refreshes the tree from the server.
-import type { Category, CategoryInputData, ShopPage } from '@ecomshop/shared';
-import { queryOptions } from '@tanstack/react-query';
+import type {
+  Category,
+  CategoryInputData,
+  CategoryProductPage,
+  ShopPage,
+} from '@ecomshop/shared';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { api, upload } from './api';
 import { queryClient } from './query-client';
 
@@ -17,6 +22,54 @@ export const categoriesQuery = (shopId: string) =>
     queryKey: ['categories', shopId],
     queryFn: () => api<Category[]>(base(shopId)),
   });
+
+/** A category's products, by title, 50 at a time. */
+export const categoryProductsQuery = (shopId: string, id: string) =>
+  infiniteQueryOptions({
+    queryKey: ['categories', shopId, id, 'products'],
+    queryFn: ({ pageParam }) =>
+      api<CategoryProductPage>(
+        `${base(shopId)}/${encodeURIComponent(id)}/products?offset=${pageParam}`,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.nextOffset ?? undefined,
+  });
+
+/** Puts a product in a category, or takes it out; saved at once. */
+export async function setInCategory(
+  shopId: string,
+  id: string,
+  productId: string,
+  inIt: boolean,
+) {
+  try {
+    await api<void>(
+      `${base(shopId)}/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}`,
+      { method: inIt ? 'PUT' : 'DELETE' },
+    );
+  } finally {
+    // The list, the tree's counts, and the product's own page.
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: categoryProductsQuery(shopId, id).queryKey,
+      }),
+      refreshCategories(shopId),
+      queryClient.invalidateQueries({
+        queryKey: ['products', 'one', productId],
+      }),
+    ]);
+  }
+}
+
+/** Every shop's tree (the first 100 shops), for the product form. */
+export async function loadAllCategories() {
+  const shops = await queryClient.ensureQueryData(shopChoicesQuery());
+  await Promise.all(
+    shops.items.map((shop) =>
+      queryClient.ensureQueryData(categoriesQuery(shop.id)),
+    ),
+  );
+}
 
 const base = (shopId: string) =>
   `/shops/${encodeURIComponent(shopId)}/categories`;

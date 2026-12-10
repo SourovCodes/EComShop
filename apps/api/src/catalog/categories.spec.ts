@@ -17,6 +17,7 @@ import {
   shops,
 } from '../db/schema.js';
 import { CategoriesService } from './categories.service.js';
+import { CategoryProductsService } from './category-products.service.js';
 import { ProductsService } from './products.service.js';
 import { ShopsService } from './shops.service.js';
 
@@ -36,15 +37,16 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
   let service: CategoriesService;
   let shopsService: ShopsService;
   let productsService: ProductsService;
+  let categoryProducts: CategoryProductsService;
   const shopIds: string[] = [];
   const productIds: string[] = [];
   let shopCount = 0;
 
-  const newShop = async () => {
+  const newShop = async (type: 'b2c' | 'b2b' | 'edu' = 'b2c') => {
     const n = ++shopCount;
     const shop = await shopsService.create({
       name: `Category test ${n}`,
-      type: 'b2c',
+      type,
       domain: `cat-${n}-${run}.example.ch`,
       paymentMethods: ['invoice'],
       headerVariant: 'default',
@@ -67,6 +69,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     pool = new Pool({ connectionString: url });
     db = drizzle({ client: pool });
     service = new CategoriesService(db, disk);
+    categoryProducts = new CategoryProductsService(db, disk);
     shopsService = new ShopsService(db);
     productsService = new ProductsService(
       db,
@@ -207,6 +210,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       prices: { b2c: null, b2b: null, edu: null },
       stock: 0,
       active: false,
+      categoryIds: [],
     });
     productIds.push(product.id);
     await db
@@ -234,6 +238,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       prices: { b2c: null, b2b: null, edu: null },
       stock: 0,
       active: false,
+      categoryIds: [],
     });
     productIds.push(product.id);
     // Another connection links it but hasn't committed: the delete's check
@@ -344,6 +349,125 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     }
     expect(await disk.exists(newKey)).toBe(false);
     expect(await disk.exists(newThumb)).toBe(false);
+  });
+
+  let productCount = 0;
+  const newProduct = async (
+    name: { b2c?: string; b2b?: string; edu?: string },
+    categoryIds: string[] = [],
+  ) => {
+    const product = await productsService.create({
+      sku: `LINK-${run}-${++productCount}`.toUpperCase(),
+      name: { b2c: '', b2b: '', edu: '', ...name },
+      shortDescription: { b2c: '', b2b: '', edu: '' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
+      prices: { b2c: null, b2b: null, edu: null },
+      stock: 0,
+      active: true,
+      categoryIds,
+    });
+    productIds.push(product.id);
+    return product;
+  };
+
+  it("saves a product's categories with it, from several shops", async () => {
+    const [shopA, shopB] = [await newShop(), await newShop()];
+    const a = await service.create(shopA, input('A'));
+    const b = await service.create(shopB, input('B'));
+    const c = await service.create(shopB, input('C'));
+
+    const product = await newProduct({ b2c: 'Linked' }, [b.id, a.id]);
+    expect(product.categoryIds).toEqual([a.id, b.id].toSorted());
+    expect((await productsService.get(product.id)).categoryIds).toEqual(
+      [a.id, b.id].toSorted(),
+    );
+    expect((await service.get(shopA, a.id)).productCount).toBe(1);
+
+    // Saving replaces the list: B out, C in.
+    const { id: _id, ...fields } = await productsService.get(product.id);
+    await productsService.update(product.id, {
+      ...fields,
+      categoryIds: [a.id, c.id],
+    });
+    expect((await productsService.get(product.id)).categoryIds).toEqual(
+      [a.id, c.id].toSorted(),
+    );
+    expect((await service.get(shopB, b.id)).productCount).toBe(0);
+
+    // An unknown category: refused, nothing changed.
+    await expect(
+      productsService.update(product.id, {
+        ...fields,
+        categoryIds: ['00000000-0000-4000-8000-000000000000'],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect((await productsService.get(product.id)).categoryIds).toEqual(
+      [a.id, c.id].toSorted(),
+    );
+    // Its categories can't be deleted while it is in them.
+    await expect(service.remove(shopA, a.id)).rejects.toThrow(
+      ConflictException,
+    );
+  });
+
+  it("lists a category's products by its shop's titles, a page at a time", async () => {
+    const shopId = await newShop('edu');
+    const category = await service.create(shopId, input('Listed'));
+    // The Edu title where there is one, else the first filled.
+    const zebra = await newProduct({ b2c: 'Zebra', edu: 'Apfel' }, [
+      category.id,
+    ]);
+    const banana = await newProduct({ b2c: 'Banane' }, [category.id]);
+    await newProduct({ b2c: 'Elsewhere' });
+
+    const first = await categoryProducts.list(shopId, category.id, {
+      offset: 0,
+      limit: 1,
+    });
+    expect(first).toMatchObject({
+      items: [
+        { id: zebra.id, name: 'Apfel', active: true, thumbnailUrl: null },
+      ],
+      total: 2,
+      nextOffset: 1,
+    });
+    const second = await categoryProducts.list(shopId, category.id, {
+      offset: 1,
+      limit: 1,
+    });
+    expect(second.items.map((item) => item.name)).toEqual(['Banane']);
+    expect(second.nextOffset).toBeNull();
+    expect(banana.categoryIds).toEqual([category.id]);
+  });
+
+  it('adds and removes products from the category side', async () => {
+    const shopId = await newShop();
+    const category = await service.create(shopId, input('Side'));
+    const product = await newProduct({ b2c: 'Added' });
+
+    await categoryProducts.add(shopId, category.id, product.id);
+    await categoryProducts.add(shopId, category.id, product.id); // again: fine
+    expect((await productsService.get(product.id)).categoryIds).toEqual([
+      category.id,
+    ]);
+    await categoryProducts.remove(shopId, category.id, product.id);
+    await categoryProducts.remove(shopId, category.id, product.id); // again
+    expect((await productsService.get(product.id)).categoryIds).toEqual([]);
+
+    await expect(
+      categoryProducts.add(
+        shopId,
+        category.id,
+        '00000000-0000-4000-8000-000000000000',
+      ),
+    ).rejects.toThrow('Product not found');
+    const otherShop = await newShop();
+    await expect(
+      categoryProducts.add(otherShop, category.id, product.id),
+    ).rejects.toThrow('Category not found');
+    await expect(
+      categoryProducts.list(otherShop, category.id, { offset: 0, limit: 50 }),
+    ).rejects.toThrow(NotFoundException);
   });
 
   it("answers 404 for another shop's category or an unknown shop", async () => {

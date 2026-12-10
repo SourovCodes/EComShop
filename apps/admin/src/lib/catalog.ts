@@ -135,6 +135,8 @@ async function productChanged(product: Product) {
       queryKey: ['products', 'stats'],
       refetchType: 'all',
     }),
+    // Its categories may have changed: the trees' counts and their lists.
+    queryClient.invalidateQueries({ queryKey: ['categories'] }),
   ]);
 }
 

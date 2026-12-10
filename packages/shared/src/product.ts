@@ -52,6 +52,9 @@ function perShopType<T extends z.ZodType>(version: T) {
  * so a client that leaves a field out (e.g. an older admin) is refused
  * instead of wiping it.
  */
+/** The most categories one product can be in, over all shops. */
+export const PRODUCT_CATEGORIES_MAX = 200;
+
 export const productInputSchema = z.object({
   sku: z
     .string()
@@ -92,6 +95,14 @@ export const productInputSchema = z.object({
     .nonnegative('Can’t be negative'),
   /** Sold in every shop when true; the admin starts new products inactive. */
   active: z.boolean(),
+  /**
+   * The categories it is in, from any shops' trees (each shop places it in
+   * its own), each once. Saving replaces the whole list.
+   */
+  categoryIds: z
+    .array(z.uuid())
+    .max(PRODUCT_CATEGORIES_MAX)
+    .refine((ids) => new Set(ids).size === ids.length, 'Each category once'),
 });
 export type ProductInput = z.input<typeof productInputSchema>;
 /** A product input after validation (trimmed, SKU upper case). */

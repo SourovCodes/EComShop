@@ -24,7 +24,9 @@ import {
   desc,
   eq,
   ilike,
+  inArray,
   isNull,
+  notInArray,
   lte,
   or,
   sql,
@@ -32,8 +34,18 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { products, type ProductRow } from '../db/schema.js';
-import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
+import {
+  categories,
+  productCategories,
+  products,
+  type ProductRow,
+} from '../db/schema.js';
+import {
+  FOREIGN_KEY_VIOLATION,
+  pgConstraint,
+  pgErrorCode,
+  UNIQUE_VIOLATION,
+} from './db-errors.js';
 import { cleanDescription } from './description.js';
 
 @Injectable()
@@ -87,27 +99,74 @@ export class ProductsService {
       .from(products)
       .where(eq(products.id, id));
     if (!row) throw notFound();
-    return toProduct(row);
+    return toProduct(row, await this.categoryIds(this.db, id));
   }
 
+  /** Creates it, in its categories. */
   async create(input: ProductInputData): Promise<Product> {
+    const columns = toColumns(input);
     const [row] = await this.write(() =>
-      this.db.insert(products).values(toColumns(input)).returning(),
+      this.db.transaction(async (tx) => {
+        const inserted = await tx.insert(products).values(columns).returning();
+        await this.setCategories(tx, inserted[0].id, input.categoryIds);
+        return inserted;
+      }),
     );
-    return toProduct(row);
+    return toProduct(row, input.categoryIds.toSorted());
   }
 
-  /** Replaces every field. */
+  /** Replaces every field, its categories too. */
   async update(id: string, input: ProductInputData): Promise<Product> {
+    const columns = toColumns(input);
     const [row] = await this.write(() =>
-      this.db
-        .update(products)
-        .set(toColumns(input))
-        .where(eq(products.id, id))
-        .returning(),
+      this.db.transaction(async (tx) => {
+        const updated = await tx
+          .update(products)
+          .set(columns)
+          .where(eq(products.id, id))
+          .returning();
+        if (updated[0]) await this.setCategories(tx, id, input.categoryIds);
+        return updated;
+      }),
     );
     if (!row) throw notFound();
-    return toProduct(row);
+    return toProduct(row, input.categoryIds.toSorted());
+  }
+
+  private async categoryIds(db: Db | Tx, productId: string) {
+    const rows = await db
+      .select({ id: productCategories.categoryId })
+      .from(productCategories)
+      .where(eq(productCategories.productId, productId))
+      .orderBy(asc(productCategories.categoryId));
+    return rows.map((row) => row.id);
+  }
+
+  /** Makes the product's categories exactly `ids` (each must exist). */
+  private async setCategories(tx: Tx, productId: string, ids: string[]) {
+    if (ids.length > 0) {
+      const found = await tx
+        .select({ id: categories.id })
+        .from(categories)
+        .where(inArray(categories.id, ids));
+      if (found.length !== ids.length) throw categoriesGone();
+    }
+    await tx
+      .delete(productCategories)
+      .where(
+        and(
+          eq(productCategories.productId, productId),
+          ids.length > 0
+            ? notInArray(productCategories.categoryId, ids)
+            : undefined,
+        ),
+      );
+    if (ids.length > 0) {
+      await tx
+        .insert(productCategories)
+        .values(ids.map((categoryId) => ({ productId, categoryId })))
+        .onConflictDoNothing();
+    }
   }
 
   private async write<T>(query: () => Promise<T>): Promise<T> {
@@ -120,6 +179,8 @@ export class ProductsService {
       ) {
         throw new ConflictException('Another product already uses this SKU');
       }
+      // A category deleted between the check and the insert.
+      if (pgErrorCode(error) === FOREIGN_KEY_VIOLATION) throw categoriesGone();
       throw error;
     }
   }
@@ -228,6 +289,15 @@ function notFound() {
   return new NotFoundException('Product not found');
 }
 
+function categoriesGone() {
+  return new BadRequestException(
+    'One of its categories no longer exists: reload and try again',
+  );
+}
+
+type Db = NodePgDatabase;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
 function toColumns(input: ProductInputData) {
   const short = cleanVersions(input.shortDescription);
   const long = cleanVersions(input.longDescription);
@@ -272,7 +342,7 @@ function tooLong(versions: Versions, max: number): boolean {
   return Object.values(versions).some((html) => html.length > max);
 }
 
-function toProduct(row: ProductRow): Product {
+function toProduct(row: ProductRow, categoryIds: string[]): Product {
   return {
     id: row.id,
     sku: row.sku,
@@ -290,5 +360,6 @@ function toProduct(row: ProductRow): Product {
     prices: { b2c: row.priceB2c, b2b: row.priceB2b, edu: row.priceEdu },
     stock: row.stock,
     active: row.active,
+    categoryIds,
   };
 }

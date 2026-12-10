@@ -54,6 +54,7 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
       prices: { b2c: null, b2b: null, edu: null },
       stock: 0,
       active: false,
+      categoryIds: [],
     };
     const created = await productsService.create(input);
     productIds.push(created.id);

@@ -5,6 +5,7 @@ import { FolderTreeIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CategoryForm } from '@/components/categories/category-form';
+import { CategoryProducts } from '@/components/categories/category-products';
 import {
   type CategoryNode,
   buildTree,
@@ -275,6 +276,15 @@ function ShopCategories({
                   setPanel(null);
                 }}
               />
+              {editing && !gone && (
+                <CategoryProducts
+                  key={`products-${editing.id}`}
+                  shopId={shop.id}
+                  shopType={shop.type}
+                  categoryId={editing.id}
+                  categoryName={editing.name}
+                />
+              )}
             </>
           )}
         </SheetContent>

@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
+import { loadAllCategories } from '@/lib/categories';
 import { ProductForm } from '@/components/products/product-form';
 import {
   Card,
@@ -9,6 +10,8 @@ import {
 } from '@/components/ui/card';
 
 export const Route = createFileRoute('/_app/products/new')({
+  // For the Categories card.
+  loader: () => loadAllCategories(),
   staticData: { section: 'products', crumb: 'New product' },
   component: NewProductPage,
 });
