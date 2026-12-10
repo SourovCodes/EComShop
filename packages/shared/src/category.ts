@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 export const CATEGORY_NAME_MAX = 100;
+/** The most categories one shop can have (its whole tree is saved at once). */
+export const CATEGORY_MAX = 5000;
 export const CATEGORY_SLUG_MAX = 100;
 
 /** Lower-case letters and digits in groups joined by single dashes. */
@@ -119,6 +121,26 @@ export const categoryProductsQuerySchema = z.object({
 export type CategoryProductsQuery = z.output<
   typeof categoryProductsQuerySchema
 >;
+
+/**
+ * A whole new arrangement of a shop's tree (PUT …/categories/tree): every
+ * category once, each parent before what is under it, as the tree shows
+ * them; siblings take their places in this order.
+ */
+export const categoryTreeSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.uuid().transform((id) => id.toLowerCase()),
+        parentId: z
+          .uuid()
+          .transform((id) => id.toLowerCase())
+          .nullable(),
+      }),
+    )
+    .max(CATEGORY_MAX),
+});
+export type CategoryTreeInput = z.output<typeof categoryTreeSchema>;
 
 /** A new order for the categories under one parent (null: the top level). */
 export const categoryOrderSchema = z.object({

@@ -1,11 +1,16 @@
 import type { Category } from '@ecomshop/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  arrange,
   buildTree,
   findNode,
   flatten,
+  moveCategory,
   parseCategorySearch,
+  placementOf,
+  projectDrop,
   selfAndBelow,
+  visibleItems,
 } from './category-tree';
 
 const shopId = '11111111-1111-4111-8111-111111111111';
@@ -76,5 +81,140 @@ describe('parseCategorySearch', () => {
     expect(parseCategorySearch({ shop: shopId })).toEqual({ shop: shopId });
     expect(parseCategorySearch({ shop: 'nope' })).toEqual({});
     expect(parseCategorySearch({ shop: 3 })).toEqual({});
+  });
+});
+
+describe('dragging in the tree', () => {
+  // A ┬ A1 ┬ A1a
+  //   │    └ A1b
+  //   └ A2
+  // B
+  const a = category('A', null, 0);
+  const b = category('B', null, 1);
+  const a1 = category('A1', a.id, 0);
+  const a2 = category('A2', a.id, 1);
+  const a1a = category('A1a', a1.id, 0);
+  const a1b = category('A1b', a1.id, 1);
+  const all = [a, b, a1, a2, a1a, a1b];
+  const tree = buildTree(all);
+  const placement = placementOf(tree);
+  const names = (list: { id: string }[]) =>
+    list.map((item) => all.find((each) => each.id === item.id)!.name);
+  const shape = (categories: Category[]) =>
+    flatten(buildTree(categories)).map(
+      (node) => `${'-'.repeat(node.depth)}${node.name}`,
+    );
+
+  it('lists the tree depth first, without what is folded or dragged', () => {
+    expect(names(placement)).toEqual(['A', 'A1', 'A1a', 'A1b', 'A2', 'B']);
+    expect(names(visibleItems(tree, new Set([a1.id])))).toEqual([
+      'A',
+      'A1',
+      'A2',
+      'B',
+    ]);
+  });
+
+  it('arranges by placement: parents and places', () => {
+    const moved = arrange(all, [
+      { id: b.id, parentId: null },
+      { id: a.id, parentId: b.id },
+    ]);
+    expect(moved.find((each) => each.id === a.id)).toMatchObject({
+      parentId: b.id,
+      position: 0,
+    });
+    // Not listed: its own place, after the listed ones.
+    expect(moved.find((each) => each.id === a2.id)?.position).toBe(3);
+  });
+
+  describe('projectDrop', () => {
+    const items = visibleItems(tree, new Set([a1.id])); // A, A1, A2, B
+    const indent = 24;
+
+    it('keeps the indent when dragged straight down', () => {
+      // A2 below B, still one level in: under B.
+      expect(projectDrop(items, a2.id, b.id, 0, indent)).toEqual({
+        depth: 1,
+        parentId: b.id,
+      });
+      // Dragged left too: the top level, after B.
+      expect(projectDrop(items, a2.id, b.id, -24, indent)).toEqual({
+        depth: 0,
+        parentId: null,
+      });
+    });
+
+    it('goes a level deeper when dragged right, under the row above', () => {
+      expect(projectDrop(items, a2.id, a2.id, 24, indent)).toEqual({
+        depth: 2,
+        parentId: a1.id,
+      });
+      // Never more than one deeper than the row above.
+      expect(projectDrop(items, a2.id, a2.id, 200, indent).depth).toBe(2);
+    });
+
+    it('goes up a level when dragged left', () => {
+      expect(projectDrop(items, a2.id, a2.id, -24, indent)).toEqual({
+        depth: 0,
+        parentId: null,
+      });
+    });
+
+    it("can't leave the row below without its parent", () => {
+      // A1 dragged left in place: A2 below stays under A, so A1 does too.
+      expect(projectDrop(items, a1.id, a1.id, -24, indent)).toEqual({
+        depth: 1,
+        parentId: a.id,
+      });
+    });
+
+    it("finds the parent of a shallower ancestor's level", () => {
+      const open = visibleItems(tree, new Set()); // A A1 A1a A1b A2 B
+      // B dropped right after A1b at depth 1: a sibling of A1, under A.
+      expect(projectDrop(open, b.id, b.id, 24, indent)).toEqual({
+        depth: 1,
+        parentId: a.id,
+      });
+    });
+  });
+
+  describe('moveCategory', () => {
+    it('moves a category with what is under it', () => {
+      // A1 to the top level, after B.
+      const next = moveCategory(all, placement, a1.id, b.id, null);
+      expect(shape(arrange(all, next))).toEqual([
+        'A',
+        '-A2',
+        'B',
+        'A1',
+        '-A1a',
+        '-A1b',
+      ]);
+    });
+
+    it('nests a category under the one above', () => {
+      const next = moveCategory(all, placement, b.id, b.id, a2.id);
+      expect(shape(arrange(all, next))).toEqual([
+        'A',
+        '-A1',
+        '--A1a',
+        '--A1b',
+        '-A2',
+        '--B',
+      ]);
+    });
+
+    it('moves up within a level', () => {
+      const next = moveCategory(all, placement, a2.id, a1.id, a.id);
+      expect(shape(arrange(all, next))).toEqual([
+        'A',
+        '-A2',
+        '-A1',
+        '--A1a',
+        '--A1b',
+        'B',
+      ]);
+    });
   });
 });

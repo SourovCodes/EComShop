@@ -8,9 +8,13 @@ import { CategoryForm } from '@/components/categories/category-form';
 import { CategoryProducts } from '@/components/categories/category-products';
 import {
   type CategoryNode,
+  type Placement,
+  arrange,
   buildTree,
   findNode,
+  moveCategory,
   parseCategorySearch,
+  placementOf,
 } from '@/components/categories/category-tree';
 import { CategoryTreeView } from '@/components/categories/category-tree-view';
 import { errorMessage } from '@/components/forms/save-error';
@@ -34,7 +38,7 @@ import {
 import { loadOrNotFound, shopQuery } from '@/lib/catalog';
 import {
   categoriesQuery,
-  reorderCategories,
+  saveCategoryTree,
   shopChoicesQuery,
 } from '@/lib/categories';
 import { formatQuantity } from '@/lib/format';
@@ -127,12 +131,23 @@ function ShopCategories({
 }) {
   const navigate = Route.useNavigate();
   const { data: list } = useSuspenseQuery(categoriesQuery(shop.id));
-  const tree = useMemo(() => buildTree(list), [list]);
+  // Moves made by dragging, shown at once and saved with Save (null: none).
+  const [draft, setDraft] = useState<Placement[] | null>(null);
+  const saved = useMemo(() => placementOf(buildTree(list)), [list]);
+  const tree = useMemo(
+    () => buildTree(draft ? arrange(list, draft) : list),
+    [list, draft],
+  );
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [reordering, setReordering] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   // The open form's unsaved changes, for closing the panel or leaving.
   const dirty = useRef(false);
-  useLeaveGuard(() => dirty.current);
+  const moved = useRef(false);
+  useEffect(() => {
+    moved.current = draft !== null;
+  }, [draft]);
+  useLeaveGuard(() => dirty.current || moved.current);
 
   const found = panel?.kind === 'edit' ? findNode(tree, panel.id) : undefined;
   // If it goes from the tree, the panel keeps showing it as it was opened.
@@ -159,15 +174,30 @@ function ShopCategories({
     setPanel(null);
   }
 
-  function reorder(parentId: string | null, ids: string[]) {
-    setReordering(true);
-    reorderCategories(shop.id, parentId, ids)
-      .catch((error: unknown) =>
-        toast.error(
-          `Could not change the order, so it is as before. ${errorMessage(error)}`,
-        ),
-      )
-      .finally(() => setReordering(false));
+  function move(activeId: string, overId: string, parentId: string | null) {
+    const next = moveCategory(list, draft ?? saved, activeId, overId, parentId);
+    const same =
+      next.length === saved.length &&
+      next.every(
+        (item, index) =>
+          item.id === saved[index].id &&
+          item.parentId === saved[index].parentId,
+      );
+    setDraft(same ? null : next);
+    setSaveError(null);
+  }
+
+  function save() {
+    if (!draft) return;
+    setSaving(true);
+    setSaveError(null);
+    saveCategoryTree(shop.id, draft)
+      .then(() => {
+        setDraft(null);
+        toast.success('Category tree saved');
+      })
+      .catch((error: unknown) => setSaveError(errorMessage(error)))
+      .finally(() => setSaving(false));
   }
 
   const shopItems = shops.map((each) => ({
@@ -179,9 +209,12 @@ function ShopCategories({
     <div className="space-y-6">
       <PageHeader
         title="Categories"
-        description={`${formatQuantity(list.length, 'category', 'categories')} in ${shop.name}. Drag a handle to change the order; open a category to rename, move or delete it.`}
+        description={`${formatQuantity(list.length, 'category', 'categories')} in ${shop.name}. Drag a handle up or down to change the order, right or left to change the level, then save; open a category to rename or delete it.`}
         actions={
-          <Button onClick={() => setPanel({ kind: 'new', parentId: null })}>
+          <Button
+            disabled={draft !== null}
+            onClick={() => setPanel({ kind: 'new', parentId: null })}
+          >
             <PlusIcon />
             New category
           </Button>
@@ -192,6 +225,7 @@ function ShopCategories({
         <Select
           items={shopItems}
           value={shop.id}
+          disabled={draft !== null}
           onValueChange={(value) => {
             if (value) void navigate({ search: { shop: String(value) } });
           }}
@@ -227,8 +261,9 @@ function ShopCategories({
         <div className="max-w-3xl">
           <CategoryTreeView
             tree={tree}
-            canReorder={!reordering}
-            onReorder={reorder}
+            canMove={!saving}
+            canEdit={draft === null}
+            onMove={move}
             onEdit={(node: CategoryNode) =>
               setPanel({ kind: 'edit', id: node.id, node })
             }
@@ -236,6 +271,34 @@ function ShopCategories({
               setPanel({ kind: 'new', parentId: node.id })
             }
           />
+          {draft && (
+            <div className="sticky bottom-0 z-10 mt-3 space-y-2 border-t bg-background/95 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
+              {saveError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {saveError}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={save} disabled={saving}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => {
+                    setDraft(null);
+                    setSaveError(null);
+                  }}
+                >
+                  Discard
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  The tree has unsaved changes. Save or discard them to edit
+                  categories or pick another shop.
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

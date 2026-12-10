@@ -19,12 +19,14 @@ import {
   PRODUCT_IMAGE_MAX_BYTES,
   categoryInputSchema,
   categoryOrderSchema,
+  categoryTreeSchema,
   categoryProductsQuerySchema,
   type Category,
   type CategoryProductPage,
   type CategoryProductsQuery,
   type CategoryInputData,
   type CategoryOrderInput,
+  type CategoryTreeInput,
 } from '@ecomshop/shared';
 import { CategoriesService } from './categories.service.js';
 import { CategoryProductsService } from './category-products.service.js';
@@ -60,6 +62,15 @@ export class CategoriesController {
     @Body({ schema: categoryOrderSchema, pipes }) body: CategoryOrderInput,
   ): Promise<Category[]> {
     return this.categories.reorder(shopId, body);
+  }
+
+  /** The whole tree: every category's parent and place (see the schema). */
+  @Put('tree')
+  arrange(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body({ schema: categoryTreeSchema, pipes }) body: CategoryTreeInput,
+  ): Promise<Category[]> {
+    return this.categories.arrange(shopId, body);
   }
 
   @Get(':id')

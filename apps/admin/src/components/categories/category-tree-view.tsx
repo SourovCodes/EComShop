@@ -1,7 +1,12 @@
 import {
+  type Announcements,
   DndContext,
   type DragEndEvent,
+  type DragMoveEvent,
+  type DragOverEvent,
+  type DragStartEvent,
   KeyboardSensor,
+  type KeyboardCoordinateGetter,
   PointerSensor,
   closestCenter,
   useSensor,
@@ -9,7 +14,6 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
-  arrayMove,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
@@ -26,95 +30,163 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatQuantity } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { CategoryNode } from './category-tree';
+import {
+  type CategoryNode,
+  flatten,
+  projectDrop,
+  visibleItems,
+} from './category-tree';
+
+/** Pixels a level is indented; dragging this far sideways changes level. */
+const INDENT = 24;
+
+/** Keyboard dragging: up and down move, left and right change the level. */
+const coordinateGetter: KeyboardCoordinateGetter = (event, args) => {
+  const { x, y } = args.currentCoordinates;
+  if (event.code === 'ArrowRight') {
+    event.preventDefault();
+    return { x: x + INDENT, y };
+  }
+  if (event.code === 'ArrowLeft') {
+    event.preventDefault();
+    return { x: x - INDENT, y };
+  }
+  // Up and down go to the next row's place, at the row's own left edge:
+  // keep the sideways shift, or the level change would be lost.
+  const next = sortableKeyboardCoordinates(event, args);
+  const { active, droppableRects } = args.context;
+  const left = active ? droppableRects.get(active.id)?.left : undefined;
+  return next && left !== undefined
+    ? { x: next.x + (x - left), y: next.y }
+    : next;
+};
 
 type Actions = {
-  /** False while a change of order is being saved. */
-  canReorder: boolean;
-  onReorder: (parentId: string | null, ids: string[]) => void;
+  /** False while the arrangement is being saved. */
+  canMove: boolean;
+  /** False while there are unsaved moves: edit after saving them. */
+  canEdit: boolean;
+  /** `activeId` dropped over `overId`, now under `parentId`. */
+  onMove: (activeId: string, overId: string, parentId: string | null) => void;
   onEdit: (node: CategoryNode) => void;
   onAddUnder: (node: CategoryNode) => void;
 };
 
 /**
- * A shop's categories, one level inside another. Each level is ordered by
- * dragging its rows by the handle (mouse, touch, or Space and the arrow
- * keys); moving to another level goes through the edit panel's Parent.
+ * A shop's categories as one list, like a WordPress menu. A row is dragged
+ * by its handle (mouse, touch, or Space and the arrow keys): up or down to
+ * change its place, right or left to go a level deeper or up. What is
+ * under it moves along.
  */
 export function CategoryTreeView({
   tree,
   ...actions
 }: { tree: CategoryNode[] } & Actions) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [drag, setDrag] = useState<{
+    activeId: string;
+    overId: string;
+    offset: number;
+  } | null>(null);
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter }),
+  );
+
+  const nodes = new Map(flatten(tree).map((node) => [node.id, node]));
+  // What is under the dragged row is hidden while it moves (it goes along).
+  const items = visibleItems(
+    tree,
+    drag ? new Set([...collapsed, drag.activeId]) : collapsed,
+  );
+  const projected = drag
+    ? projectDrop(items, drag.activeId, drag.overId, drag.offset, INDENT)
+    : null;
+
+  // What screen readers hear: names, not ids.
+  const name = (id: string | number) => nodes.get(String(id))?.name ?? '';
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${name(active.id)}.`,
+    onDragOver: ({ active, over }) =>
+      over ? `${name(active.id)} is at ${name(over.id)}.` : undefined,
+    onDragEnd: ({ active }) =>
+      `${name(active.id)} was dropped. Save changes to keep it.`,
+    onDragCancel: ({ active }) => `Moving ${name(active.id)} was cancelled.`,
+  };
+
   const toggle = (id: string) =>
     setCollapsed((set) => {
       const next = new Set(set);
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  return (
-    <div className="rounded-lg border">
-      <Level
-        nodes={tree}
-        parentId={null}
-        collapsed={collapsed}
-        onToggle={toggle}
-        {...actions}
-      />
-    </div>
-  );
-}
 
-function Level({
-  nodes,
-  parentId,
-  collapsed,
-  onToggle,
-  ...actions
-}: {
-  nodes: CategoryNode[];
-  parentId: string | null;
-  collapsed: ReadonlySet<string>;
-  onToggle: (id: string) => void;
-} & Actions) {
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
-    const ids = nodes.map((node) => node.id);
-    actions.onReorder(
-      parentId,
-      arrayMove(
-        ids,
-        ids.indexOf(String(active.id)),
-        ids.indexOf(String(over.id)),
-      ),
-    );
+  function onDragStart({ active }: DragStartEvent) {
+    setDrag({
+      activeId: String(active.id),
+      overId: String(active.id),
+      offset: 0,
+    });
   }
+  function onDragMove({ delta }: DragMoveEvent) {
+    setDrag((now) => now && { ...now, offset: delta.x });
+  }
+  function onDragOver({ over }: DragOverEvent) {
+    if (over) setDrag((now) => now && { ...now, overId: String(over.id) });
+  }
+  function onDragEnd({ active, over, delta }: DragEndEvent) {
+    setDrag(null);
+    if (!over) return;
+    // From the end event itself: the last over row may not be in state yet.
+    const { parentId } = projectDrop(
+      items,
+      String(active.id),
+      String(over.id),
+      delta.x,
+      INDENT,
+    );
+    actions.onMove(String(active.id), String(over.id), parentId);
+    // Show where it went: open its new parent and those above.
+    setCollapsed((set) => {
+      const next = new Set(set);
+      for (let id = parentId; id; id = nodes.get(id)?.parentId ?? null) {
+        next.delete(id);
+      }
+      return next.size === set.size ? set : next;
+    });
+  }
+
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={closestCenter}
+      accessibility={{ announcements }}
+      onDragStart={onDragStart}
+      onDragMove={onDragMove}
+      onDragOver={onDragOver}
       onDragEnd={onDragEnd}
+      onDragCancel={() => setDrag(null)}
     >
       <SortableContext
-        items={nodes.map((node) => node.id)}
+        items={items.map((item) => item.id)}
         strategy={verticalListSortingStrategy}
       >
-        <ul>
-          {nodes.map((node) => (
-            <Row
-              key={node.id}
-              node={node}
-              collapsed={collapsed}
-              onToggle={onToggle}
-              {...actions}
-            />
-          ))}
+        <ul className="rounded-lg border">
+          {items.map((item) => {
+            const node = nodes.get(item.id)!;
+            const dragging = drag?.activeId === item.id;
+            return (
+              <Row
+                key={item.id}
+                node={node}
+                depth={dragging && projected ? projected.depth : item.depth}
+                open={!collapsed.has(item.id)}
+                carried={dragging ? flatten(node.children).length : 0}
+                onToggle={toggle}
+                {...actions}
+              />
+            );
+          })}
         </ul>
       </SortableContext>
     </DndContext>
@@ -123,12 +195,17 @@ function Level({
 
 function Row({
   node,
-  collapsed,
+  depth,
+  open,
+  carried,
   onToggle,
   ...actions
 }: {
   node: CategoryNode;
-  collapsed: ReadonlySet<string>;
+  depth: number;
+  open: boolean;
+  /** Categories moving along with this one while it is dragged. */
+  carried: number;
   onToggle: (id: string) => void;
 } & Actions) {
   const {
@@ -139,13 +216,16 @@ function Row({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: node.id, disabled: !actions.canReorder });
-  const open = !collapsed.has(node.id);
+  } = useSortable({ id: node.id, disabled: !actions.canMove });
   const hasChildren = node.children.length > 0;
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      // Only up and down: the indent shows where it would land.
+      style={{
+        transform: CSS.Translate.toString(transform && { ...transform, x: 0 }),
+        transition,
+      }}
       className={cn(
         'relative border-b bg-background last:border-b-0',
         isDragging && 'z-10 shadow-lg',
@@ -153,15 +233,15 @@ function Row({
     >
       <div
         className="flex items-center gap-1 py-1.5 pr-2"
-        style={{ paddingLeft: `${0.5 + node.depth * 1.5}rem` }}
+        style={{ paddingLeft: `calc(0.5rem + ${depth * INDENT}px)` }}
       >
         <button
           type="button"
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
-          disabled={!actions.canReorder}
-          aria-label={`Move ${node.name}: Space to pick up, arrow keys to move, Space to drop`}
+          disabled={!actions.canMove}
+          aria-label={`Move ${node.name}: Space to pick up, up and down arrows to move, left and right to change the level, Space to drop`}
           className="flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
         >
           <GripVerticalIcon className="size-4" />
@@ -175,7 +255,10 @@ function Row({
             className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
           >
             <ChevronRightIcon
-              className={cn('size-4 transition-transform', open && 'rotate-90')}
+              className={cn(
+                'size-4 transition-transform',
+                open && carried === 0 && 'rotate-90',
+              )}
             />
           </button>
         ) : (
@@ -199,7 +282,8 @@ function Row({
         <button
           type="button"
           onClick={() => actions.onEdit(node)}
-          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md px-1 py-0.5 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          disabled={!actions.canEdit}
+          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-md px-1 py-0.5 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:hover:bg-transparent"
         >
           <span
             className={cn(
@@ -213,6 +297,11 @@ function Row({
             {node.path}
           </span>
         </button>
+        {carried > 0 && (
+          <Badge variant="secondary">
+            + {formatQuantity(carried, 'subcategory', 'subcategories')}
+          </Badge>
+        )}
         <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
           {formatQuantity(node.productCount, 'product')}
         </span>
@@ -227,6 +316,7 @@ function Row({
           type="button"
           variant="ghost"
           size="icon-sm"
+          disabled={!actions.canEdit}
           onClick={() => actions.onAddUnder(node)}
           aria-label={`Add a category under ${node.name}`}
           title="Add a category under it"
@@ -234,17 +324,6 @@ function Row({
           <PlusIcon />
         </Button>
       </div>
-      {hasChildren && open && (
-        <div className="border-t">
-          <Level
-            nodes={node.children}
-            parentId={node.id}
-            collapsed={collapsed}
-            onToggle={onToggle}
-            {...actions}
-          />
-        </div>
-      )}
     </li>
   );
 }

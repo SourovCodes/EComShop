@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeCategoryIds } from './product-categories';
+import { mergeCategoryIds } from './category-ids';
 
 describe('mergeCategoryIds', () => {
   it("applies the form's changes to the server's current list", () => {

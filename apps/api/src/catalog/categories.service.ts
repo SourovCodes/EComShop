@@ -7,12 +7,23 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { StorageDisk } from '@nestjs/storage';
-import type {
-  Category,
-  CategoryInputData,
-  CategoryOrderInput,
+import {
+  CATEGORY_MAX,
+  type Category,
+  type CategoryInputData,
+  type CategoryOrderInput,
+  type CategoryTreeInput,
 } from '@ecomshop/shared';
-import { and, asc, count, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNull,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   categories,
@@ -159,6 +170,15 @@ export class CategoriesService {
       this.db.transaction(async (tx) => {
         await this.lockShop(tx, shopId);
         if (input.parentId) await this.findIn(tx, shopId, input.parentId);
+        const [{ total }] = await tx
+          .select({ total: count() })
+          .from(categories)
+          .where(eq(categories.shopId, shopId));
+        if (total >= CATEGORY_MAX) {
+          throw new ConflictException(
+            `A shop can have at most ${CATEGORY_MAX} categories`,
+          );
+        }
         const [row] = await tx
           .insert(categories)
           .values({
@@ -235,6 +255,94 @@ export class CategoriesService {
           .update(categories)
           .set({ position })
           .where(eq(categories.id, id));
+      }
+      return this.all(tx, shopId);
+    });
+  }
+
+  /**
+   * Gives every category of the shop its parent and place at once. Refused
+   * (400) unless each comes once and after its parent; 409 when two
+   * siblings would share a slug.
+   */
+  async arrange(shopId: string, tree: CategoryTreeInput): Promise<Category[]> {
+    return this.db.transaction(async (tx) => {
+      await this.lockShop(tx, shopId);
+      const rows = await tx
+        .select({
+          id: categories.id,
+          name: categories.name,
+          slug: categories.slug,
+          parentId: categories.parentId,
+          position: categories.position,
+        })
+        .from(categories)
+        .where(eq(categories.shopId, shopId));
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const seen = new Set<string>();
+      for (const item of tree.items) {
+        if (!byId.has(item.id) || seen.has(item.id)) break;
+        // A parent listed earlier: in this shop, and never under itself.
+        if (item.parentId !== null && !seen.has(item.parentId)) break;
+        seen.add(item.id);
+      }
+      if (seen.size !== tree.items.length || seen.size !== rows.length) {
+        throw new BadRequestException(
+          'The categories changed meanwhile (here or elsewhere): discard your changes and make them again',
+        );
+      }
+
+      // Places among siblings, and no two siblings with one slug.
+      const next = new Map<string | null, number>();
+      const slugs = new Map<string, string>();
+      const placed = tree.items.map(({ id, parentId }) => {
+        const row = byId.get(id)!;
+        const position = next.get(parentId) ?? 0;
+        next.set(parentId, position + 1);
+        const key = `${parentId}/${row.slug}`;
+        const other = slugs.get(key);
+        if (other !== undefined) {
+          const where = parentId
+            ? `under “${byId.get(parentId)!.name}”`
+            : 'on the top level';
+          throw new ConflictException(
+            `“${other}” and “${row.name}” would have the same address ${where}: change one slug first`,
+          );
+        }
+        slugs.set(key, row.name);
+        return { id, parentId, position, moved: parentId !== row.parentId };
+      });
+
+      // A moved category first goes under itself, where its slug clashes
+      // with nothing; then each goes to its place. At every step the rows
+      // in their final places are a part of the checked tree, so the
+      // unique slug constraint holds throughout.
+      // Two statements, whatever the size of the tree.
+      const moved = placed.filter((each) => each.moved).map(({ id }) => id);
+      if (moved.length > 0) {
+        await tx
+          .update(categories)
+          .set({ parentId: sql`${categories.id}` })
+          .where(inArray(categories.id, moved));
+      }
+      const changed = placed.filter(
+        (each) => each.moved || each.position !== byId.get(each.id)!.position,
+      );
+      if (changed.length > 0) {
+        const values = sql.join(
+          changed.map(
+            ({ id, parentId, position }) =>
+              sql`(${id}::uuid, ${parentId}::uuid, ${position}::integer)`,
+          ),
+          sql`, `,
+        );
+        await tx.execute(sql`
+          update categories
+          set parent_id = placed.parent_id, position = placed.position,
+            updated_at = now()
+          from (values ${values}) as placed (id, parent_id, position)
+          where categories.id = placed.id
+        `);
       }
       return this.all(tx, shopId);
     });
