@@ -72,8 +72,14 @@ function ShopsPage() {
   const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
   const total = list.data?.pages[0]?.total ?? 0;
   const filtered = Boolean(search.q?.trim() || search.type);
-  // After a failed page, wait for Retry rather than asking again.
-  const hasMore = list.hasNextPage && !list.isFetchNextPageError;
+  // Shown while a new search loads: the old search's rows and totals.
+  const stale = list.isPlaceholderData;
+  // After a failed page, wait for Retry rather than asking again; and
+  // never load more of the old search while the new one's first page loads.
+  const hasMore = list.hasNextPage && !list.isFetchNextPageError && !stale;
+  // A refetch failed (after a save, say) while older rows are on screen.
+  const refreshFailed =
+    list.isError && items.length > 0 && !list.isFetchNextPageError;
 
   /** Changes the list's search params. */
   const update = (change: Partial<ShopListSearch>) =>
@@ -107,6 +113,7 @@ function ShopsPage() {
         title="Shops"
         description={
           list.data &&
+          !stale &&
           (filtered
             ? `${formatQuantity(total, 'shop')} match.`
             : `${formatQuantity(total, 'shop')}.`)
@@ -205,7 +212,12 @@ function ShopsPage() {
           )}
           <span>
             {formatCount(items.length)} of {formatCount(total)} loaded
-            {list.isFetchNextPageError ? (
+            {refreshFailed ? (
+              <span className="text-destructive">
+                ; couldn’t refresh the list.{' '}
+                <RetryButton onClick={() => void list.refetch()} />
+              </span>
+            ) : list.isFetchNextPageError ? (
               <span className="text-destructive">
                 ; couldn’t load more.{' '}
                 <RetryButton onClick={() => void list.fetchNextPage()} />

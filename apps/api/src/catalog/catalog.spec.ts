@@ -6,11 +6,12 @@ import {
 import {
   LONG_DESCRIPTION_MAX_LENGTH,
   productListQuerySchema,
+  shopInputSchema,
   shopListQuerySchema,
   SHORT_DESCRIPTION_MAX_LENGTH,
 } from '@ecomshop/shared';
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { products, shops } from '../db/schema.js';
@@ -128,6 +129,31 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     // The domain matches too, and % is plain text.
     expect((await list({ q: `shop10${tag}-` })).total).toBe(1);
     expect((await list({ q: `${tag}%` })).total).toBe(0);
+  });
+
+  it('finds a domain by the letters it is shown with', async () => {
+    // As the controller passes it: normalised to punycode.
+    const created = await shopsService.create(
+      shopInputSchema.parse({
+        ...shop('Umlaut'),
+        domain: `bücher-${run}.example.ch`,
+      }),
+    );
+    shopIds.push(created.id);
+    expect(created.domain).toMatch(/^xn--/);
+    const found = await shopsService.list(
+      shopListQuerySchema.parse({ q: `BÜCHER-${run}` }),
+    );
+    expect(found.items.map((s) => s.id)).toEqual([created.id]);
+
+    // Rows saved without it (the seed) get it when the API starts.
+    await db
+      .update(shops)
+      .set({ domainDisplay: null })
+      .where(eq(shops.id, created.id));
+    await shopsService.fillDomainDisplay();
+    const [row] = await db.select().from(shops).where(eq(shops.id, created.id));
+    expect(row.domainDisplay).toBe(`bücher-${run}.example.ch`);
   });
 
   it('answers 404 for an unknown shop', async () => {

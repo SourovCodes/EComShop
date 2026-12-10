@@ -83,6 +83,13 @@ export const shops = pgTable(
     type: shopType().notNull(),
     /** As normalizeDomain stores it: lower case, punycode. */
     domain: text().notNull(),
+    /**
+     * The domain as people write it (displayDomain: "bücher-shop.ch"), so
+     * the list's search finds any part of it. Kept by ShopsService on every
+     * save; null until then for rows written elsewhere (the seed, older
+     * versions), which it fills in when the API starts.
+     */
+    domainDisplay: text('domain_display'),
     paymentMethods: paymentMethod('payment_methods')
       .array()
       .notNull()
