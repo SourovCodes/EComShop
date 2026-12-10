@@ -14,3 +14,8 @@ export function saveErrorMessage(error: unknown): string {
 export function isConflict(error: unknown): error is ApiError {
   return error instanceof ApiError && error.status === 409;
 }
+
+/** The server's reason, for an action that keeps nothing to try again with. */
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'Something went wrong.';
+}

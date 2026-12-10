@@ -55,7 +55,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { cn } from '@/lib/utils';
 
 /** A row's height before it is measured. */
-const ROW_HEIGHT = 53;
+const ROW_HEIGHT = 57;
 /** Load the next page when this many loaded rows are left below the view. */
 const LOAD_AHEAD = 20;
 
@@ -432,16 +432,31 @@ function ProductRow({
     <TableRow data-index={index} ref={measure}>
       {/* Long titles are cut with "…" so the prices stay in view. */}
       <TableCell className="max-w-80 min-w-48">
-        <Link
-          to="/products/$productId"
-          params={{ productId: product.id }}
-          title={title}
-          className="block truncate font-medium hover:underline"
-        >
-          {title}
-        </Link>
-        <div className="truncate font-mono text-xs text-muted-foreground">
-          {product.sku}
+        <div className="flex items-center gap-3">
+          {/* The main image's thumbnail; a blank square without one. */}
+          <div className="size-10 shrink-0 overflow-hidden rounded-md border bg-muted">
+            {product.thumbnailUrl && (
+              <img
+                src={product.thumbnailUrl}
+                alt=""
+                loading="lazy"
+                className="size-full object-contain"
+              />
+            )}
+          </div>
+          <div className="min-w-0">
+            <Link
+              to="/products/$productId"
+              params={{ productId: product.id }}
+              title={title}
+              className="block truncate font-medium hover:underline"
+            >
+              {title}
+            </Link>
+            <div className="truncate font-mono text-xs text-muted-foreground">
+              {product.sku}
+            </div>
+          </div>
         </div>
       </TableCell>
       {SHOP_TYPES.map((type) => (

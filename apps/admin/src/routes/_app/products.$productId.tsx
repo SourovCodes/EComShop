@@ -3,19 +3,30 @@ import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
+import { ProductImages } from '@/components/products/product-images';
 import { loadOrNotFound, productQuery } from '@/lib/catalog';
+import { productImagesQuery } from '@/lib/product-images';
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/products/$productId')({
   // Always fresh, not from the cache: the form saves every field, so an
   // old copy would write old values (e.g. stock) back.
+  // The images too, fetched alongside; the loader's data stays the product
+  // (the breadcrumb reads it).
   loader: ({ params }) =>
-    loadOrNotFound(() =>
-      queryClient.fetchQuery({
-        ...productQuery(params.productId),
-        staleTime: 0,
-      }),
-    ),
+    loadOrNotFound(async () => {
+      const [product] = await Promise.all([
+        queryClient.fetchQuery({
+          ...productQuery(params.productId),
+          staleTime: 0,
+        }),
+        queryClient.fetchQuery({
+          ...productImagesQuery(params.productId),
+          staleTime: 0,
+        }),
+      ]);
+      return product;
+    }),
   notFoundComponent: () => (
     <PageHeader
       title="Product not found"
@@ -48,6 +59,7 @@ function EditProductPage() {
         }
       />
       {/* key: start fresh if the URL switches to another product */}
+      <ProductImages key={`images-${product.id}`} productId={product.id} />
       <ProductForm key={product.id} product={product} />
     </div>
   );

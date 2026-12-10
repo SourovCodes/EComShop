@@ -27,3 +27,12 @@ export function formatQuantity(
 ): string {
   return `${formatCount(value)} ${value === 1 ? singular : plural}`;
 }
+
+const decimal = new Intl.NumberFormat('de-CH', { maximumFractionDigits: 1 });
+
+/** A file size: "820 KB", "4.2 MB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${decimal.format(bytes / (1024 * 1024))} MB`;
+}
