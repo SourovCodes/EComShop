@@ -1,23 +1,85 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import type { Shop, ShopInputData } from '@ecomshop/shared';
-import { asc, eq } from 'drizzle-orm';
+import {
+  displayDomain,
+  type Shop,
+  type ShopInputData,
+  type ShopListQueryData,
+  type ShopPage,
+} from '@ecomshop/shared';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  ilike,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { shops, type ShopRow } from '../db/schema.js';
 import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
 
 @Injectable()
-export class ShopsService {
+export class ShopsService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(ShopsService.name);
+
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
-  /** Every shop, by name. */
-  async list(): Promise<Shop[]> {
-    const rows = await this.db.select().from(shops).orderBy(asc(shops.name));
-    return rows.map(toShop);
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      await this.fillDomainDisplay();
+    } catch (error) {
+      // The API still serves health checks; search waits for the database.
+      this.logger.error(
+        `Could not fill in shop domains for search: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /** Fills in `domainDisplay` for shops saved without it (the seed). */
+  async fillDomainDisplay(): Promise<void> {
+    const rows = await this.db
+      .select({ id: shops.id, domain: shops.domain })
+      .from(shops)
+      .where(isNull(shops.domainDisplay));
+    for (const row of rows) {
+      await this.db
+        .update(shops)
+        .set({ domainDisplay: displayDomain(row.domain) })
+        .where(eq(shops.id, row.id));
+    }
+  }
+
+  /** One page of the shops list, searched and filtered, by name. */
+  async list(query: ShopListQueryData): Promise<ShopPage> {
+    const where = listFilter(query);
+    const [rows, [{ total }]] = await Promise.all([
+      this.db
+        .select()
+        .from(shops)
+        .where(where)
+        // Numbers by value, Ä with A (migration 0008); ties by id, so
+        // pages neither repeat nor skip a shop.
+        .orderBy(sql`${shops.name} collate "natural_de"`, asc(shops.id))
+        .limit(query.limit)
+        .offset(query.offset),
+      this.db.select({ total: count() }).from(shops).where(where),
+    ]);
+    const next = query.offset + rows.length;
+    return {
+      items: rows.map(toShop),
+      total,
+      nextOffset: rows.length === query.limit && next < total ? next : null,
+    };
   }
 
   async get(id: string): Promise<Shop> {
@@ -28,14 +90,18 @@ export class ShopsService {
 
   async create(input: ShopInputData): Promise<Shop> {
     const [row] = await this.write(() =>
-      this.db.insert(shops).values(input).returning(),
+      this.db.insert(shops).values(toColumns(input)).returning(),
     );
     return toShop(row);
   }
 
   async update(id: string, input: ShopInputData): Promise<Shop> {
     const [row] = await this.write(() =>
-      this.db.update(shops).set(input).where(eq(shops.id, id)).returning(),
+      this.db
+        .update(shops)
+        .set(toColumns(input))
+        .where(eq(shops.id, id))
+        .returning(),
     );
     if (!row) throw notFound();
     return toShop(row);
@@ -54,6 +120,28 @@ export class ShopsService {
       throw error;
     }
   }
+}
+
+function listFilter(query: ShopListQueryData): SQL | undefined {
+  const conditions: (SQL | undefined)[] = [];
+  if (query.q) {
+    // The name or the domain, stored or as shown ("bücher-shop.ch"),
+    // contains the text, ignoring case.
+    const pattern = `%${query.q.replace(/[\\%_]/g, '\\$&')}%`;
+    conditions.push(
+      or(
+        ilike(shops.name, pattern),
+        ilike(shops.domain, pattern),
+        ilike(shops.domainDisplay, pattern),
+      ),
+    );
+  }
+  if (query.type !== 'all') conditions.push(eq(shops.type, query.type));
+  return and(...conditions);
+}
+
+function toColumns(input: ShopInputData) {
+  return { ...input, domainDisplay: displayDomain(input.domain) };
 }
 
 function notFound() {

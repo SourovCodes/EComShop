@@ -8,20 +8,36 @@ import type {
   ProductStats,
   Shop,
   ShopInputData,
+  ShopPage,
 } from '@ecomshop/shared';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import {
   type ListSearch,
   listQueryString,
 } from '@/components/products/product-list';
+import {
+  type ShopListSearch,
+  shopListQueryString,
+} from '@/components/shops/shop-list';
 import { notFound } from '@tanstack/react-router';
 import { api, ApiError } from './api';
 import { queryClient } from './query-client';
 
-export const shopsQuery = () =>
+/** The shops list, a page (50) at a time, as it scrolls. */
+export const shopListQuery = (search: ShopListSearch) =>
+  infiniteQueryOptions({
+    queryKey: ['shops', 'list', shopListQueryString(search, 0)],
+    queryFn: ({ pageParam }) =>
+      api<ShopPage>(`/shops?${shopListQueryString(search, pageParam)}`),
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.nextOffset ?? undefined,
+  });
+
+/** How many shops there are, for the dashboard: a list's total. */
+export const shopCountQuery = () =>
   queryOptions({
-    queryKey: ['shops', 'list'],
-    queryFn: () => api<Shop[]>('/shops'),
+    queryKey: ['shops', 'count'],
+    queryFn: async () => (await api<ShopPage>('/shops?limit=1')).total,
   });
 
 export const shopQuery = (id: string) =>
@@ -84,15 +100,21 @@ async function shopChanged(shop: Shop) {
   queryClient.setQueryData(shopQuery(shop.id).queryKey, shop);
   // `all`: also when no page shows the list right now, so the page a save
   // navigates to finds it fresh instead of showing the old rows first.
-  await queryClient.invalidateQueries({
-    queryKey: ['shops', 'list'],
-    refetchType: 'all',
-  });
+  // Every cached list (each search and filter) and the count.
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: ['shops', 'list'],
+      refetchType: 'all',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['shops', 'count'],
+      refetchType: 'all',
+    }),
+  ]);
 }
 
 async function productChanged(product: Product) {
   queryClient.setQueryData(productQuery(product.id).queryKey, product);
-  // The shops list counts products, so it goes stale too.
   // Every cached list (each search and filter) and the counts.
   await Promise.all([
     queryClient.invalidateQueries({
