@@ -31,3 +31,6 @@ pnpm-debug.log*
 
 # misc
 next-env.d.ts
+
+# uploaded files in development (apps/api)
+apps/api/storage/

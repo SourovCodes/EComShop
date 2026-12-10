@@ -144,5 +144,39 @@ export const products = pgTable(
   ],
 );
 
+/**
+ * A product's images, in `position` order (0 is the main one). The files
+ * live in object storage (R2), under `key` (the original as uploaded) and
+ * `thumbnail_key` (a small WebP copy for the admin).
+ */
+export const productImages = pgTable(
+  'product_images',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id),
+    position: integer().notNull(),
+    key: text().notNull(),
+    thumbnailKey: text('thumbnail_key').notNull(),
+    /** image/jpeg, image/png or image/webp, read from the file itself. */
+    contentType: text('content_type').notNull(),
+    /** In pixels, as shown (after the photo's own rotation). */
+    width: integer().notNull(),
+    height: integer().notNull(),
+    /** In bytes. */
+    size: integer().notNull(),
+    alt: text().notNull().default(''),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('product_images_product_position_idx').on(
+      table.productId,
+      table.position,
+    ),
+  ],
+);
+
 export type ShopRow = typeof shops.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
+export type ProductImageRow = typeof productImages.$inferSelect;

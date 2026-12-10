@@ -1,0 +1,242 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  PayloadTooLargeException,
+  UnsupportedMediaTypeException,
+} from '@nestjs/common';
+import { InMemoryDisk } from '@nestjs/storage';
+import {
+  PRODUCT_IMAGE_MAX,
+  PRODUCT_IMAGE_MAX_PIXELS,
+  productListQuerySchema,
+  type ProductInputData,
+} from '@ecomshop/shared';
+import { inArray } from 'drizzle-orm';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import sharp from 'sharp';
+import { productImages, products } from '../db/schema.js';
+import { ProductImagesService } from './product-images.service.js';
+import { ProductsService } from './products.service.js';
+
+// Needs a real PostgreSQL, like catalog.spec.ts; files go to memory.
+const url = process.env.DATABASE_URL;
+const run = Math.random().toString(36).slice(2, 8);
+
+const picture = (
+  width: number,
+  height: number,
+  format: 'png' | 'jpeg' | 'webp' | 'gif' = 'png',
+) =>
+  sharp({
+    create: { width, height, channels: 3, background: '#c33' },
+  })
+    .toFormat(format)
+    .toBuffer();
+
+describe.skipIf(!url)('product images (PostgreSQL)', () => {
+  let pool: Pool;
+  let db: NodePgDatabase;
+  let images: ProductImagesService;
+  let productsService: ProductsService;
+  const disk = new InMemoryDisk({ publicUrl: 'https://media.test' });
+  const productIds: string[] = [];
+  let count = 0;
+
+  const newProduct = async () => {
+    const sku = `IMG-${run}-${++count}`.toUpperCase();
+    const input: ProductInputData = {
+      sku,
+      name: { b2c: `Image test ${sku}`, b2b: '', edu: '' },
+      shortDescription: { b2c: '', b2b: '', edu: '' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
+      prices: { b2c: null, b2b: null, edu: null },
+      stock: 0,
+      active: false,
+    };
+    const created = await productsService.create(input);
+    productIds.push(created.id);
+    return created;
+  };
+
+  beforeAll(() => {
+    pool = new Pool({ connectionString: url });
+    db = drizzle({ client: pool });
+    images = new ProductImagesService(db, disk);
+    productsService = new ProductsService(db, disk);
+  });
+
+  afterAll(async () => {
+    if (productIds.length) {
+      await db
+        .delete(productImages)
+        .where(inArray(productImages.productId, productIds));
+      await db.delete(products).where(inArray(products.id, productIds));
+    }
+    await pool.end();
+  });
+
+  it('stores the original and a 320px WebP thumbnail', async () => {
+    const product = await newProduct();
+    const file = await picture(800, 400);
+    const image = await images.add(product.id, file);
+
+    expect(image).toMatchObject({
+      contentType: 'image/png',
+      width: 800,
+      height: 400,
+      size: file.length,
+      alt: '',
+    });
+    expect(image.url).toMatch(
+      new RegExp(`^https://media.test/products/${product.id}/.+\\.png$`),
+    );
+    const key = (u: string) => u.replace('https://media.test/', '');
+    expect(Buffer.compare(await disk.getBuffer(key(image.url)), file)).toBe(0);
+    const thumb = await sharp(
+      await disk.getBuffer(key(image.thumbnailUrl)),
+    ).metadata();
+    expect(thumb).toMatchObject({ format: 'webp', width: 320, height: 160 });
+  });
+
+  it('reads the size as shown for rotated photos', async () => {
+    const product = await newProduct();
+    // 300×200 stored, EXIF says "turn 90°": shown as 200×300.
+    const file = await sharp({
+      create: { width: 300, height: 200, channels: 3, background: '#39c' },
+    })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const image = await images.add(product.id, file);
+    expect(image).toMatchObject({
+      contentType: 'image/jpeg',
+      width: 200,
+      height: 300,
+    });
+  });
+
+  it('refuses files that are not JPEG, PNG or WebP images', async () => {
+    const product = await newProduct();
+    await expect(
+      images.add(product.id, Buffer.from('not a picture')),
+    ).rejects.toThrow(UnsupportedMediaTypeException);
+    await expect(
+      images.add(product.id, await picture(10, 10, 'gif')),
+    ).rejects.toThrow(UnsupportedMediaTypeException);
+    expect(await images.list(product.id)).toEqual([]);
+  });
+
+  it('refuses images with too many pixels, however small the file', async () => {
+    const product = await newProduct();
+    // One colour compresses to almost nothing; decoded it would be huge.
+    const file = await sharp({
+      create: {
+        width: 10_000,
+        height: Math.floor(PRODUCT_IMAGE_MAX_PIXELS / 10_000) + 1,
+        channels: 3,
+        background: '#fff',
+      },
+    })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+    expect(file.length).toBeLessThan(1024 * 1024);
+    await expect(images.add(product.id, file)).rejects.toThrow(
+      PayloadTooLargeException,
+    );
+  });
+
+  it('stores photos without their location data', async () => {
+    const product = await newProduct();
+    const file = await sharp({
+      create: { width: 20, height: 10, channels: 3, background: '#39c' },
+    })
+      .withExif({ IFD0: { Copyright: 'HOME-47.37N-8.54E' } })
+      .jpeg()
+      .toBuffer();
+    const image = await images.add(product.id, file);
+    const stored = await disk.getBuffer(
+      image.url.replace('https://media.test/', ''),
+    );
+    expect(stored.includes('HOME-47.37N')).toBe(false);
+    expect(image.size).toBe(stored.length);
+  });
+
+  it(`keeps at most ${PRODUCT_IMAGE_MAX} images`, async () => {
+    const product = await newProduct();
+    const file = await picture(4, 4, 'webp');
+    for (let i = 0; i < PRODUCT_IMAGE_MAX; i++) {
+      await images.add(product.id, file);
+    }
+    await expect(images.add(product.id, file)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(await images.list(product.id)).toHaveLength(PRODUCT_IMAGE_MAX);
+  });
+
+  it('reorders, sets alt text and removes, files included', async () => {
+    const product = await newProduct();
+    const file = await picture(4, 4);
+    const [a, b, c] = [
+      await images.add(product.id, file),
+      await images.add(product.id, file),
+      await images.add(product.id, file),
+    ];
+
+    const reordered = await images.reorder(product.id, [c.id, a.id, b.id]);
+    expect(reordered.map((i) => i.id)).toEqual([c.id, a.id, b.id]);
+    await expect(images.reorder(product.id, [c.id, a.id])).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(
+      images.reorder(product.id, [c.id, a.id, a.id]),
+    ).rejects.toThrow(BadRequestException);
+
+    expect((await images.setAlt(product.id, a.id, 'Front')).alt).toBe('Front');
+
+    await images.remove(product.id, c.id);
+    expect((await images.list(product.id)).map((i) => i.id)).toEqual([
+      a.id,
+      b.id,
+    ]);
+    const key = c.url.replace('https://media.test/', '');
+    expect(await disk.exists(key)).toBe(false);
+    // The next upload goes after the others.
+    const d = await images.add(product.id, file);
+    expect((await images.list(product.id)).map((i) => i.id)).toEqual([
+      a.id,
+      b.id,
+      d.id,
+    ]);
+  });
+
+  it("answers 404 for another product's image or an unknown product", async () => {
+    const [one, other] = [await newProduct(), await newProduct()];
+    const image = await images.add(one.id, await picture(4, 4));
+    await expect(images.setAlt(other.id, image.id, 'x')).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(images.remove(other.id, image.id)).rejects.toThrow(
+      NotFoundException,
+    );
+    const missing = '00000000-0000-4000-8000-000000000000';
+    await expect(images.list(missing)).rejects.toThrow(NotFoundException);
+    await expect(images.add(missing, await picture(4, 4))).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('shows the main thumbnail in the products list', async () => {
+    const product = await newProduct();
+    const bare = await newProduct();
+    const first = await images.add(product.id, await picture(4, 4));
+    await images.add(product.id, await picture(4, 4));
+    const page = await productsService.list(
+      productListQuerySchema.parse({ q: `IMG-${run}`, limit: 100 }),
+    );
+    const byId = new Map(page.items.map((item) => [item.id, item]));
+    expect(byId.get(product.id)?.thumbnailUrl).toBe(first.thumbnailUrl);
+    expect(byId.get(bare.id)?.thumbnailUrl).toBeNull();
+  });
+});

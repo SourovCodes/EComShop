@@ -1,11 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { DrizzleModule } from '@nestjs/drizzle';
+import { StorageModule } from '@nestjs/storage';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { connectionConfig } from './db/connection.js';
 import { HealthModule } from './health/health.module.js';
+import { MediaController } from './media/media.controller.js';
+import { storageOptions } from './media/storage.config.js';
 
 @Module({
   imports: [
@@ -17,9 +20,15 @@ import { HealthModule } from './health/health.module.js';
       inject: [ConfigService],
       useFactory: () => ({ drizzle, connection: connectionConfig() }),
     }),
+    // Uploaded files (product images): R2, or a local folder in development.
+    StorageModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: storageOptions,
+    }),
     AuthModule,
     CatalogModule,
     HealthModule,
   ],
+  controllers: [MediaController],
 })
 export class AppModule {}
