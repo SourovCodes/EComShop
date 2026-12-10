@@ -9,6 +9,19 @@ export function formatChf(rappen: number | null): string {
   return rappen === null ? 'Not set' : chf.format(rappen / 100);
 }
 
+const amount = new Intl.NumberFormat('de-CH', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * An amount without the currency, for columns headed CHF: "2'405.95";
+ * "Not set" for null.
+ */
+export function formatAmount(rappen: number | null): string {
+  return rappen === null ? 'Not set' : amount.format(rappen / 100);
+}
+
 const count = new Intl.NumberFormat('de-CH');
 
 /**
