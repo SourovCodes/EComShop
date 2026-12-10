@@ -40,10 +40,13 @@ export const shopListQuery = (search: ShopListSearch) =>
   });
 
 /** How many shops there are, for the dashboard: a list's total. */
-export const shopCountQuery = () =>
+/** The dashboard's first shops (by name) and how many there are. */
+export const DASHBOARD_SHOPS = 5;
+export const dashboardShopsQuery = () =>
   queryOptions({
-    queryKey: ['shops', 'count'],
-    queryFn: async () => (await api<ShopPage>('/shops?limit=1')).total,
+    // Under ['shops', 'count'], which every shop save refetches.
+    queryKey: ['shops', 'count', 'first', DASHBOARD_SHOPS],
+    queryFn: () => api<ShopPage>(`/shops?limit=${DASHBOARD_SHOPS}`),
   });
 
 /**

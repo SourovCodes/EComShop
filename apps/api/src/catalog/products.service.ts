@@ -25,6 +25,8 @@ import {
   eq,
   ilike,
   inArray,
+  gt,
+  isNotNull,
   isNull,
   notInArray,
   lte,
@@ -88,9 +90,27 @@ export class ProductsService {
         noPrice: countWhere(missingPrice),
         lowStock: countWhere(lowStock),
         outOfStock: countWhere(lte(products.stock, 0)),
+        ready: countWhere(
+          and(
+            sellable,
+            isNotNull(products.priceB2c),
+            isNotNull(products.priceB2b),
+            isNotNull(products.priceEdu),
+          ),
+        ),
+        activeOutOfStock: countWhere(
+          and(eq(products.active, true), lte(products.stock, 0)),
+        ),
+        forSaleB2c: countWhere(and(sellable, isNotNull(products.priceB2c))),
+        forSaleB2b: countWhere(and(sellable, isNotNull(products.priceB2b))),
+        forSaleEdu: countWhere(and(sellable, isNotNull(products.priceEdu))),
       })
       .from(products);
-    return row;
+    const { forSaleB2c, forSaleB2b, forSaleEdu, ...rest } = row;
+    return {
+      ...rest,
+      forSale: { b2c: forSaleB2c, b2b: forSaleB2b, edu: forSaleEdu },
+    };
   }
 
   async get(id: string): Promise<Product> {
@@ -202,6 +222,9 @@ function countWhere(condition: SQL | undefined) {
 }
 
 const lowStock = sql`${products.stock} between 1 and ${LOW_STOCK}`;
+
+/** Active and in stock: sold wherever it has a price. */
+const sellable = and(eq(products.active, true), gt(products.stock, 0));
 
 /** Everything but the descriptions, which can be long. */
 const listColumns = {

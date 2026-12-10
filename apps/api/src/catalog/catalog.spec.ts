@@ -311,6 +311,16 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     const stats = await productsService.stats();
     expect(stats.total).toBeGreaterThanOrEqual(3);
     expect(stats.noPrice).toBeGreaterThanOrEqual(1);
+    // Ready (every price) fits inside each type's for-sale count, and the
+    // active products split into ready, out of stock and missing a price.
+    for (const type of ['b2c', 'b2b', 'edu'] as const) {
+      expect(stats.forSale[type]).toBeGreaterThanOrEqual(stats.ready);
+      expect(stats.forSale[type]).toBeLessThanOrEqual(stats.active);
+    }
+    expect(stats.ready + stats.activeOutOfStock).toBeLessThanOrEqual(
+      stats.active,
+    );
+    expect(stats.activeOutOfStock).toBeLessThanOrEqual(stats.outOfStock);
   });
 
   it('stores a product with only Edu texts and unset prices', async () => {

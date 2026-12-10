@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ShopType } from './constants.js';
 import { productSchema } from './product.js';
 
 // The admin's products list: one page of products, searched, filtered and
@@ -82,4 +83,10 @@ export type ProductStats = {
   lowStock: number;
   /** None left, or oversold. */
   outOfStock: number;
+  /** Active, in stock and priced for every shop type. */
+  ready: number;
+  /** Active, but none left (or oversold). */
+  activeOutOfStock: number;
+  /** Active, in stock and priced for that type: what its shops can sell. */
+  forSale: Record<ShopType, number>;
 };
