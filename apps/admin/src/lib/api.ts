@@ -75,9 +75,14 @@ export function upload<T>(
   path: string,
   file: File,
   onProgress?: (sent: number) => void,
+  signal?: AbortSignal,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
+    const stopped = () => new DOMException('Upload stopped', 'AbortError');
+    if (signal?.aborted) return reject(stopped());
+    signal?.addEventListener('abort', () => request.abort(), { once: true });
+    request.onabort = () => reject(stopped());
     request.open('POST', `${API_BASE}${path}`);
     request.withCredentials = true;
     request.responseType = 'json';

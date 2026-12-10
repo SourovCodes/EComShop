@@ -2,7 +2,8 @@ import {
   DndContext,
   type DragEndEvent,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -31,7 +32,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { saveErrorMessage } from '@/components/forms/save-error';
+import { errorMessage, saveErrorMessage } from '@/components/forms/save-error';
+import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -92,18 +94,37 @@ export function ProductImages({ productId }: { productId: string }) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [droppingFiles, setDroppingFiles] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   // Files go one after another, in the order they were picked.
   const queue = useRef(Promise.resolve());
   const previews = useRef(new Set<string>());
+  // Leaving the page stops the uploads still to go (and the one in flight).
+  const stop = useRef<AbortController>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    stop.current = controller;
     const urls = previews.current;
-    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+    return () => {
+      controller.abort();
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
   }, []);
 
   const sending = uploads.filter((upload) => !upload.error).length;
   const room = PRODUCT_IMAGE_MAX - images.length - sending;
+  // The order is sent as a full list of ids, so it waits while images are
+  // still arriving, and while the last change of order is being saved.
+  const orderLocked = sending > 0 || reordering;
+  const sendingNow = useRef(0);
+  useEffect(() => {
+    sendingNow.current = sending;
+  }, [sending]);
+  useLeaveGuard(
+    () => sendingNow.current > 0,
+    'Images are still uploading. Leave and stop the rest?',
+  );
 
   const update = (key: string, change: Partial<Upload>) =>
     setUploads((list) =>
@@ -143,29 +164,45 @@ export function ProductImages({ productId }: { productId: string }) {
   }
 
   async function send(key: string, file: File) {
+    const signal = stop.current?.signal;
+    if (signal?.aborted) return;
     update(key, { progress: 0 });
     try {
-      await uploadProductImage(productId, file, (progress) =>
-        update(key, { progress }),
+      await uploadProductImage(
+        productId,
+        file,
+        (progress) => update(key, { progress }),
+        signal,
       );
       dismiss(key);
     } catch (error) {
-      update(key, { progress: null, error: saveErrorMessage(error) });
+      if (signal?.aborted) return;
+      update(key, { progress: null, error: errorMessage(error) });
     }
   }
 
   const sensors = useSensors(
-    // A click (no movement) opens the image; a drag moves it.
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    // A click (no movement) opens the image; a drag moves it. On touch
+    // screens a drag starts after a short press, so a swipe still scrolls.
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 5 },
+    }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
 
   function move(ids: string[]) {
-    reorderProductImages(productId, ids).catch((error: unknown) =>
-      toast.error(`Could not change the order. ${saveErrorMessage(error)}`),
-    );
+    if (orderLocked) return;
+    setReordering(true);
+    reorderProductImages(productId, ids)
+      .catch((error: unknown) =>
+        toast.error(
+          `Could not change the order, so it is as before. ${errorMessage(error)}`,
+        ),
+      )
+      .finally(() => setReordering(false));
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
@@ -191,8 +228,9 @@ export function ProductImages({ productId }: { productId: string }) {
         <CardTitle>Images</CardTitle>
         <CardDescription>
           {images.length} of {PRODUCT_IMAGE_MAX}. The first is the main image;
-          drag to change the order. JPEG, PNG or WebP, up to {MAX_MB} MB each.
-          Changes save at once.
+          drag to change the order
+          {sending > 0 && ' (once the uploads are done)'}. JPEG, PNG or WebP, up
+          to {MAX_MB} MB each. Changes save at once.
         </CardDescription>
         <CardAction>
           <Button
@@ -269,6 +307,7 @@ export function ProductImages({ productId }: { productId: string }) {
                     key={image.id}
                     image={image}
                     main={index === 0}
+                    locked={orderLocked}
                     onOpen={() => setOpenId(image.id)}
                   />
                 ))}
@@ -298,6 +337,7 @@ export function ProductImages({ productId }: { productId: string }) {
               productId={productId}
               image={open}
               index={openIndex}
+              orderLocked={orderLocked}
               onMakeMain={() =>
                 move([
                   open.id,
@@ -315,7 +355,11 @@ export function ProductImages({ productId }: { productId: string }) {
 
 /** Why a file can't be sent, checked here so it fails before uploading. */
 function refusal(file: File, room: number): string | undefined {
-  if (!(PRODUCT_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+  // An empty type means the browser doesn't know it: the server decides.
+  if (
+    file.type &&
+    !(PRODUCT_IMAGE_TYPES as readonly string[]).includes(file.type)
+  ) {
     return 'Not a JPEG, PNG or WebP image';
   }
   if (file.size > PRODUCT_IMAGE_MAX_BYTES) {
@@ -328,10 +372,12 @@ function refusal(file: File, room: number): string | undefined {
 function ImageTile({
   image,
   main,
+  locked,
   onOpen,
 }: {
   image: ProductImage;
   main: boolean;
+  locked: boolean;
   onOpen: () => void;
 }) {
   const {
@@ -342,22 +388,23 @@ function ImageTile({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: image.id });
+  } = useSortable({ id: image.id, disabled: locked });
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      // The pointer drags from anywhere on the tile; the keyboard from the
-      // handle (Space), so Enter on the image still opens it.
-      onPointerDown={(event) => listeners?.onPointerDown?.(event)}
       className={cn(
-        'group relative aspect-square touch-none',
+        'group relative aspect-square select-none [-webkit-touch-callout:none]',
         isDragging && 'z-10 opacity-80 shadow-lg',
       )}
     >
       <button
         type="button"
         onClick={onOpen}
+        // Mouse and touch drag from the image or the handle; the keyboard
+        // only from the handle (Space), so Enter on the image opens it.
+        onMouseDown={(event) => listeners?.onMouseDown?.(event)}
+        onTouchStart={(event) => listeners?.onTouchStart?.(event)}
         className="size-full cursor-pointer overflow-hidden rounded-lg border bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         aria-label={`${main ? 'Main image' : 'Image'}${image.alt ? `: ${image.alt}` : ''}. Open details`}
       >
@@ -378,8 +425,11 @@ function ImageTile({
         ref={setActivatorNodeRef}
         {...attributes}
         onKeyDown={(event) => listeners?.onKeyDown?.(event)}
+        onMouseDown={(event) => listeners?.onMouseDown?.(event)}
+        onTouchStart={(event) => listeners?.onTouchStart?.(event)}
         aria-label="Move image: Space to pick up, arrow keys to move, Space to drop"
-        className="absolute top-1.5 right-1.5 flex size-6 cursor-grab items-center justify-center rounded-md bg-background/80 text-muted-foreground opacity-70 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        disabled={locked}
+        className="absolute top-1.5 right-1.5 flex size-6 cursor-grab disabled:cursor-not-allowed disabled:opacity-40 items-center justify-center rounded-md bg-background/80 text-muted-foreground opacity-70 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <GripVerticalIcon className="size-4" />
       </button>
@@ -455,12 +505,14 @@ function ImageDetails({
   productId,
   image,
   index,
+  orderLocked,
   onMakeMain,
   onRemoved,
 }: {
   productId: string;
   image: ProductImage;
   index: number;
+  orderLocked: boolean;
   onMakeMain: () => void;
   onRemoved: () => void;
 }) {
@@ -492,7 +544,7 @@ function ImageDetails({
       toast.success('Image removed');
       onRemoved();
     } catch (error) {
-      toast.error(`Could not remove the image. ${saveErrorMessage(error)}`);
+      toast.error(`Could not remove the image. ${errorMessage(error)}`);
       setRemoving(false);
       setConfirming(false);
     }
@@ -554,7 +606,12 @@ function ImageDetails({
 
         <div className="flex flex-wrap gap-2 border-t pt-4">
           {index > 0 && (
-            <Button type="button" variant="outline" onClick={onMakeMain}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={orderLocked}
+              onClick={onMakeMain}
+            >
               Make main image
             </Button>
           )}

@@ -55,7 +55,7 @@ import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { cn } from '@/lib/utils';
 
 /** A row's height before it is measured. */
-const ROW_HEIGHT = 53;
+const ROW_HEIGHT = 57;
 /** Load the next page when this many loaded rows are left below the view. */
 const LOAD_AHEAD = 20;
 
