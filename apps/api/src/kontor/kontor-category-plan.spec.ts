@@ -17,7 +17,14 @@ const here = (
   kontorCategoryId: string | null,
   parentId: string | null = null,
   productCount = 0,
-): LocalCategory => ({ id, name, kontorCategoryId, parentId, productCount });
+): LocalCategory => ({
+  id,
+  name,
+  slug: name.toLowerCase(),
+  kontorCategoryId,
+  parentId,
+  productCount,
+});
 
 describe('planKontorCategories', () => {
   it('adds everything to an empty shop, parents first', () => {
@@ -154,6 +161,69 @@ describe('planKontorCategories', () => {
       ['Z', 'Z', 0],
     ]);
     expect(plan.warnings).toHaveLength(4);
+  });
+});
+
+describe('planKontorCategories: loops', () => {
+  it('leaves a category under a loop where it is', () => {
+    const plan = planKontorCategories(
+      [k('Z', 'Under', 'X'), k('X', 'Loop X', 'Y'), k('Y', 'Loop Y', 'X')],
+      [],
+    );
+    expect(plan.categories.map((c) => [c.kontorId, c.depth])).toEqual([
+      ['X', 0],
+      ['Z', 1],
+      ['Y', 1],
+    ]);
+    expect(plan.warnings).toHaveLength(1);
+    expect(plan.warnings[0]).toContain('Loop X');
+  });
+});
+
+describe('planKontorCategories: slugs', () => {
+  it('numbers a new slug a sibling already has', () => {
+    const plan = planKontorCategories(
+      [k('A', 'Neu'), k('B', 'Neu!'), k('C', 'Kinder', 'A'), k('D', '???')],
+      [here('m', 'Neu', null)],
+    );
+    expect(plan.categories.map((c) => [c.kontorId, c.slug])).toEqual([
+      ['A', 'neu-2'],
+      ['C', 'kinder'],
+      ['B', 'neu-3'],
+      ['D', 'category'],
+    ]);
+    expect(plan.warnings).toHaveLength(2);
+  });
+
+  it('keeps existing slugs, and frees those of deleted categories', () => {
+    const plan = planKontorCategories(
+      [k('A', 'Tiere neu'), k('N', 'Alt')],
+      [here('a', 'Tiere', 'A'), here('o', 'Alt', 'OLD')],
+    );
+    expect(plan.categories.map((c) => c.slug)).toEqual(['tiere', 'alt']);
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('counts kept categories as taken', () => {
+    const plan = planKontorCategories(
+      [k('N', 'Alt')],
+      [here('o', 'Alt', 'OLD', null, 1)],
+    );
+    expect(plan.categories[0].slug).toBe('alt-2');
+  });
+
+  it('warns when a move would put two slugs side by side', () => {
+    const plan = planKontorCategories(
+      [k('P', 'Parent'), k('B', 'Bären', 'P')],
+      [
+        here('p', 'Parent', 'P'),
+        here('x', 'Bären', null, 'p'),
+        here('b', 'Bären', 'B'),
+      ],
+    );
+    expect(plan.warnings).toEqual([
+      expect.stringContaining('same slug (bären)'),
+    ]);
   });
 });
 

@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type { KontorCategoryPreviewAnswer } from '@ecomshop/shared';
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { categories, shops } from '../db/schema.js';
 import { planKontorCategories } from './kontor-category-plan.js';
@@ -37,6 +37,7 @@ export class KontorCategoriesService {
         id: categories.id,
         parentId: categories.parentId,
         name: categories.name,
+        slug: categories.slug,
         kontorCategoryId: categories.kontorCategoryId,
         productCount: sql<number>`(
           select count(*) from product_categories link
@@ -44,7 +45,13 @@ export class KontorCategoriesService {
         )`.mapWith(Number),
       })
       .from(categories)
-      .where(eq(categories.shopId, shopId));
+      .where(eq(categories.shopId, shopId))
+      // As the tree lists them, so removed ones show in a steady order.
+      .orderBy(
+        sql`${categories.parentId} nulls first`,
+        asc(categories.position),
+        asc(categories.id),
+      );
     return {
       kontorShopId: shop.kontorShopId,
       ...planKontorCategories(kontor, local),

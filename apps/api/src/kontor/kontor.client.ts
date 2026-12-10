@@ -7,8 +7,13 @@ import { ConfigService } from '@nestjs/config';
 
 /** Kontor's API (the CRM), without the trailing /search. */
 const DEFAULT_URL = 'https://sp3api.kontor-crm.de/api/v1/kontor';
-/** Kontor answers in well under a second; don't hold a request longer. */
+/**
+ * Kontor answers in well under a second; don't hold a request longer. A
+ * plain AbortSignal, not @nestjs/resilience: one call, and the signal also
+ * cancels the request and the body's download.
+ */
 const TIMEOUT_MS = 15_000;
+const TIMED_OUT = `Kontor didn’t answer within ${TIMEOUT_MS / 1000} seconds`;
 
 /** A category as Kontor sends it, its name already decoded. */
 export type KontorCategory = {
@@ -35,7 +40,7 @@ function categoryRow(
 ): { Katid: string; Katidparent: string | null; Katname: string } | null {
   if (typeof row !== 'object' || row === null) return null;
   const { Katid, Katidparent, Katname } = row as Record<string, unknown>;
-  if (typeof Katid !== 'string' || !Katid) return null;
+  if (typeof Katid !== 'string' || !Katid.trim()) return null;
   if (typeof Katname !== 'string') return null;
   if (Katidparent != null && typeof Katidparent !== 'string') return null;
   return { Katid, Katidparent: Katidparent ?? null, Katname };
@@ -65,8 +70,8 @@ export class KontorClient {
       }
       const { Katid, Katidparent, Katname } = parsed;
       return {
-        id: Katid,
-        parentId: Katidparent || null,
+        id: Katid.trim(),
+        parentId: Katidparent?.trim() || null,
         name: decodeEntities(Katname).trim(),
       };
     });
@@ -88,8 +93,10 @@ export class KontorClient {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-    } catch {
-      throw new BadGatewayException('Couldn’t reach Kontor');
+    } catch (error) {
+      throw new BadGatewayException(
+        isTimeout(error) ? TIMED_OUT : 'Couldn’t reach Kontor',
+      );
     }
     if (response.status === 401 || response.status === 403) {
       throw new BadGatewayException('Kontor refused the API key');
@@ -97,7 +104,8 @@ export class KontorClient {
     let answer: unknown;
     try {
       answer = await response.json();
-    } catch {
+    } catch (error) {
+      if (isTimeout(error)) throw new BadGatewayException(TIMED_OUT);
       answer = undefined;
     }
     if (!isSearchAnswer(answer)) {
@@ -118,6 +126,14 @@ export class KontorClient {
     }
     return answer.data;
   }
+}
+
+/** What fetch throws when AbortSignal.timeout fires. */
+function isTimeout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'TimeoutError' || error.name === 'AbortError')
+  );
 }
 
 const NAMED: Record<string, string> = {

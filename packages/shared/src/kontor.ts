@@ -10,6 +10,11 @@ export type KontorCategoryPreview = {
   parentKontorId: string | null;
   /** 0 at the top, 1 under a top-level category, … */
   depth: number;
+  /**
+   * Its slug after a sync: an existing category keeps its own; a new one
+   * gets one from its name, numbered (-2, -3, …) if a sibling has it.
+   */
+  slug: string;
   /** The category here that has this Kontor id; null if it would be new. */
   categoryId: string | null;
   /** The name here, when Kontor's differs (it would be renamed). */

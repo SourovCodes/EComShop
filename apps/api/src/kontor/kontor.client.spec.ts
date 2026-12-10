@@ -20,13 +20,15 @@ describe('KontorClient.categories', () => {
       success: true,
       data: [
         { Katid: 'A', Katidparent: '', Katname: 'Spiele &amp; Puzzle ' },
-        { Katid: 'wc-2', Katidparent: 'A', Katname: 'Moji' },
+        { Katid: ' wc-2 ', Katidparent: 'A ', Katname: 'Moji' },
+        { Katid: 'B', Katidparent: '  ', Katname: 'Top' },
       ],
     });
     vi.stubGlobal('fetch', fetch);
     expect(await client().categories('shop-1')).toEqual([
       { id: 'A', parentId: null, name: 'Spiele & Puzzle' },
       { id: 'wc-2', parentId: 'A', name: 'Moji' },
+      { id: 'B', parentId: null, name: 'Top' },
     ]);
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://sp3api.kontor-crm.de/api/v1/kontor/search');
@@ -60,6 +62,12 @@ describe('KontorClient.categories', () => {
         throw new TypeError('fetch failed');
       }),
       'Couldn’t reach Kontor',
+    ],
+    [
+      vi.fn<Fetch>(async () => {
+        throw new DOMException('timed out', 'TimeoutError');
+      }),
+      'didn’t answer within 15 seconds',
     ],
   ])('turns a failure into a clear 502 (%#)', async (fetch, message) => {
     vi.stubGlobal('fetch', fetch);

@@ -175,7 +175,8 @@ export function refreshCategories(shopId: string) {
  */
 export const kontorPreviewQuery = (shopId: string) =>
   queryOptions({
-    queryKey: ['categories', shopId, 'kontor'],
+    // Outside ['categories', shopId], so category saves don't ask Kontor.
+    queryKey: ['kontor', shopId, 'categories'],
     queryFn: () =>
       api<KontorCategoryPreviewAnswer>(`/shops/${shopId}/kontor/categories`),
     staleTime: 0,
