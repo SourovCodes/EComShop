@@ -2,7 +2,7 @@
 // once and refreshes the tree from the server.
 import type { Category, CategoryInputData, ShopPage } from '@ecomshop/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { api } from './api';
+import { api, upload } from './api';
 import { queryClient } from './query-client';
 
 /** The shops to pick from (up to 100, by name). */
@@ -31,8 +31,30 @@ export async function saveCategory(
     id ? `${base(shopId)}/${encodeURIComponent(id)}` : base(shopId),
     { method: id ? 'PUT' : 'POST', body: input },
   ).catch(refreshAndThrow(shopId));
-  await refresh(shopId);
+  await refreshCategories(shopId);
   return category;
+}
+
+/** Sets or replaces a category's picture; refetch the tree afterwards. */
+export function uploadCategoryImage(
+  shopId: string,
+  id: string,
+  file: File,
+  onProgress?: (sent: number) => void,
+): Promise<Category> {
+  return upload<Category>(
+    `${base(shopId)}/${encodeURIComponent(id)}/image`,
+    file,
+    onProgress,
+    undefined,
+    'PUT',
+  );
+}
+
+export async function removeCategoryImage(shopId: string, id: string) {
+  await api<void>(`${base(shopId)}/${encodeURIComponent(id)}/image`, {
+    method: 'DELETE',
+  });
 }
 
 /**
@@ -43,7 +65,7 @@ export async function deleteCategory(shopId: string, id: string) {
   await api<void>(`${base(shopId)}/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   }).catch(refreshAndThrow(shopId));
-  void refresh(shopId);
+  void refreshCategories(shopId);
 }
 
 /**
@@ -72,7 +94,7 @@ export async function reorderCategories(
     });
     queryClient.setQueryData(key, saved);
   } catch (error) {
-    await refresh(shopId).catch(() => undefined);
+    await refreshCategories(shopId).catch(() => undefined);
     throw error;
   }
 }
@@ -83,12 +105,12 @@ export async function reorderCategories(
  */
 function refreshAndThrow(shopId: string) {
   return (error: unknown): never => {
-    void refresh(shopId);
+    void refreshCategories(shopId);
     throw error;
   };
 }
 
-function refresh(shopId: string) {
+export function refreshCategories(shopId: string) {
   return queryClient.refetchQueries({
     queryKey: categoriesQuery(shopId).queryKey,
     exact: true,

@@ -15,7 +15,12 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronRightIcon, GripVerticalIcon, PlusIcon } from 'lucide-react';
+import {
+  ChevronRightIcon,
+  GripVerticalIcon,
+  ImageIcon,
+  PlusIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -175,6 +180,21 @@ function Row({
           </button>
         ) : (
           <span className="size-7 shrink-0" />
+        )}
+        {node.image ? (
+          <img
+            src={node.image.thumbnailUrl}
+            alt=""
+            loading="lazy"
+            className="size-8 shrink-0 rounded-md border object-cover"
+          />
+        ) : (
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground/60"
+            title="No picture"
+          >
+            <ImageIcon className="size-3.5" />
+          </span>
         )}
         <button
           type="button"
