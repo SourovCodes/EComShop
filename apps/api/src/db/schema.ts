@@ -77,7 +77,7 @@ export type AdminUserRow = typeof adminUsers.$inferSelect;
 export const shopType = pgEnum('shop_type', SHOP_TYPES);
 export const paymentMethod = pgEnum('payment_method', PAYMENT_METHODS);
 
-/** The storefronts: each has its own domain and sells at its type's price. */
+/** The storefronts: each sells at its type's price, on its own domain once it has one. */
 export const shops = pgTable(
   'shops',
   {
