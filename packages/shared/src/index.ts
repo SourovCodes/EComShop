@@ -5,6 +5,7 @@ export * from './constants.js';
 export * from './domain.js';
 export * from './money.js';
 export * from './product.js';
+export * from './product-image.js';
 export * from './product-list.js';
 export * from './shop.js';
 export * from './shop-list.js';

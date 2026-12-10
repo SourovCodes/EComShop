@@ -13,8 +13,9 @@ import {
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { InMemoryDisk } from '@nestjs/storage';
 import { Pool } from 'pg';
-import { products, shops } from '../db/schema.js';
+import { productImages, products, shops } from '../db/schema.js';
 import { ProductsService } from './products.service.js';
 import { ShopsService } from './shops.service.js';
 
@@ -29,6 +30,7 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
   let db: NodePgDatabase;
   let shopsService: ShopsService;
   let productsService: ProductsService;
+  const disk = new InMemoryDisk({ publicUrl: 'https://media.test' });
   const shopIds: string[] = [];
   const productIds: string[] = [];
 
@@ -54,11 +56,14 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     pool = new Pool({ connectionString: url });
     db = drizzle({ client: pool });
     shopsService = new ShopsService(db);
-    productsService = new ProductsService(db);
+    productsService = new ProductsService(db, disk);
   });
 
   afterAll(async () => {
     if (productIds.length) {
+      await db
+        .delete(productImages)
+        .where(inArray(productImages.productId, productIds));
       await db.delete(products).where(inArray(products.id, productIds));
     }
     if (shopIds.length) {

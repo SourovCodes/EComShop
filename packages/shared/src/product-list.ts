@@ -55,11 +55,13 @@ export const productListQuerySchema = z.object({
 export type ProductListQuery = z.input<typeof productListQuerySchema>;
 export type ProductListQueryData = z.output<typeof productListQuerySchema>;
 
-/** A product in the list: everything but the (long) descriptions. */
-export const productListItemSchema = productSchema.omit({
-  shortDescription: true,
-  longDescription: true,
-});
+/**
+ * A product in the list: everything but the (long) descriptions, plus the
+ * main image's thumbnail (null without images).
+ */
+export const productListItemSchema = productSchema
+  .omit({ shortDescription: true, longDescription: true })
+  .extend({ thumbnailUrl: z.url().nullable() });
 export type ProductListItem = z.infer<typeof productListItemSchema>;
 
 export type ProductPage = {

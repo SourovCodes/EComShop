@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
+import { StorageDisk } from '@nestjs/storage';
 import {
   LONG_DESCRIPTION_MAX_LENGTH,
   LOW_STOCK,
@@ -37,7 +38,10 @@ import { cleanDescription } from './description.js';
 
 @Injectable()
 export class ProductsService {
-  constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
+  constructor(
+    @InjectDrizzle() private readonly db: NodePgDatabase,
+    private readonly disk: StorageDisk,
+  ) {}
 
   /** One page of the products list, searched, filtered and sorted. */
   async list(query: ProductListQueryData): Promise<ProductPage> {
@@ -54,7 +58,10 @@ export class ProductsService {
     ]);
     const next = query.offset + rows.length;
     return {
-      items: rows.map(toListItem),
+      items: rows.map((row) => ({
+        ...toListItem(row),
+        thumbnailUrl: row.thumbnailKey ? this.disk.url(row.thumbnailKey) : null,
+      })),
       total,
       nextOffset: rows.length === query.limit && next < total ? next : null,
     };
@@ -147,6 +154,14 @@ const listColumns = {
   priceEdu: products.priceEdu,
   stock: products.stock,
   active: products.active,
+  /** The main (first) image's thumbnail. */
+  // Names spelled out: inside a one-table select Drizzle leaves column
+  // names unqualified, so products.id would read as the image's own id.
+  thumbnailKey: sql<string | null>`(
+    select image.thumbnail_key from product_images image
+    where image.product_id = "products"."id"
+    order by image.position, image.id limit 1
+  )`,
 };
 
 function listFilter(query: ProductListQueryData): SQL | undefined {
@@ -193,7 +208,7 @@ function listOrder(query: ProductListQueryData): SQL[] {
   return [first, asc(products.id)];
 }
 
-function toListItem(row: ListRow): ProductListItem {
+function toListItem(row: ListRow): Omit<ProductListItem, 'thumbnailUrl'> {
   return {
     id: row.id,
     sku: row.sku,
@@ -204,7 +219,10 @@ function toListItem(row: ListRow): ProductListItem {
   };
 }
 
-type ListRow = Pick<ProductRow, keyof typeof listColumns>;
+type ListRow = Pick<
+  ProductRow,
+  Exclude<keyof typeof listColumns, 'thumbnailKey'>
+>;
 
 function notFound() {
   return new NotFoundException('Product not found');
