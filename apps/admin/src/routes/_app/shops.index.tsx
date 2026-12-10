@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { shopListQuery } from '@/lib/catalog';
+import { refetchFromStart, shopListQuery } from '@/lib/catalog';
 import { formatCount, formatQuantity } from '@/lib/format';
 import { PAYMENT_METHOD_LABELS, SHOP_TYPE_LABELS } from '@/lib/labels';
 import { queryClient } from '@/lib/query-client';
@@ -72,14 +72,22 @@ function ShopsPage() {
   const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
   const total = list.data?.pages[0]?.total ?? 0;
   const filtered = Boolean(search.q?.trim() || search.type);
-  // Shown while a new search loads: the old search's rows and totals.
-  const stale = list.isPlaceholderData;
+  // The old search's rows and totals: while the typed text waits for the
+  // pause, and while the new search loads.
+  const stale =
+    list.isPlaceholderData || (search.q ?? '').trim() !== (q ?? '').trim();
   // After a failed page, wait for Retry rather than asking again; and
   // never load more of the old search while the new one's first page loads.
   const hasMore = list.hasNextPage && !list.isFetchNextPageError && !stale;
-  // A refetch failed (after a save, say) while older rows are on screen.
+  // The loaded pages refetching (after a save, or Retry), not a new page.
+  const refreshing = list.isRefetching && !list.isFetchingNextPage;
+  // A refetch failed (after a save, say) while older rows are on screen;
+  // hidden while it is tried again.
   const refreshFailed =
-    list.isError && items.length > 0 && !list.isFetchNextPageError;
+    list.isError &&
+    items.length > 0 &&
+    !list.isFetchNextPageError &&
+    !list.isFetching;
 
   /** Changes the list's search params. */
   const update = (change: Partial<ShopListSearch>) =>
@@ -113,10 +121,12 @@ function ShopsPage() {
         title="Shops"
         description={
           list.data &&
-          !stale &&
-          (filtered
-            ? `${formatQuantity(total, 'shop')} match.`
-            : `${formatQuantity(total, 'shop')}.`)
+          // Keeps the line (and the page below it) in place.
+          (stale
+            ? 'Searching…'
+            : filtered
+              ? `${formatQuantity(total, 'shop')} match.`
+              : `${formatQuantity(total, 'shop')}.`)
         }
         actions={
           <Link to="/shops/new" className={buttonVariants()}>
@@ -207,27 +217,37 @@ function ShopsPage() {
           className="flex items-center gap-2 text-sm text-muted-foreground"
           aria-live="polite"
         >
-          {list.isFetchingNextPage && (
+          {(list.isFetchingNextPage || stale || refreshing) && (
             <Loader2 aria-hidden className="size-4 animate-spin" />
           )}
-          <span>
-            {formatCount(items.length)} of {formatCount(total)} loaded
-            {refreshFailed ? (
-              <span className="text-destructive">
-                ; couldn’t refresh the list.{' '}
-                <RetryButton onClick={() => void list.refetch()} />
-              </span>
-            ) : list.isFetchNextPageError ? (
-              <span className="text-destructive">
-                ; couldn’t load more.{' '}
-                <RetryButton onClick={() => void list.fetchNextPage()} />
-              </span>
-            ) : list.hasNextPage ? (
-              '; more load as you scroll.'
-            ) : (
-              '.'
-            )}
-          </span>
+          {stale ? (
+            <span>Searching…</span>
+          ) : (
+            <span>
+              {formatCount(items.length)} of {formatCount(total)} loaded
+              {refreshFailed ? (
+                <span className="text-destructive">
+                  ; couldn’t refresh the list.{' '}
+                  <RetryButton
+                    onClick={() =>
+                      void refetchFromStart(
+                        shopListQuery({ ...search, q }).queryKey,
+                      )
+                    }
+                  />
+                </span>
+              ) : list.isFetchNextPageError ? (
+                <span className="text-destructive">
+                  ; couldn’t load more.{' '}
+                  <RetryButton onClick={() => void list.fetchNextPage()} />
+                </span>
+              ) : list.hasNextPage ? (
+                '; more load as you scroll.'
+              ) : (
+                '.'
+              )}
+            </span>
+          )}
         </p>
       )}
     </div>
