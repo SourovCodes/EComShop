@@ -69,7 +69,10 @@ function decodeLabel(input: string): string | null {
  * Shows a stored domain the way people write it: "xn--bcher-shop-9db.ch"
  * becomes "bücher-shop.ch". Labels that aren't valid punycode stay as is.
  */
-export function displayDomain(domain: string): string {
+export function displayDomain(domain: string): string;
+export function displayDomain(domain: string | null): string | null;
+export function displayDomain(domain: string | null): string | null {
+  if (domain === null) return null;
   return domain
     .split('.')
     .map((label) =>

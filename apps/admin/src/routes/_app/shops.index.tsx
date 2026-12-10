@@ -266,7 +266,9 @@ function ShopRow({ shop }: { shop: Shop }) {
           {shop.name}
         </Link>
         <div className="font-mono text-xs text-muted-foreground">
-          {displayDomain(shop.domain)}
+          {displayDomain(shop.domain) ?? (
+            <span className="font-sans italic">No domain</span>
+          )}
         </div>
       </TableCell>
       <TableCell>

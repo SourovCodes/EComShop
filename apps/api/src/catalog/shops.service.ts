@@ -19,6 +19,7 @@ import {
   count,
   eq,
   ilike,
+  isNotNull,
   isNull,
   or,
   sql,
@@ -50,7 +51,7 @@ export class ShopsService implements OnApplicationBootstrap {
     const rows = await this.db
       .select({ id: shops.id, domain: shops.domain })
       .from(shops)
-      .where(isNull(shops.domainDisplay));
+      .where(and(isNull(shops.domainDisplay), isNotNull(shops.domain)));
     for (const row of rows) {
       await this.db
         .update(shops)

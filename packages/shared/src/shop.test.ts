@@ -18,6 +18,15 @@ describe('shopInputSchema', () => {
     });
   });
 
+  it.each(['', '   ', null])('takes %j as no domain', (domain) => {
+    expect(shopInputSchema.parse({ ...valid, domain }).domain).toBeNull();
+  });
+
+  it('still needs the domain key (saving replaces every field)', () => {
+    const { domain: _left, ...rest } = valid;
+    expect(shopInputSchema.safeParse(rest).success).toBe(false);
+  });
+
   it('trims and lower-cases the domain', () => {
     const shop = shopInputSchema.parse({
       ...valid,
@@ -32,7 +41,6 @@ describe('shopInputSchema', () => {
     'shop.example.ch:3000',
     'münchen.ch/path',
     'not a domain',
-    '',
     'shop',
     'localhost',
     '192.168.1.1',
