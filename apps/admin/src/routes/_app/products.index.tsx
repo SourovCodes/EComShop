@@ -3,7 +3,11 @@ import {
   type ProductListItem,
   type ProductStats,
 } from '@ecomshop/shared';
-import { SHOP_TYPES, type ShopType } from '@ecomshop/shared/constants';
+import {
+  PRICES_INCLUDE_VAT,
+  SHOP_TYPES,
+  type ShopType,
+} from '@ecomshop/shared/constants';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -18,6 +22,7 @@ import {
   Loader2,
   Plus,
   Search,
+  X,
 } from 'lucide-react';
 import {
   type ReactNode,
@@ -27,6 +32,7 @@ import {
   useState,
 } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { TINTED_PAGE } from '@/components/layout/tinted-page';
 import {
   type ListSearch,
   type Sort,
@@ -144,7 +150,7 @@ function ProductsPage() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== '/' || event.metaKey || event.ctrlKey) return;
       const target = event.target as HTMLElement;
-      if (target.closest('input, textarea, select, [contenteditable="true"]'))
+      if (target.isContentEditable || target.closest('input, textarea, select'))
         return;
       event.preventDefault();
       searchRef.current?.focus();
@@ -187,8 +193,7 @@ function ProductsPage() {
     });
 
   return (
-    // A faint grey page under a white card, like the product page.
-    <div className="-m-6 min-h-[calc(100svh-3.5rem)] bg-muted/60 p-6">
+    <div className={TINTED_PAGE}>
       <div className="mx-auto max-w-6xl space-y-5 2xl:max-w-7xl">
         <PageHeader
           title="Products"
@@ -264,12 +269,26 @@ function ProductsPage() {
                 onChange={(event) => update({ q: event.target.value })}
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               />
-              <kbd
-                aria-hidden
-                className="rounded border px-1.5 font-mono text-[11px] text-muted-foreground"
-              >
-                /
-              </kbd>
+              {search.q ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    update({ q: undefined });
+                    searchRef.current?.focus();
+                  }}
+                  className="-mr-1 rounded p-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <X aria-hidden className="size-4" />
+                </button>
+              ) : (
+                <kbd
+                  aria-hidden
+                  className="rounded border px-1.5 font-mono text-[11px] text-muted-foreground"
+                >
+                  /
+                </kbd>
+              )}
             </label>
             {filtered && !view && (
               <Button
@@ -317,13 +336,10 @@ function ProductsPage() {
                       onSort={toggleSort}
                       numeric
                     >
-                      {SHOP_TYPE_LABELS[type]}
-                      {type === 'b2c' && (
-                        <span className="font-normal text-muted-foreground">
-                          {' '}
-                          incl. VAT
-                        </span>
-                      )}
+                      <div>{SHOP_TYPE_LABELS[type]}</div>
+                      <div className="font-normal text-muted-foreground">
+                        {PRICES_INCLUDE_VAT[type] ? 'incl. VAT' : 'excl. VAT'}
+                      </div>
                     </SortableHead>
                   ))}
                   <SortableHead
@@ -533,10 +549,21 @@ function ProductRow({
         if ((event.target as HTMLElement).closest('a, button')) return;
         // Not when selecting text to copy (a SKU, say).
         if (window.getSelection()?.toString()) return;
+        // ⌘ or Ctrl opens a new tab, as on the title link.
+        if (event.metaKey || event.ctrlKey || event.shiftKey) {
+          window.open(productHref(product.id), '_blank', 'noopener');
+          return;
+        }
         void navigate({
           to: '/products/$productId',
           params: { productId: product.id },
         });
+      }}
+      // The middle button opens a new tab too.
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        if ((event.target as HTMLElement).closest('a, button')) return;
+        window.open(productHref(product.id), '_blank', 'noopener');
       }}
     >
       {/* The title takes the room the other columns leave, cut with "…". */}
@@ -703,6 +730,11 @@ function SortableHead({
   );
 }
 
+/** The product's own page, for opening it in a new tab. */
+function productHref(id: string) {
+  return `/products/${encodeURIComponent(id)}`;
+}
+
 /** The stock, with a dot: red when none is left, amber when low. */
 function Stock({ stock }: { stock: number }) {
   const tone =
@@ -713,10 +745,23 @@ function Stock({ stock }: { stock: number }) {
         : { text: '', dot: 'bg-green-600' };
   return (
     <span
+      title={
+        stock === 0
+          ? 'Out of stock'
+          : stock > 0 && stock <= LOW_STOCK
+            ? 'Low stock'
+            : undefined
+      }
       className={cn('inline-flex items-center gap-1.5 tabular-nums', tone.text)}
     >
       <span aria-hidden className={cn('size-1.5 rounded-full', tone.dot)} />
       {stock < 0 ? `Oversold by ${formatCount(-stock)}` : formatCount(stock)}
+      {/* Not by colour alone. */}
+      {stock === 0 ? (
+        <span className="sr-only"> (out of stock)</span>
+      ) : stock > 0 && stock <= LOW_STOCK ? (
+        <span className="sr-only"> (low stock)</span>
+      ) : null}
     </span>
   );
 }
