@@ -13,6 +13,9 @@
     "check-types": {
       "dependsOn": ["^build", "^check-types"]
     },
+    "storefront#check-types": {
+      "dependsOn": ["^build", "^check-types", "build"]
+    },
     "dev": {
       "cache": false,
       "persistent": true,
