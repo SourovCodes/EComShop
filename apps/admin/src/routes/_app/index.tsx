@@ -8,7 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { productStatsQuery, shopsQuery } from '@/lib/catalog';
+import { productStatsQuery, shopCountQuery } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import { queryClient } from '@/lib/query-client';
 import { cn } from '@/lib/utils';
@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 export const Route = createFileRoute('/_app/')({
   loader: () =>
     Promise.all([
-      queryClient.ensureQueryData(shopsQuery()),
+      queryClient.ensureQueryData(shopCountQuery()),
       queryClient.ensureQueryData(productStatsQuery()),
     ]),
   staticData: { crumb: 'Dashboard' },
@@ -24,7 +24,7 @@ export const Route = createFileRoute('/_app/')({
 });
 
 function DashboardPage() {
-  const { data: shops } = useSuspenseQuery(shopsQuery());
+  const { data: shopCount } = useSuspenseQuery(shopCountQuery());
   const { data: stats } = useSuspenseQuery(productStatsQuery());
   const { noPrice, lowStock: low, outOfStock: out } = stats;
 
@@ -33,7 +33,7 @@ function DashboardPage() {
       <PageHeader title="Dashboard" description="Your shops at a glance." />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Link to="/shops" className={STAT_LINK}>
-          <Stat label="Shops" value={shops.length} />
+          <Stat label="Shops" value={shopCount} />
         </Link>
         <Link to="/products" className={STAT_LINK}>
           <Stat label="Products" value={stats.total} />

@@ -4,8 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import type { Shop, ShopInputData } from '@ecomshop/shared';
-import { asc, eq } from 'drizzle-orm';
+import type {
+  Shop,
+  ShopInputData,
+  ShopListQueryData,
+  ShopPage,
+} from '@ecomshop/shared';
+import { and, asc, count, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { shops, type ShopRow } from '../db/schema.js';
 import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
@@ -14,10 +19,27 @@ import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
 export class ShopsService {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
-  /** Every shop, by name. */
-  async list(): Promise<Shop[]> {
-    const rows = await this.db.select().from(shops).orderBy(asc(shops.name));
-    return rows.map(toShop);
+  /** One page of the shops list, searched and filtered, by name. */
+  async list(query: ShopListQueryData): Promise<ShopPage> {
+    const where = listFilter(query);
+    const [rows, [{ total }]] = await Promise.all([
+      this.db
+        .select()
+        .from(shops)
+        .where(where)
+        // Numbers by value, Ä with A (migration 0008); ties by id, so
+        // pages neither repeat nor skip a shop.
+        .orderBy(sql`${shops.name} collate "natural_de"`, asc(shops.id))
+        .limit(query.limit)
+        .offset(query.offset),
+      this.db.select({ total: count() }).from(shops).where(where),
+    ]);
+    const next = query.offset + rows.length;
+    return {
+      items: rows.map(toShop),
+      total,
+      nextOffset: rows.length === query.limit && next < total ? next : null,
+    };
   }
 
   async get(id: string): Promise<Shop> {
@@ -54,6 +76,19 @@ export class ShopsService {
       throw error;
     }
   }
+}
+
+function listFilter(query: ShopListQueryData): SQL | undefined {
+  const conditions: (SQL | undefined)[] = [];
+  if (query.q) {
+    // The name or the domain contains the text, ignoring case.
+    const pattern = `%${query.q.replace(/[\\%_]/g, '\\$&')}%`;
+    conditions.push(
+      or(ilike(shops.name, pattern), ilike(shops.domain, pattern)),
+    );
+  }
+  if (query.type !== 'all') conditions.push(eq(shops.type, query.type));
+  return and(...conditions);
 }
 
 function notFound() {

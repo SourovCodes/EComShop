@@ -6,6 +6,7 @@ import {
 import {
   LONG_DESCRIPTION_MAX_LENGTH,
   productListQuerySchema,
+  shopListQuerySchema,
   SHORT_DESCRIPTION_MAX_LENGTH,
 } from '@ecomshop/shared';
 import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
@@ -69,7 +70,10 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     const created = await shopsService.create(shop('Alpha'));
     shopIds.push(created.id);
     expect(created).toMatchObject({ name: 'Alpha' });
-    expect((await shopsService.list()).map((s) => s.id)).toContain(created.id);
+    const listed = await shopsService.list(
+      shopListQuerySchema.parse({ q: `alpha-${run}` }),
+    );
+    expect(listed.items.map((s) => s.id)).toEqual([created.id]);
 
     const edited = await shopsService.update(created.id, {
       ...shop('Alpha'),
@@ -85,6 +89,45 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     await expect(shopsService.create(shop('Beta'))).rejects.toThrow(
       ConflictException,
     );
+  });
+
+  it('pages, searches and filters shops by type, by name', async () => {
+    const tag = `pg${run}`;
+    const made = await Promise.all(
+      [
+        ['Shop 10', 'b2c'],
+        ['Shop 2', 'b2b'],
+        ['Shop 1', 'edu'],
+      ].map(([name, type]) =>
+        shopsService.create({
+          ...shop(`${name.replace(' ', '')}${tag}`),
+          name: `${tag} ${name}`,
+          type: type as ShopInputData['type'],
+        }),
+      ),
+    );
+    shopIds.push(...made.map((s) => s.id));
+    const list = (query: object) =>
+      shopsService.list(shopListQuerySchema.parse({ q: tag, ...query }));
+
+    // Natural order: 1, 2, 10.
+    const first = await list({ limit: 2 });
+    expect(first.total).toBe(3);
+    expect(first.items.map((s) => s.name)).toEqual([
+      `${tag} Shop 1`,
+      `${tag} Shop 2`,
+    ]);
+    expect(first.nextOffset).toBe(2);
+    const second = await list({ limit: 2, offset: 2 });
+    expect(second.items.map((s) => s.name)).toEqual([`${tag} Shop 10`]);
+    expect(second.nextOffset).toBeNull();
+
+    const b2b = await list({ type: 'b2b' });
+    expect(b2b.items.map((s) => s.name)).toEqual([`${tag} Shop 2`]);
+
+    // The domain matches too, and % is plain text.
+    expect((await list({ q: `shop10${tag}-` })).total).toBe(1);
+    expect((await list({ q: `${tag}%` })).total).toBe(0);
   });
 
   it('answers 404 for an unknown shop', async () => {

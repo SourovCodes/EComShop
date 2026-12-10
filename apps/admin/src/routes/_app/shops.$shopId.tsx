@@ -3,19 +3,16 @@ import { Link, createFileRoute } from '@tanstack/react-router';
 import { displayDomain, type Shop } from '@ecomshop/shared';
 import { PageHeader } from '@/components/layout/page-header';
 import { ShopForm } from '@/components/shops/shop-form';
-import { loadOrNotFound, shopQuery, shopsQuery } from '@/lib/catalog';
+import { loadOrNotFound, shopQuery } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/shops/$shopId')({
+  // Always fresh, not from the cache: the form saves every field, so an
+  // old copy would write old values back.
   loader: ({ params }) =>
-    Promise.all([
-      // Always fresh, not from the cache: the form saves every field, so
-      // an old copy would write old values (e.g. stock) back.
-      loadOrNotFound(() =>
-        queryClient.fetchQuery({ ...shopQuery(params.shopId), staleTime: 0 }),
-      ),
-      queryClient.ensureQueryData(shopsQuery()),
-    ]),
+    loadOrNotFound(() =>
+      queryClient.fetchQuery({ ...shopQuery(params.shopId), staleTime: 0 }),
+    ),
   notFoundComponent: () => (
     <PageHeader
       title="Shop not found"
@@ -28,7 +25,7 @@ export const Route = createFileRoute('/_app/shops/$shopId')({
   ),
   staticData: {
     section: 'shops',
-    crumb: (data) => (data as [Shop, Shop[]])[0].name,
+    crumb: (data) => (data as Shop).name,
   },
   component: EditShopPage,
 });

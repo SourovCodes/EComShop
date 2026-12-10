@@ -1,12 +1,10 @@
 import { useForm } from '@tanstack/react-form';
 import { toast } from 'sonner';
-import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   type Shop,
   type ShopInput,
   displayDomain,
-  normalizeDomain,
   shopInputSchema,
 } from '@ecomshop/shared';
 import {
@@ -38,7 +36,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { saveShop, shopsQuery } from '@/lib/catalog';
+import { lastShopListSearch } from '@/components/shops/shop-list';
+import { saveShop } from '@/lib/catalog';
 import {
   LAYOUT_VARIANTS,
   PAYMENT_METHOD_LABELS,
@@ -62,8 +61,6 @@ const typeItems = SHOP_TYPES.map((type) => ({
 /** Create a shop (no `shop`) or edit one. */
 export function ShopForm({ shop }: { shop?: Shop }) {
   const navigate = useNavigate();
-  // The other shops, to warn about a domain in use before saving.
-  const { data: shops } = useSuspenseQuery(shopsQuery());
 
   const form = useForm({
     defaultValues: shop
@@ -93,7 +90,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
     onSubmit: async () => {
       markSaved();
       toast.success(shop ? 'Shop saved' : 'Shop created');
-      await navigate({ to: '/shops' });
+      await navigate({ to: '/shops', search: lastShopListSearch() });
     },
   });
 
@@ -178,19 +175,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
               )}
             </form.Field>
 
-            <form.Field
-              name="domain"
-              validators={{
-                onChange: ({ value }) =>
-                  shops.some(
-                    (other) =>
-                      other.id !== shop?.id &&
-                      other.domain === normalizeDomain(value),
-                  )
-                    ? 'Another shop already uses this domain'
-                    : undefined,
-              }}
-            >
+            <form.Field name="domain">
               {(field) => {
                 const errors = visibleErrors(field.state.meta, submitted);
                 return (
@@ -302,6 +287,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
               </form.Subscribe>
               <Link
                 to="/shops"
+                search={lastShopListSearch()}
                 className={buttonVariants({ variant: 'outline' })}
               >
                 Cancel

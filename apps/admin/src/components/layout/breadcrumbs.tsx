@@ -1,6 +1,7 @@
 import { Link, useMatches } from '@tanstack/react-router';
 import { Fragment } from 'react';
 import { lastListSearch } from '@/components/products/product-list';
+import { lastShopListSearch } from '@/components/shops/shop-list';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -55,6 +56,8 @@ export function Breadcrumbs() {
                   link.to === '/products' ? (
                     // Back to the list as it was left (search, filters, page).
                     <Link to={link.to} search={lastListSearch()} />
+                  ) : link.to === '/shops' ? (
+                    <Link to={link.to} search={lastShopListSearch()} />
                   ) : (
                     <Link to={link.to} />
                   )
