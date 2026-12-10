@@ -1,7 +1,7 @@
 import type { Shop } from '@ecomshop/shared';
 import { useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Fragment, useMemo } from 'react';
+import { Fragment } from 'react';
 import {
   type CategoryNode,
   buildTree,
@@ -25,6 +25,20 @@ import { formatQuantity } from '@/lib/format';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 
 /**
+ * The categories to save: `current` (the server's now) with this form's
+ * changes, what `edited` adds to or takes from `loaded`, applied.
+ */
+export function mergeCategoryIds(
+  loaded: string[],
+  edited: string[],
+  current: string[],
+): string[] {
+  const removed = new Set(loaded.filter((id) => !edited.includes(id)));
+  const added = edited.filter((id) => !loaded.includes(id));
+  return [...new Set([...current.filter((id) => !removed.has(id)), ...added])];
+}
+
+/**
  * The product's categories: one picker per shop, from that shop's tree.
  * `value` holds ids from every shop; saved with the form.
  */
@@ -39,10 +53,7 @@ export function ProductCategories({
   const lists = useSuspenseQueries({
     queries: shops.items.map((shop) => categoriesQuery(shop.id)),
   });
-  const trees = useMemo(
-    () => lists.map((list) => flatten(buildTree(list.data))),
-    [lists],
-  );
+  const trees = lists.map((list) => flatten(buildTree(list.data)));
   // Ids in no tree shown here (a shop past the first 100): kept as they are.
   const shown = new Set(trees.flat().map((node) => node.id));
   const elsewhere = value.filter((id) => !shown.has(id)).length;
@@ -145,6 +156,11 @@ function ShopPicker({
                   ))}
                   <ComboboxChipsInput
                     id={id}
+                    // Enter picks the highlighted category; with none (no
+                    // match) it would submit the product form.
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
                     placeholder={chosen.length ? '' : 'Add a category…'}
                   />
                 </Fragment>

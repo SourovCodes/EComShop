@@ -30,6 +30,17 @@ describe('productInputSchema', () => {
     expect(
       productInputSchema.safeParse({ ...valid, categoryIds: ['nope'] }).success,
     ).toBe(false);
+    // The same id in two spellings counts as one.
+    expect(
+      productInputSchema.safeParse({
+        ...valid,
+        categoryIds: [id, id.toUpperCase()],
+      }).success,
+    ).toBe(false);
+    expect(
+      productInputSchema.parse({ ...valid, categoryIds: [id.toUpperCase()] })
+        .categoryIds,
+    ).toEqual([id]);
   });
 
   it('accepts a valid product with only the B2C title', () => {

@@ -33,7 +33,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { saveProduct } from '@/lib/catalog';
-import { ProductCategories } from './product-categories';
+import { api } from '@/lib/api';
+import { mergeCategoryIds, ProductCategories } from './product-categories';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { Link } from '@tanstack/react-router';
 import { toast } from 'sonner';
@@ -75,7 +76,20 @@ export function ProductForm({ product }: { product?: Product }) {
       // Saving is the last check: the server may still refuse the SKU.
       onSubmitAsync: async ({ value }) => {
         try {
-          await saveProduct(productInputSchema.parse(value), product?.id);
+          const input = productInputSchema.parse(value);
+          if (product) {
+            // Keep links made elsewhere since the page opened (the category
+            // panel saves at once): apply only this form's changes.
+            const current = await api<Product>(
+              `/products/${encodeURIComponent(product.id)}`,
+            );
+            input.categoryIds = mergeCategoryIds(
+              product.categoryIds,
+              input.categoryIds,
+              current.categoryIds,
+            );
+          }
+          await saveProduct(input, product?.id);
           return undefined;
         } catch (error) {
           return isConflict(error)

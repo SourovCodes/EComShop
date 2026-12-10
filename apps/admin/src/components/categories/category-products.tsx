@@ -28,12 +28,21 @@ export function CategoryProducts({
   categoryName: string;
 }) {
   const list = useInfiniteQuery(categoryProductsQuery(shopId, categoryId));
-  const items = list.data?.pages.flatMap((page) => page.items) ?? [];
+  // Unique by id: offset pages can overlap when products change in between.
+  const items = [
+    ...new Map(
+      (list.data?.pages.flatMap((page) => page.items) ?? []).map((item) => [
+        item.id,
+        item,
+      ]),
+    ).values(),
+  ];
   const total = list.data?.pages[0]?.total ?? 0;
-  const [busy, setBusy] = useState<string | null>(null);
+  // Products with a change under way (several may run at once).
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
 
   const change = async (productId: string, name: string, inIt: boolean) => {
-    setBusy(productId);
+    setBusy((now) => new Set(now).add(productId));
     try {
       await setInCategory(shopId, categoryId, productId, inIt);
       toast.success(
@@ -50,7 +59,11 @@ export function CategoryProducts({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save');
     } finally {
-      setBusy(null);
+      setBusy((now) => {
+        const next = new Set(now);
+        next.delete(productId);
+        return next;
+      });
     }
   };
 
@@ -110,7 +123,7 @@ export function CategoryProducts({
               variant="ghost"
               size="icon-sm"
               aria-label={`Remove ${item.name} from this category`}
-              disabled={busy === item.id}
+              disabled={busy.has(item.id)}
               onClick={() => void change(item.id, item.name, false)}
             >
               <X />
@@ -141,7 +154,7 @@ function AddProduct({
   onAdd,
 }: {
   shopType: ShopType;
-  busy: string | null;
+  busy: ReadonlySet<string>;
   /** Products shown in the list below (pages not loaded aren't known). */
   added: Set<string>;
   onAdd: (id: string, name: string) => void;
@@ -200,7 +213,7 @@ function AddProduct({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy === item.id || added.has(item.id)}
+                  disabled={busy.has(item.id) || added.has(item.id)}
                   onClick={() => onAdd(item.id, name)}
                 >
                   {added.has(item.id) ? (

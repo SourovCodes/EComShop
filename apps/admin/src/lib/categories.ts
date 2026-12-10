@@ -61,12 +61,18 @@ export async function setInCategory(
   }
 }
 
-/** Every shop's tree (the first 100 shops), for the product form. */
+/**
+ * Every shop's tree (the first 100 shops), for the product form: fresh, so
+ * the pickers know every category the product may be in.
+ */
 export async function loadAllCategories() {
-  const shops = await queryClient.ensureQueryData(shopChoicesQuery());
+  const shops = await queryClient.fetchQuery({
+    ...shopChoicesQuery(),
+    staleTime: 0,
+  });
   await Promise.all(
     shops.items.map((shop) =>
-      queryClient.ensureQueryData(categoriesQuery(shop.id)),
+      queryClient.fetchQuery({ ...categoriesQuery(shop.id), staleTime: 0 }),
     ),
   );
 }

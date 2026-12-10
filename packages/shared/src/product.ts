@@ -46,15 +46,15 @@ function perShopType<T extends z.ZodType>(version: T) {
   return z.object({ b2c: version, b2b: version, edu: version });
 }
 
+/** The most categories one product can be in, over all shops. */
+export const PRODUCT_CATEGORIES_MAX = 200;
+
 /**
  * What an admin fills in to create or edit a product. Every field is
  * required, also the empty or false ones: saving replaces the whole product,
  * so a client that leaves a field out (e.g. an older admin) is refused
  * instead of wiping it.
  */
-/** The most categories one product can be in, over all shops. */
-export const PRODUCT_CATEGORIES_MAX = 200;
-
 export const productInputSchema = z.object({
   sku: z
     .string()
@@ -100,7 +100,8 @@ export const productInputSchema = z.object({
    * its own), each once. Saving replaces the whole list.
    */
   categoryIds: z
-    .array(z.uuid())
+    // Lower case, so one id written two ways counts as one.
+    .array(z.uuid().transform((id) => id.toLowerCase()))
     .max(PRODUCT_CATEGORIES_MAX)
     .refine((ids) => new Set(ids).size === ids.length, 'Each category once'),
 });
