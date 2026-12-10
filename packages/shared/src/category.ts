@@ -1,0 +1,78 @@
+import { z } from 'zod';
+
+export const CATEGORY_NAME_MAX = 100;
+export const CATEGORY_SLUG_MAX = 100;
+
+/** Lower-case letters and digits in groups joined by single dashes. */
+export const CATEGORY_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const GERMAN: Record<string, string> = {
+  ä: 'ae',
+  ö: 'oe',
+  ü: 'ue',
+  Ä: 'ae',
+  Ö: 'oe',
+  Ü: 'ue',
+  ß: 'ss',
+};
+
+/**
+ * A URL slug made from a name: "Spiele & Bücher" → "spiele-buecher".
+ * German umlauts become ae/oe/ue, other accents are dropped (é → e), and
+ * anything else that isn't a letter or digit separates words.
+ */
+export function slugify(name: string): string {
+  return name
+    .replace(/[äöüÄÖÜß]/g, (char) => GERMAN[char] ?? char)
+    .normalize('NFKD')
+    .replace(/\p{Mn}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, CATEGORY_SLUG_MAX)
+    .replace(/-+$/, '');
+}
+
+export const categorySlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, 'Required')
+  .max(CATEGORY_SLUG_MAX)
+  .regex(
+    CATEGORY_SLUG_PATTERN,
+    'Use lower-case letters, digits and single dashes, e.g. geometrie-sets',
+  );
+
+/** What an admin fills in to create or edit a category. */
+export const categoryInputSchema = z.object({
+  name: z.string().trim().min(1, 'Required').max(CATEGORY_NAME_MAX),
+  /** Unique among the categories under the same parent. */
+  slug: categorySlugSchema,
+  /** Null for a top-level category. Must belong to the same shop. */
+  parentId: z.uuid().nullable(),
+  /** Inactive categories (and what's under them) are hidden from the shop. */
+  active: z.boolean(),
+});
+export type CategoryInput = z.input<typeof categoryInputSchema>;
+export type CategoryInputData = z.output<typeof categoryInputSchema>;
+
+/** A category as returned by the API. */
+export const categorySchema = categoryInputSchema.extend({
+  id: z.uuid(),
+  shopId: z.uuid(),
+  /** Its place among its siblings, from 0. */
+  position: z.number().int().min(0),
+  /** Categories directly under it. */
+  childCount: z.number().int().min(0),
+  /** Products placed directly in it. */
+  productCount: z.number().int().min(0),
+});
+export type Category = z.infer<typeof categorySchema>;
+
+/** A new order for the categories under one parent (null: the top level). */
+export const categoryOrderSchema = z.object({
+  parentId: z.uuid().nullable(),
+  ids: z.array(z.uuid()).max(1000),
+});
+export type CategoryOrderInput = z.infer<typeof categoryOrderSchema>;
