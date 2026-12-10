@@ -99,6 +99,13 @@
       "when": 1796924701669,
       "tag": "0013_shop_domain_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796940737564,
+      "tag": "0014_shop_kontor_id",
+      "breakpoints": true
     }
   ]
 }

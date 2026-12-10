@@ -6,6 +6,7 @@ const valid = {
   name: 'School Store',
   type: 'edu',
   domain: 'school.example.ch',
+  kontorShopId: null,
   paymentMethods: ['stripe', 'invoice'],
 };
 
@@ -25,6 +26,25 @@ describe('shopInputSchema', () => {
   it('still needs the domain key (saving replaces every field)', () => {
     const { domain: _left, ...rest } = valid;
     expect(shopInputSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it.each(['', '   ', null])('takes %j as no Kontor shop id', (id) => {
+    expect(
+      shopInputSchema.parse({ ...valid, kontorShopId: id }).kontorShopId,
+    ).toBeNull();
+  });
+
+  it('keeps any Kontor shop id as text, trimmed', () => {
+    for (const id of ['3ab38157-7269-427c-a9eb-905244c10aaf', 'a12']) {
+      expect(
+        shopInputSchema.parse({ ...valid, kontorShopId: ` ${id} ` })
+          .kontorShopId,
+      ).toBe(id);
+    }
+    expect(
+      shopInputSchema.safeParse({ ...valid, kontorShopId: 'x'.repeat(101) })
+        .success,
+    ).toBe(false);
   });
 
   it('trims and lower-cases the domain', () => {

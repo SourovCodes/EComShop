@@ -155,6 +155,7 @@ function toShop(row: ShopRow): Shop {
     name: row.name,
     type: row.type,
     domain: row.domain,
+    kontorShopId: row.kontorShopId,
     paymentMethods: row.paymentMethods,
     headerVariant: row.headerVariant,
     footerVariant: row.footerVariant,
