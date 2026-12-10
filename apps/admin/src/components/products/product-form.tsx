@@ -151,33 +151,52 @@ export function ProductForm({
   // remounts them after Discard and after a save (which may clean the HTML).
   const [editorsKey, setEditorsKey] = useState(0);
 
+  // Puts edits back on top of the saved values, as unsaved changes.
+  const applyEdits = (edits: Partial<ProductInput>) => {
+    for (const [key, value] of Object.entries(edits)) {
+      form.setFieldValue(key as keyof ProductInput, value as never);
+    }
+  };
+
+  // Edits typed on the new-product page while it was being created: put
+  // back once, on arrival, then the editors remount to show them (after
+  // this render, as an effect mustn't set state synchronously).
+  useEffect(() => {
+    if (!product) return;
+    const edits = takeCarriedEdits(product.id);
+    if (!edits) return;
+    applyEdits(edits);
+    // No cleanup: in development StrictMode runs this twice, and only the
+    // first run finds the edits.
+    setTimeout(() => setEditorsKey((key) => key + 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const submit = async () => {
-    // What is being saved, to tell afterwards whether anything was typed
-    // while the save was under way.
-    const sent = JSON.stringify(form.state.values);
+    // What is being saved, to tell afterwards what was typed while the
+    // save was under way (and only that: the saved product may differ in
+    // other ways, e.g. category links made elsewhere, cleaned HTML).
+    const sent = form.state.values;
     await form.handleSubmit();
     const saved = savedProduct.current;
     savedProduct.current = undefined;
     if (!saved) return;
+    const edits = editsSince(sent, form.state.values);
     if (product) {
       // Stay here, with the saved values as the new starting point.
-      const current = form.state.values;
-      const base = formValues(saved);
-      form.reset(base);
-      if (JSON.stringify(current) === sent) {
-        setEditorsKey((key) => key + 1);
+      form.reset(formValues(saved));
+      if (edits) {
+        // Keep those edits on top, unsaved, and leave the editors alone:
+        // they already show them.
+        applyEdits(edits);
       } else {
-        // Typed meanwhile: keep those edits on top, unsaved (and leave the
-        // editors as they are: they already show them).
-        for (const key of Object.keys(current) as (keyof ProductInput)[]) {
-          if (JSON.stringify(current[key]) !== JSON.stringify(base[key])) {
-            form.setFieldValue(key, current[key] as never);
-          }
-        }
+        setEditorsKey((key) => key + 1);
       }
       toast.success('Product saved');
     } else {
-      // On to the new product's own page, where images can be added.
+      // On to the new product's own page, where images can be added; what
+      // was typed meanwhile comes along, unsaved.
+      if (edits) carryEdits(saved.id, edits);
       markSaved();
       toast.success('Product created');
       await navigate({
@@ -770,6 +789,40 @@ const IS_MAC =
 /** ⌘S on a Mac, Ctrl+S elsewhere: as shown, and for aria-keyshortcuts. */
 const SAVE_KEYS = IS_MAC ? '⌘S' : 'Ctrl+S';
 const SAVE_SHORTCUT = IS_MAC ? 'Meta+S' : 'Control+S';
+
+/**
+ * The top-level fields that changed between two states of the form, or
+ * undefined if none did.
+ */
+function editsSince(
+  before: ProductInput,
+  after: ProductInput,
+): Partial<ProductInput> | undefined {
+  const edits: Partial<ProductInput> = {};
+  let any = false;
+  for (const key of Object.keys(after) as (keyof ProductInput)[]) {
+    // JSON: compares the nested versions and lists by value (a stock
+    // being typed, NaN, compares equal to itself as null).
+    if (JSON.stringify(after[key]) !== JSON.stringify(before[key])) {
+      Object.assign(edits, { [key]: after[key] });
+      any = true;
+    }
+  }
+  return any ? edits : undefined;
+}
+
+// Edits typed while a new product was being created, for its own page.
+let carried: { productId: string; edits: Partial<ProductInput> } | undefined;
+
+function carryEdits(productId: string, edits: Partial<ProductInput>) {
+  carried = { productId, edits };
+}
+
+function takeCarriedEdits(productId: string) {
+  const edits = carried?.productId === productId ? carried.edits : undefined;
+  carried = undefined;
+  return edits;
+}
 
 /** The form's values as a product input (for a reset after saving). */
 function formValues(product: Product): ProductInput {
