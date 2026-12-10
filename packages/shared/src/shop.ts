@@ -54,7 +54,8 @@ export const shopInputSchema = z.object({
     .pipe(domainSchema.nullable()),
   /**
    * The shop's id in Kontor (the CRM), to sync its categories from; any
-   * text Kontor uses. Null (or empty) while it isn't linked.
+   * text Kontor uses. Null (or empty) while it isn't linked. Several shops
+   * may share one.
    */
   kontorShopId: z
     .string()
