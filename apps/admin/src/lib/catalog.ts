@@ -10,7 +10,12 @@ import type {
   ShopInputData,
   ShopPage,
 } from '@ecomshop/shared';
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  type QueryKey,
+  infiniteQueryOptions,
+  queryOptions,
+} from '@tanstack/react-query';
 import {
   type ListSearch,
   listQueryString,
@@ -126,6 +131,23 @@ async function productChanged(product: Product) {
       refetchType: 'all',
     }),
   ]);
+}
+
+/**
+ * Loads a list again from its first page only, dropping the pages after it
+ * (they load again as the list scrolls). Refetching the list itself would
+ * ask for every page it holds, one after another.
+ */
+export async function refetchFromStart(queryKey: QueryKey) {
+  queryClient.setQueryData<InfiniteData<unknown, number>>(
+    queryKey,
+    (data) =>
+      data && {
+        pages: data.pages.slice(0, 1),
+        pageParams: data.pageParams.slice(0, 1),
+      },
+  );
+  await queryClient.refetchQueries({ queryKey, exact: true });
 }
 
 /**
