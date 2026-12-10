@@ -33,6 +33,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { saveProduct } from '@/lib/catalog';
+import { api } from '@/lib/api';
+import { mergeCategoryIds, ProductCategories } from './product-categories';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { Link } from '@tanstack/react-router';
 import { toast } from 'sonner';
@@ -48,6 +50,7 @@ const emptyProduct: ProductInput = {
   prices: { b2c: null, b2b: null, edu: null },
   stock: 0,
   active: false,
+  categoryIds: [],
 };
 
 /** Create a product (no `product`) or edit one. */
@@ -65,6 +68,7 @@ export function ProductForm({ product }: { product?: Product }) {
           prices: product.prices,
           stock: product.stock,
           active: product.active,
+          categoryIds: product.categoryIds,
         }
       : emptyProduct,
     validators: {
@@ -72,7 +76,20 @@ export function ProductForm({ product }: { product?: Product }) {
       // Saving is the last check: the server may still refuse the SKU.
       onSubmitAsync: async ({ value }) => {
         try {
-          await saveProduct(productInputSchema.parse(value), product?.id);
+          const input = productInputSchema.parse(value);
+          if (product) {
+            // Keep links made elsewhere since the page opened (the category
+            // panel saves at once): apply only this form's changes.
+            const current = await api<Product>(
+              `/products/${encodeURIComponent(product.id)}`,
+            );
+            input.categoryIds = mergeCategoryIds(
+              product.categoryIds,
+              input.categoryIds,
+              current.categoryIds,
+            );
+          }
+          await saveProduct(input, product?.id);
           return undefined;
         } catch (error) {
           return isConflict(error)
@@ -427,6 +444,21 @@ export function ProductForm({ product }: { product?: Product }) {
 
             {/* Stays in view at the bottom while the long form scrolls, with
                 a failed save's message, so it shows wherever Save was pressed. */}
+            <FieldSet>
+              <FieldLegend>Categories</FieldLegend>
+              <FieldDescription>
+                Where each shop lists it. Saved with the rest.
+              </FieldDescription>
+              <form.Field name="categoryIds">
+                {(field) => (
+                  <ProductCategories
+                    value={field.state.value}
+                    onChange={(ids) => field.handleChange(ids)}
+                  />
+                )}
+              </form.Field>
+            </FieldSet>
+
             <div className="sticky bottom-0 z-10 -mx-6 space-y-2 border-t bg-background/95 px-6 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
               <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
                 {(error) => <FormError error={error} />}

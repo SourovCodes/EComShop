@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
 import { ProductImages } from '@/components/products/product-images';
 import { loadOrNotFound, productQuery } from '@/lib/catalog';
+import { loadAllCategories } from '@/lib/categories';
 import { productImagesQuery } from '@/lib/product-images';
 import { queryClient } from '@/lib/query-client';
 
@@ -24,6 +25,8 @@ export const Route = createFileRoute('/_app/products/$productId')({
           ...productImagesQuery(params.productId),
           staleTime: 0,
         }),
+        // For the Categories card.
+        loadAllCategories(),
       ]);
       return product;
     }),

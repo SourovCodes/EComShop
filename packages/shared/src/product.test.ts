@@ -15,14 +15,44 @@ const valid = {
   prices: { b2c: 1290, b2b: 990, edu: 850 },
   stock: 240,
   active: false,
+  categoryIds: [] as string[],
 };
 
 describe('productInputSchema', () => {
+  it('takes category ids once each', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    expect(
+      productInputSchema.parse({ ...valid, categoryIds: [id] }).categoryIds,
+    ).toEqual([id]);
+    expect(
+      productInputSchema.safeParse({ ...valid, categoryIds: [id, id] }).success,
+    ).toBe(false);
+    expect(
+      productInputSchema.safeParse({ ...valid, categoryIds: ['nope'] }).success,
+    ).toBe(false);
+    // The same id in two spellings counts as one.
+    expect(
+      productInputSchema.safeParse({
+        ...valid,
+        categoryIds: [id, id.toUpperCase()],
+      }).success,
+    ).toBe(false);
+    expect(
+      productInputSchema.parse({ ...valid, categoryIds: [id.toUpperCase()] })
+        .categoryIds,
+    ).toEqual([id]);
+  });
+
   it('accepts a valid product with only the B2C title', () => {
     expect(productInputSchema.parse(valid)).toEqual(valid);
   });
 
-  it.each(['shortDescription', 'longDescription', 'active'] as const)(
+  it.each([
+    'shortDescription',
+    'longDescription',
+    'active',
+    'categoryIds',
+  ] as const)(
     'refuses a product without %s (saving replaces every field)',
     (key) => {
       const { [key]: _left, ...rest } = valid;

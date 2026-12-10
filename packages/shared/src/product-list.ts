@@ -60,7 +60,7 @@ export type ProductListQueryData = z.output<typeof productListQuerySchema>;
  * main image's thumbnail (null without images).
  */
 export const productListItemSchema = productSchema
-  .omit({ shortDescription: true, longDescription: true })
+  .omit({ shortDescription: true, longDescription: true, categoryIds: true })
   .extend({ thumbnailUrl: z.url().nullable() });
 export type ProductListItem = z.infer<typeof productListItemSchema>;
 
