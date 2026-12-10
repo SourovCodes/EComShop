@@ -227,6 +227,9 @@ export function ProductForm({
   return (
     <form
       noValidate
+      // A faint grey page under white cards (the layout pads main by 6;
+      // the top bar is 3.5rem), so the two columns read as groups.
+      className="-m-6 min-h-[calc(100svh-3.5rem)] bg-muted/60 p-6"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -238,7 +241,7 @@ export function ProductForm({
             {/* The title and the actions stay in view while the page scrolls,
                 with a failed save's message under them. */}
             <div className="sticky top-0 z-20 -mx-6 -mt-6 mb-6 border-b bg-background/95 px-6 py-4 backdrop-blur supports-backdrop-filter:bg-background/80">
-              <div className="mx-auto flex max-w-6xl flex-col gap-2">
+              <div className="mx-auto flex max-w-6xl flex-col gap-2 2xl:max-w-7xl">
                 <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
                   <div className="min-w-0 space-y-1">
                     <h1 className="truncate text-2xl font-semibold tracking-tight">
@@ -319,7 +322,7 @@ export function ProductForm({
 
             {/* Left: what customers read and see. Right: how and where it
                 sells. One column below xl, the right one after the left. */}
-            <div className="mx-auto grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="mx-auto grid max-w-6xl items-start 2xl:max-w-7xl gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
               <div className="min-w-0 space-y-6">
                 <Card>
                   <ShallowSubscribe
@@ -676,8 +679,11 @@ export function ProductForm({
                                 aria-invalid={errors.length > 0}
                               />
                               <FieldDescription>
-                                Letters, digits, dashes and underscores, e.g.
-                                NB-A5_DOT.
+                                Letters, digits, dashes and underscores, e.g.{' '}
+                                <span className="whitespace-nowrap">
+                                  NB-A5_DOT
+                                </span>
+                                .
                               </FieldDescription>
                               <FieldError errors={errors} />
                             </Field>
