@@ -16,6 +16,7 @@ import {
   infiniteQueryOptions,
   queryOptions,
 } from '@tanstack/react-query';
+import { SHOP_TYPES, type ShopType } from '@ecomshop/shared/constants';
 import {
   type ListSearch,
   listQueryString,
@@ -43,6 +44,24 @@ export const shopCountQuery = () =>
   queryOptions({
     queryKey: ['shops', 'count'],
     queryFn: async () => (await api<ShopPage>('/shops?limit=1')).total,
+  });
+
+/**
+ * How many shops there are of each type, for a product's "Can it be
+ * bought?" card: each type's list total.
+ */
+export const shopTypeCountsQuery = () =>
+  queryOptions({
+    queryKey: ['shops', 'type-counts'],
+    queryFn: async (): Promise<Record<ShopType, number>> => {
+      const [b2c, b2b, edu] = await Promise.all(
+        SHOP_TYPES.map(
+          async (type) =>
+            (await api<ShopPage>(`/shops?type=${type}&limit=1`)).total,
+        ),
+      );
+      return { b2c, b2b, edu };
+    },
   });
 
 export const shopQuery = (id: string) =>
@@ -120,6 +139,8 @@ async function shopChanged(shop: Shop) {
       queryKey: ['shops', 'choices'],
       refetchType: 'all',
     }),
+    // A new shop, or one whose type changed, changes these.
+    queryClient.invalidateQueries({ queryKey: ['shops', 'type-counts'] }),
   ]);
 }
 

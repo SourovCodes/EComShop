@@ -4,7 +4,11 @@ import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
 import { ProductImages } from '@/components/products/product-images';
-import { loadOrNotFound, productQuery } from '@/lib/catalog';
+import {
+  loadOrNotFound,
+  productQuery,
+  shopTypeCountsQuery,
+} from '@/lib/catalog';
 import { loadAllCategories } from '@/lib/categories';
 import { productImagesQuery } from '@/lib/product-images';
 import { queryClient } from '@/lib/query-client';
@@ -27,6 +31,8 @@ export const Route = createFileRoute('/_app/products/$productId')({
         }),
         // For the Categories card.
         loadAllCategories(),
+        // For "Can it be bought?".
+        queryClient.ensureQueryData(shopTypeCountsQuery()),
       ]);
       return product;
     }),
@@ -51,19 +57,14 @@ function EditProductPage() {
   const { productId } = Route.useParams();
   const { data: product } = useSuspenseQuery(productQuery(productId));
 
+  // key: start fresh if the URL switches to another product.
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={productText(product, 'b2c').name}
-        description={
-          <>
-            <span className="font-mono">{product.sku}</span>
-          </>
-        }
-      />
-      {/* key: start fresh if the URL switches to another product */}
-      <ProductImages key={`images-${product.id}`} productId={product.id} />
-      <ProductForm key={product.id} product={product} />
-    </div>
+    <ProductForm
+      key={product.id}
+      product={product}
+      images={
+        <ProductImages key={`images-${product.id}`} productId={product.id} />
+      }
+    />
   );
 }

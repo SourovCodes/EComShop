@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useSuspenseQuery } from '@tanstack/react-query';
+import { InfoIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useForm, useStore } from '@tanstack/react-form';
 import { useNavigate } from '@tanstack/react-router';
 import {
@@ -6,6 +9,7 @@ import {
   type Product,
   type ProductInput,
   productInputSchema,
+  productText,
   SHORT_DESCRIPTION_MAX_TEXT,
 } from '@ecomshop/shared';
 import {
@@ -19,7 +23,15 @@ import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { PriceInput } from '@/components/forms/price-input';
 import { RichTextEditor } from '@/components/forms/rich-text-editor';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import {
   Field,
@@ -27,19 +39,22 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { saveProduct } from '@/lib/catalog';
+import { saveProduct, shopTypeCountsQuery } from '@/lib/catalog';
 import { api } from '@/lib/api';
 import { mergeCategoryIds } from './category-ids';
 import { ProductCategories } from './product-categories';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
-import { Link } from '@tanstack/react-router';
 import { toast } from 'sonner';
-import { lastListSearch } from '@/components/products/product-list';
+import { LOW_STOCK } from '@ecomshop/shared';
+import {
+  buyableShops,
+  SELL_STATE_LABELS,
+  type SellState,
+  sellStates,
+} from './sell-state';
 
 const noText = { b2c: '', b2b: '', edu: '' };
 
@@ -54,10 +69,22 @@ const emptyProduct: ProductInput = {
   categoryIds: [],
 };
 
-/** Create a product (no `product`) or edit one. */
-export function ProductForm({ product }: { product?: Product }) {
+/**
+ * Create a product (no `product`) or edit one: the whole page, with its
+ * title and actions in a bar that stays in view. `images` goes in the left
+ * column, under the texts (it saves on its own).
+ */
+export function ProductForm({
+  product,
+  images,
+}: {
+  product?: Product;
+  images: ReactNode;
+}) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<ShopType>('b2c');
+  // What the last save returned, for after handleSubmit.
+  const savedProduct = useRef<Product | undefined>(undefined);
 
   const form = useForm({
     defaultValues: product
@@ -90,7 +117,7 @@ export function ProductForm({ product }: { product?: Product }) {
               current.categoryIds,
             );
           }
-          await saveProduct(input, product?.id);
+          savedProduct.current = await saveProduct(input, product?.id);
           return undefined;
         } catch (error) {
           return isConflict(error)
@@ -115,385 +142,875 @@ export function ProductForm({ product }: { product?: Product }) {
         field?.focus({ preventScroll: true });
       });
     },
-    onSubmit: async () => {
-      markSaved();
-      toast.success(product ? 'Product saved' : 'Product created');
-      await navigate({ to: '/products', search: lastListSearch() });
-    },
   });
 
   const { markSaved } = useLeaveGuard(() => form.state.isDirty);
+  const { data: shopCounts } = useSuspenseQuery(shopTypeCountsQuery());
+
+  // The editors don't follow outside changes to their value: a new key
+  // remounts them after Discard and after a save (which may clean the HTML).
+  const [editorsKey, setEditorsKey] = useState(0);
+
+  // Puts edits back on top of the saved values, as unsaved changes.
+  const applyEdits = (edits: Partial<ProductInput>) => {
+    for (const [key, value] of Object.entries(edits)) {
+      form.setFieldValue(key as keyof ProductInput, value as never);
+    }
+  };
+
+  // Edits typed on the new-product page while it was being created: put
+  // back once, on arrival, then the editors remount to show them (after
+  // this render, as an effect mustn't set state synchronously).
+  useEffect(() => {
+    if (!product) return;
+    const edits = takeCarriedEdits(product.id);
+    if (!edits) return;
+    applyEdits(edits);
+    // No cleanup: in development StrictMode runs this twice, and only the
+    // first run finds the edits.
+    setTimeout(() => setEditorsKey((key) => key + 1));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submit = async () => {
+    // What is being saved, to tell afterwards what was typed while the
+    // save was under way (and only that: the saved product may differ in
+    // other ways, e.g. category links made elsewhere, cleaned HTML).
+    const sent = form.state.values;
+    await form.handleSubmit();
+    const saved = savedProduct.current;
+    savedProduct.current = undefined;
+    if (!saved) return;
+    const edits = editsSince(sent, form.state.values);
+    if (product) {
+      // Stay here, with the saved values as the new starting point.
+      form.reset(formValues(saved));
+      if (edits) {
+        // Keep those edits on top, unsaved, and leave the editors alone:
+        // they already show them.
+        applyEdits(edits);
+      } else {
+        setEditorsKey((key) => key + 1);
+      }
+      toast.success('Product saved');
+    } else {
+      // On to the new product's own page, where images can be added; what
+      // was typed meanwhile comes along, unsaved.
+      if (edits) carryEdits(saved.id, edits);
+      markSaved();
+      toast.success('Product created');
+      await navigate({
+        to: '/products/$productId',
+        params: { productId: saved.id },
+      });
+    }
+  };
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+
+  // ⌘S (Ctrl+S elsewhere) saves, as in other apps.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 's'
+      ) {
+        // Never the browser's own Save dialog.
+        event.preventDefault();
+        if (form.state.isSubmitting) return;
+        // Like the Save button: nothing to save on an unchanged product.
+        if (product && !form.state.isDirty) return;
+        // A side panel (an image's alt text) has its own Save.
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[role="dialog"]')
+        ) {
+          return;
+        }
+        void submitRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [form, product]);
+
+  const discard = () => {
+    form.reset();
+    setEditorsKey((key) => key + 1);
+  };
+
   return (
     <form
       noValidate
-      className="max-w-2xl"
+      // A faint grey page under white cards (the layout pads main by 6;
+      // the top bar is 3.5rem), so the two columns read as groups.
+      className="-m-6 min-h-[calc(100svh-3.5rem)] bg-muted/60 p-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void form.handleSubmit();
+        void submit();
       }}
     >
       <form.Subscribe selector={(state) => state.submissionAttempts > 0}>
         {(submitted) => (
-          <FieldGroup>
-            {/* A taken SKU is reported by the server on save (409). */}
-            <form.Field name="sku">
-              {(field) => {
-                const errors = visibleErrors(field.state.meta, submitted);
-                return (
-                  <Field data-invalid={errors.length > 0}>
-                    <FieldLabel htmlFor={field.name}>SKU</FieldLabel>
-                    <Input
-                      id={field.name}
-                      className="font-mono uppercase"
-                      autoComplete="off"
-                      value={field.state.value}
-                      onChange={(event) =>
-                        field.handleChange(event.target.value)
+          <>
+            {/* The title and the actions stay in view while the page scrolls,
+                with a failed save's message under them. */}
+            <div className="sticky top-0 z-20 -mx-6 -mt-6 mb-6 border-b bg-background/95 px-6 py-4 backdrop-blur supports-backdrop-filter:bg-background/80">
+              <div className="mx-auto flex max-w-6xl flex-col gap-2 2xl:max-w-7xl">
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                  <div className="min-w-0 space-y-1">
+                    <h1 className="truncate text-2xl font-semibold tracking-tight">
+                      {product
+                        ? productText(product, 'b2c').name
+                        : 'New product'}
+                    </h1>
+                    <ShallowSubscribe
+                      store={form.store}
+                      selector={(state: typeof form.state) =>
+                        sellInputs(state.values)
                       }
-                      onBlur={field.handleBlur}
-                      aria-invalid={errors.length > 0}
-                    />
-                    <FieldDescription>
-                      Letters, digits, dashes and underscores, e.g. NB-A5_DOT.
-                    </FieldDescription>
-                    <FieldError errors={errors} />
-                  </Field>
-                );
-              }}
-            </form.Field>
-
-            <FieldSet>
-              <FieldLegend>Title and descriptions</FieldLegend>
-              <FieldDescription>
-                One version per shop type, with a title in at least one. A field
-                left empty shows the first filled version: B2C, then B2B, then
-                Edu.
-              </FieldDescription>
-              <ShallowSubscribe
-                // Only what the tabs show, as flat values compared one by
-                // one: this part re-renders when one of them changes, not
-                // on every key typed anywhere in the form.
-                store={form.store}
-                selector={(state: typeof form.state) => {
-                  const shown = state.submissionAttempts > 0;
-                  const { name, shortDescription, longDescription } =
-                    state.values;
-                  return {
-                    // What an empty field shows instead.
-                    shownName: firstFilled(name),
-                    shortFrom: firstFilledType(shortDescription),
-                    longFrom: firstFilledType(longDescription),
-                    b2cInvalid: showsError(state.fieldMeta, 'b2c', shown),
-                    b2bInvalid: showsError(state.fieldMeta, 'b2b', shown),
-                    eduInvalid: showsError(state.fieldMeta, 'edu', shown),
-                    b2bOwn: hasOwnText(state.values, 'b2b'),
-                    eduOwn: hasOwnText(state.values, 'edu'),
-                  };
-                }}
-              >
-                {(tabState) => (
-                  <Tabs
-                    value={tab}
-                    onValueChange={(next) => setTab(next as ShopType)}
-                  >
-                    <TabsList>
-                      {SHOP_TYPES.map((type) => (
-                        <TabsTrigger key={type} value={type}>
-                          {SHOP_TYPE_LABELS[type]}
-                          {tabState[`${type}Invalid`] ? (
-                            <>
-                              <span aria-hidden className="text-destructive">
-                                !
-                              </span>
-                              <span className="sr-only">, has errors</span>
-                            </>
-                          ) : (
-                            // B2C is what empty fields show first, so only
-                            // B2B and Edu get the "own text" dot.
-                            type !== 'b2c' &&
-                            tabState[`${type}Own`] && (
-                              <>
-                                <span
-                                  aria-hidden
-                                  className="size-1.5 rounded-full bg-primary"
-                                />
-                                <span className="sr-only">
-                                  , has its own text
-                                </span>
-                              </>
-                            )
+                    >
+                      {(inputs) => (
+                        <ProductSummary
+                          sku={product?.sku}
+                          active={inputs.active}
+                          counts={buyableShops(
+                            sellStates(fromSellInputs(inputs)),
+                            shopCounts,
                           )}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                    {SHOP_TYPES.map((type) => (
-                      <TabsContent
-                        key={type}
-                        value={type}
-                        // Hidden versions stay mounted, so the form keeps
-                        // checking their fields (and marks their tab).
-                        keepMounted
-                        className="pt-2 [&[hidden]]:hidden"
-                      >
-                        <FieldGroup>
-                          <form.Field name={`name.${type}`}>
-                            {(field) => {
-                              const errors = visibleErrors(
-                                field.state.meta,
-                                submitted,
-                              );
-                              return (
-                                <Field data-invalid={errors.length > 0}>
-                                  <FieldLabel htmlFor={field.name}>
-                                    Title
-                                  </FieldLabel>
-                                  <Input
-                                    id={field.name}
-                                    value={field.state.value}
-                                    placeholder={tabState.shownName}
-                                    onChange={(event) =>
-                                      field.handleChange(event.target.value)
-                                    }
-                                    onBlur={field.handleBlur}
-                                    aria-invalid={errors.length > 0}
-                                  />
-                                  <FieldError errors={errors} />
-                                </Field>
-                              );
-                            }}
-                          </form.Field>
-
-                          <form.Field name={`shortDescription.${type}`}>
-                            {(field) => {
-                              const errors = visibleErrors(
-                                field.state.meta,
-                                submitted,
-                              );
-                              return (
-                                <Field data-invalid={errors.length > 0}>
-                                  <FieldLabel
-                                    id={`${field.name}-label`}
-                                    onClick={() =>
-                                      document
-                                        .getElementById(field.name)
-                                        ?.focus()
-                                    }
-                                  >
-                                    Short description
-                                  </FieldLabel>
-                                  <RichTextEditor
-                                    id={field.name}
-                                    labelId={`${field.name}-label`}
-                                    size="small"
-                                    value={field.state.value}
-                                    onChange={field.handleChange}
-                                    onBlur={field.handleBlur}
-                                    invalid={errors.length > 0}
-                                  />
-                                  <FieldDescription>
-                                    For product lists, up to{' '}
-                                    {SHORT_DESCRIPTION_MAX_TEXT} characters (
-                                    {htmlTextLength(field.state.value)} used).
-                                    <FallbackNote
-                                      empty={field.state.value === ''}
-                                      from={tabState.shortFrom}
-                                    />
-                                  </FieldDescription>
-                                  <FieldError errors={errors} />
-                                </Field>
-                              );
-                            }}
-                          </form.Field>
-
-                          <form.Field name={`longDescription.${type}`}>
-                            {(field) => {
-                              const errors = visibleErrors(
-                                field.state.meta,
-                                submitted,
-                              );
-                              return (
-                                <Field data-invalid={errors.length > 0}>
-                                  {/* A label can't focus the editor (it's no form control), so
-                                      a click does it instead; screen readers get the name
-                                      through aria-labelledby. */}
-                                  <FieldLabel
-                                    id={`${field.name}-label`}
-                                    onClick={() =>
-                                      document
-                                        .getElementById(field.name)
-                                        ?.focus()
-                                    }
-                                  >
-                                    Long description
-                                  </FieldLabel>
-                                  <RichTextEditor
-                                    id={field.name}
-                                    labelId={`${field.name}-label`}
-                                    value={field.state.value}
-                                    onChange={field.handleChange}
-                                    onBlur={field.handleBlur}
-                                    invalid={errors.length > 0}
-                                  />
-                                  <FieldDescription>
-                                    Shown on the product page.
-                                    <FallbackNote
-                                      empty={field.state.value === ''}
-                                      from={tabState.longFrom}
-                                    />
-                                  </FieldDescription>
-                                  <FieldError errors={errors} />
-                                </Field>
-                              );
-                            }}
-                          </form.Field>
-                        </FieldGroup>
-                      </TabsContent>
-                    ))}
-                  </Tabs>
-                )}
-              </ShallowSubscribe>
-            </FieldSet>
-
-            <FieldSet>
-              <FieldLegend>Prices</FieldLegend>
-              <FieldDescription>
-                Each shop sells at the price for its type. Left empty, shops of
-                that type show the product, but it can&rsquo;t be bought.
-              </FieldDescription>
-              <div className="grid gap-4 sm:grid-cols-3">
-                {SHOP_TYPES.map((type) => (
-                  <form.Field key={type} name={`prices.${type}`}>
-                    {(field) => {
-                      const errors = visibleErrors(field.state.meta, submitted);
-                      return (
-                        <Field data-invalid={errors.length > 0}>
-                          <FieldLabel htmlFor={field.name}>
-                            {SHOP_TYPE_LABELS[type]}{' '}
-                            <span className="font-normal text-muted-foreground">
-                              {PRICES_INCLUDE_VAT[type]
-                                ? 'incl. VAT'
-                                : 'excl. VAT'}
+                        />
+                      )}
+                    </ShallowSubscribe>
+                  </div>
+                  <ShallowSubscribe
+                    store={form.store}
+                    selector={(state: typeof form.state) => ({
+                      isDirty: state.isDirty,
+                      isSubmitting: state.isSubmitting,
+                    })}
+                  >
+                    {({ isDirty, isSubmitting }) => (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isDirty && (
+                          <>
+                            <span className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
+                              <span
+                                aria-hidden
+                                className="size-2 rounded-full bg-amber-500"
+                              />
+                              Unsaved changes
                             </span>
-                          </FieldLabel>
-                          <PriceInput
-                            id={field.name}
-                            value={field.state.value}
-                            invalid={errors.length > 0}
-                            onChange={field.handleChange}
-                            onBlur={field.handleBlur}
-                          />
-                          <FieldError errors={errors} />
-                        </Field>
-                      );
-                    }}
-                  </form.Field>
-                ))}
-              </div>
-            </FieldSet>
-
-            <form.Field name="stock">
-              {(field) => {
-                const errors = visibleErrors(field.state.meta, submitted);
-                return (
-                  <Field data-invalid={errors.length > 0} className="max-w-40">
-                    <FieldLabel htmlFor={field.name}>Stock</FieldLabel>
-                    <Input
-                      id={field.name}
-                      type="number"
-                      min={0}
-                      step={1}
-                      className="tabular-nums"
-                      // Stop the mouse wheel from changing the number while scrolling.
-                      onWheel={(event) => event.currentTarget.blur()}
-                      value={
-                        Number.isNaN(field.state.value) ? '' : field.state.value
-                      }
-                      onChange={(event) =>
-                        field.handleChange(
-                          event.target.value === ''
-                            ? Number.NaN
-                            : event.target.valueAsNumber,
-                        )
-                      }
-                      onBlur={field.handleBlur}
-                      aria-invalid={errors.length > 0}
-                    />
-                    <FieldDescription>Shared by all shops.</FieldDescription>
-                    <FieldError errors={errors} />
-                  </Field>
-                );
-              }}
-            </form.Field>
-
-            <form.Field name="active">
-              {(field) => (
-                <Field orientation="horizontal">
-                  <Switch
-                    id={field.name}
-                    checked={field.state.value}
-                    onCheckedChange={(checked) => field.handleChange(checked)}
-                  />
-                  <FieldLabel htmlFor={field.name} className="font-normal">
-                    Active
-                    <span className="text-muted-foreground">
-                      (sold in every shop)
-                    </span>
-                  </FieldLabel>
-                </Field>
-              )}
-            </form.Field>
-
-            {/* Stays in view at the bottom while the long form scrolls, with
-                a failed save's message, so it shows wherever Save was pressed. */}
-            <FieldSet>
-              <FieldLegend>Categories</FieldLegend>
-              <FieldDescription>
-                Where each shop lists it. Saved with the rest.
-              </FieldDescription>
-              <form.Field name="categoryIds">
-                {(field) => (
-                  <ProductCategories
-                    value={field.state.value}
-                    onChange={(ids) => field.handleChange(ids)}
-                  />
-                )}
-              </form.Field>
-            </FieldSet>
-
-            <div className="sticky bottom-0 z-10 -mx-6 space-y-2 border-t bg-background/95 px-6 py-3 backdrop-blur supports-backdrop-filter:bg-background/80">
-              <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
-                {(error) => <FormError error={error} />}
-              </form.Subscribe>
-              <div className="flex gap-2">
-                <form.Subscribe selector={(state) => state.isSubmitting}>
-                  {(isSubmitting) => (
-                    <Button type="submit" disabled={isSubmitting}>
-                      {product ? 'Save changes' : 'Create product'}
-                    </Button>
-                  )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={isSubmitting}
+                              onClick={discard}
+                            >
+                              Discard
+                            </Button>
+                          </>
+                        )}
+                        <Button
+                          type="submit"
+                          // Nothing to save yet on an existing product.
+                          disabled={isSubmitting || (product && !isDirty)}
+                          title={`Save (${SAVE_KEYS})`}
+                          aria-keyshortcuts={SAVE_SHORTCUT}
+                        >
+                          {product ? 'Save changes' : 'Create product'}
+                          <kbd
+                            aria-hidden
+                            className="ml-1 rounded bg-primary-foreground/15 px-1.5 font-mono text-[11px] font-normal"
+                          >
+                            {SAVE_KEYS}
+                          </kbd>
+                        </Button>
+                      </div>
+                    )}
+                  </ShallowSubscribe>
+                </div>
+                <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+                  {(error) => <FormError error={error} />}
                 </form.Subscribe>
-                <Link
-                  to="/products"
-                  search={lastListSearch()}
-                  className={buttonVariants({ variant: 'outline' })}
-                >
-                  Cancel
-                </Link>
               </div>
             </div>
-          </FieldGroup>
+
+            {/* Left: what customers read and see. Right: how and where it
+                sells. One column below xl, the right one after the left. */}
+            <div className="mx-auto grid max-w-6xl items-start 2xl:max-w-7xl gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+              <div className="min-w-0 space-y-6">
+                <Card>
+                  <ShallowSubscribe
+                    // Only what the tabs show, as flat values compared one by
+                    // one: this part re-renders when one of them changes, not
+                    // on every key typed anywhere in the form.
+                    store={form.store}
+                    selector={(state: typeof form.state) => {
+                      const shown = state.submissionAttempts > 0;
+                      const { name, shortDescription, longDescription } =
+                        state.values;
+                      return {
+                        // What an empty field shows instead.
+                        shownName: firstFilled(name),
+                        nameFrom: firstFilledType(name),
+                        shortFrom: firstFilledType(shortDescription),
+                        longFrom: firstFilledType(longDescription),
+                        b2cInvalid: showsError(state.fieldMeta, 'b2c', shown),
+                        b2bInvalid: showsError(state.fieldMeta, 'b2b', shown),
+                        eduInvalid: showsError(state.fieldMeta, 'edu', shown),
+                        b2cOwn: hasOwnText(state.values, 'b2c'),
+                        b2bOwn: hasOwnText(state.values, 'b2b'),
+                        eduOwn: hasOwnText(state.values, 'edu'),
+                      };
+                    }}
+                  >
+                    {(tabState) => (
+                      <Tabs
+                        key={editorsKey}
+                        value={tab}
+                        onValueChange={(next) => setTab(next as ShopType)}
+                        className="gap-4"
+                      >
+                        <CardHeader>
+                          <CardTitle>Title and descriptions</CardTitle>
+                          <CardDescription>
+                            One version per shop type, with a title in at least
+                            one. An empty field shows the first filled version:
+                            B2C, then B2B, then Edu.
+                          </CardDescription>
+                          <CardAction>
+                            <TabsList aria-label="Shop type">
+                              {SHOP_TYPES.map((type) => {
+                                // The version an empty one falls back to.
+                                const sources = tabState[`${type}Own`]
+                                  ? []
+                                  : fallbackSources(tabState);
+                                const from =
+                                  sources.length === 1
+                                    ? SHOP_TYPE_LABELS[sources[0]]
+                                    : sources.length > 1
+                                      ? 'others'
+                                      : undefined;
+                                return (
+                                  <TabsTrigger key={type} value={type}>
+                                    {SHOP_TYPE_LABELS[type]}
+                                    {tabState[`${type}Invalid`] ? (
+                                      <>
+                                        <span
+                                          aria-hidden
+                                          className="text-destructive"
+                                        >
+                                          !
+                                        </span>
+                                        <span className="sr-only">
+                                          , has errors
+                                        </span>
+                                      </>
+                                    ) : (
+                                      from && (
+                                        <span className="text-xs font-normal text-muted-foreground">
+                                          uses {from}
+                                        </span>
+                                      )
+                                    )}
+                                  </TabsTrigger>
+                                );
+                              })}
+                            </TabsList>
+                          </CardAction>
+                        </CardHeader>
+                        <CardContent>
+                          {SHOP_TYPES.map((type) => (
+                            <TabsContent
+                              key={type}
+                              value={type}
+                              // Hidden versions stay mounted, so the form keeps
+                              // checking their fields (and marks their tab).
+                              keepMounted
+                              className="[&[hidden]]:hidden"
+                            >
+                              <FieldGroup>
+                                {!tabState[`${type}Own`] &&
+                                  fallbackSources(tabState).length > 0 && (
+                                    <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+                                      <InfoIcon
+                                        aria-hidden
+                                        className="mt-0.5 size-4 shrink-0"
+                                      />
+                                      <span>
+                                        {SHOP_TYPE_LABELS[type]} shops show{' '}
+                                        {fallbackSources(tabState).length === 1
+                                          ? `the ${SHOP_TYPE_LABELS[fallbackSources(tabState)[0]]} text`
+                                          : 'the first filled version of each field'}
+                                        . Type in a field to give{' '}
+                                        {SHOP_TYPE_LABELS[type]} its own.
+                                      </span>
+                                    </p>
+                                  )}
+                                <form.Field name={`name.${type}`}>
+                                  {(field) => {
+                                    const errors = visibleErrors(
+                                      field.state.meta,
+                                      submitted,
+                                    );
+                                    return (
+                                      <Field data-invalid={errors.length > 0}>
+                                        <FieldLabel htmlFor={field.name}>
+                                          Title
+                                        </FieldLabel>
+                                        <Input
+                                          id={field.name}
+                                          value={field.state.value}
+                                          placeholder={tabState.shownName}
+                                          onChange={(event) =>
+                                            field.handleChange(
+                                              event.target.value,
+                                            )
+                                          }
+                                          onBlur={field.handleBlur}
+                                          aria-invalid={errors.length > 0}
+                                        />
+                                        <FieldError errors={errors} />
+                                      </Field>
+                                    );
+                                  }}
+                                </form.Field>
+
+                                <form.Field name={`shortDescription.${type}`}>
+                                  {(field) => {
+                                    const errors = visibleErrors(
+                                      field.state.meta,
+                                      submitted,
+                                    );
+                                    return (
+                                      <Field data-invalid={errors.length > 0}>
+                                        <FieldLabel
+                                          id={`${field.name}-label`}
+                                          onClick={() =>
+                                            document
+                                              .getElementById(field.name)
+                                              ?.focus()
+                                          }
+                                        >
+                                          Short description
+                                        </FieldLabel>
+                                        <RichTextEditor
+                                          id={field.name}
+                                          labelId={`${field.name}-label`}
+                                          size="small"
+                                          value={field.state.value}
+                                          onChange={field.handleChange}
+                                          onBlur={field.handleBlur}
+                                          invalid={errors.length > 0}
+                                        />
+                                        <FieldDescription className="flex flex-wrap justify-between gap-x-4">
+                                          <span>
+                                            Shown in product lists.
+                                            <FallbackNote
+                                              empty={field.state.value === ''}
+                                              from={tabState.shortFrom}
+                                            />
+                                          </span>
+                                          <span className="tabular-nums">
+                                            {htmlTextLength(field.state.value)}{' '}
+                                            / {SHORT_DESCRIPTION_MAX_TEXT}
+                                          </span>
+                                        </FieldDescription>
+                                        <FieldError errors={errors} />
+                                      </Field>
+                                    );
+                                  }}
+                                </form.Field>
+
+                                <form.Field name={`longDescription.${type}`}>
+                                  {(field) => {
+                                    const errors = visibleErrors(
+                                      field.state.meta,
+                                      submitted,
+                                    );
+                                    return (
+                                      <Field data-invalid={errors.length > 0}>
+                                        {/* A label can't focus the editor (it's no form control), so
+                                            a click does it instead; screen readers get the name
+                                            through aria-labelledby. */}
+                                        <FieldLabel
+                                          id={`${field.name}-label`}
+                                          onClick={() =>
+                                            document
+                                              .getElementById(field.name)
+                                              ?.focus()
+                                          }
+                                        >
+                                          Long description
+                                        </FieldLabel>
+                                        <RichTextEditor
+                                          id={field.name}
+                                          labelId={`${field.name}-label`}
+                                          value={field.state.value}
+                                          onChange={field.handleChange}
+                                          onBlur={field.handleBlur}
+                                          invalid={errors.length > 0}
+                                        />
+                                        <FieldDescription>
+                                          Shown on the product page.
+                                          <FallbackNote
+                                            empty={field.state.value === ''}
+                                            from={tabState.longFrom}
+                                          />
+                                        </FieldDescription>
+                                        <FieldError errors={errors} />
+                                      </Field>
+                                    );
+                                  }}
+                                </form.Field>
+                              </FieldGroup>
+                            </TabsContent>
+                          ))}
+                        </CardContent>
+                      </Tabs>
+                    )}
+                  </ShallowSubscribe>
+                </Card>
+
+                {images}
+              </div>
+
+              <div className="min-w-0 space-y-6">
+                <Card>
+                  <form.Field name="active">
+                    {(field) => (
+                      <CardHeader>
+                        <CardTitle>
+                          <label htmlFor={field.name}>Active</label>
+                        </CardTitle>
+                        <CardDescription>
+                          Listed in every shop. Turn it off to hide it
+                          everywhere.
+                        </CardDescription>
+                        <CardAction>
+                          <Switch
+                            id={field.name}
+                            checked={field.state.value}
+                            onCheckedChange={(checked) =>
+                              field.handleChange(checked)
+                            }
+                          />
+                        </CardAction>
+                      </CardHeader>
+                    )}
+                  </form.Field>
+                  <CardContent className="border-t pt-4">
+                    <ShallowSubscribe
+                      store={form.store}
+                      selector={(state: typeof form.state) =>
+                        sellInputs(state.values)
+                      }
+                    >
+                      {(inputs) => (
+                        <SellList
+                          states={sellStates(fromSellInputs(inputs))}
+                          counts={shopCounts}
+                        />
+                      )}
+                    </ShallowSubscribe>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Prices</CardTitle>
+                    <CardDescription>
+                      Each shop sells at the price for its type.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <FieldGroup className="gap-4">
+                      {SHOP_TYPES.map((type) => (
+                        <form.Field key={type} name={`prices.${type}`}>
+                          {(field) => {
+                            const errors = visibleErrors(
+                              field.state.meta,
+                              submitted,
+                            );
+                            return (
+                              <Field data-invalid={errors.length > 0}>
+                                <div className="flex items-center justify-between gap-4">
+                                  <FieldLabel
+                                    htmlFor={field.name}
+                                    className="flex-col items-start gap-0"
+                                  >
+                                    {SHOP_TYPE_LABELS[type]}
+                                    <span className="text-xs font-normal text-muted-foreground">
+                                      {PRICES_INCLUDE_VAT[type]
+                                        ? 'incl. VAT'
+                                        : 'excl. VAT'}
+                                    </span>
+                                  </FieldLabel>
+                                  <div className="w-40 shrink-0">
+                                    <PriceInput
+                                      id={field.name}
+                                      value={field.state.value}
+                                      invalid={errors.length > 0}
+                                      onChange={field.handleChange}
+                                      onBlur={field.handleBlur}
+                                    />
+                                  </div>
+                                </div>
+                                <FieldError errors={errors} />
+                              </Field>
+                            );
+                          }}
+                        </form.Field>
+                      ))}
+                    </FieldGroup>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Inventory</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <FieldGroup className="gap-4">
+                      {/* A taken SKU is reported by the server on save (409). */}
+                      <form.Field name="sku">
+                        {(field) => {
+                          const errors = visibleErrors(
+                            field.state.meta,
+                            submitted,
+                          );
+                          return (
+                            <Field data-invalid={errors.length > 0}>
+                              <FieldLabel htmlFor={field.name}>SKU</FieldLabel>
+                              <Input
+                                id={field.name}
+                                className="font-mono uppercase"
+                                autoComplete="off"
+                                value={field.state.value}
+                                onChange={(event) =>
+                                  field.handleChange(event.target.value)
+                                }
+                                onBlur={field.handleBlur}
+                                aria-invalid={errors.length > 0}
+                              />
+                              <FieldDescription>
+                                Letters, digits, dashes and underscores, e.g.{' '}
+                                <span className="whitespace-nowrap">
+                                  NB-A5_DOT
+                                </span>
+                                .
+                              </FieldDescription>
+                              <FieldError errors={errors} />
+                            </Field>
+                          );
+                        }}
+                      </form.Field>
+
+                      <form.Field name="stock">
+                        {(field) => {
+                          const errors = visibleErrors(
+                            field.state.meta,
+                            submitted,
+                          );
+                          const stock = field.state.value;
+                          return (
+                            <Field data-invalid={errors.length > 0}>
+                              <div className="flex items-center justify-between gap-2">
+                                <FieldLabel htmlFor={field.name}>
+                                  Stock
+                                </FieldLabel>
+                                {!Number.isNaN(stock) && (
+                                  <StockTag stock={stock} />
+                                )}
+                              </div>
+                              <Input
+                                id={field.name}
+                                type="number"
+                                min={0}
+                                step={1}
+                                className="tabular-nums"
+                                // Stop the mouse wheel from changing the number while scrolling.
+                                onWheel={(event) => event.currentTarget.blur()}
+                                value={Number.isNaN(stock) ? '' : stock}
+                                onChange={(event) =>
+                                  field.handleChange(
+                                    event.target.value === ''
+                                      ? Number.NaN
+                                      : event.target.valueAsNumber,
+                                  )
+                                }
+                                onBlur={field.handleBlur}
+                                aria-invalid={errors.length > 0}
+                              />
+                              <FieldDescription>
+                                Shared by all shops.
+                              </FieldDescription>
+                              <FieldError errors={errors} />
+                            </Field>
+                          );
+                        }}
+                      </form.Field>
+                    </FieldGroup>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Categories</CardTitle>
+                    <CardDescription>Where each shop lists it.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <form.Field name="categoryIds">
+                      {(field) => (
+                        <ProductCategories
+                          value={field.state.value}
+                          onChange={(ids) => field.handleChange(ids)}
+                        />
+                      )}
+                    </form.Field>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </>
         )}
       </form.Subscribe>
     </form>
   );
 }
 
-/** A B2B or Edu version with any text of its own (title or descriptions). */
+const IS_MAC =
+  typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad/.test(navigator.userAgent);
+/** ⌘S on a Mac, Ctrl+S elsewhere: as shown, and for aria-keyshortcuts. */
+const SAVE_KEYS = IS_MAC ? '⌘S' : 'Ctrl+S';
+const SAVE_SHORTCUT = IS_MAC ? 'Meta+S' : 'Control+S';
+
+/**
+ * The top-level fields that changed between two states of the form, or
+ * undefined if none did.
+ */
+function editsSince(
+  before: ProductInput,
+  after: ProductInput,
+): Partial<ProductInput> | undefined {
+  const edits: Partial<ProductInput> = {};
+  let any = false;
+  for (const key of Object.keys(after) as (keyof ProductInput)[]) {
+    // JSON: compares the nested versions and lists by value (a stock
+    // being typed, NaN, compares equal to itself as null).
+    if (JSON.stringify(after[key]) !== JSON.stringify(before[key])) {
+      Object.assign(edits, { [key]: after[key] });
+      any = true;
+    }
+  }
+  return any ? edits : undefined;
+}
+
+// Edits typed while a new product was being created, for its own page.
+let carried: { productId: string; edits: Partial<ProductInput> } | undefined;
+
+function carryEdits(productId: string, edits: Partial<ProductInput>) {
+  carried = { productId, edits };
+}
+
+function takeCarriedEdits(productId: string) {
+  const edits = carried?.productId === productId ? carried.edits : undefined;
+  carried = undefined;
+  return edits;
+}
+
+/** The form's values as a product input (for a reset after saving). */
+function formValues(product: Product): ProductInput {
+  return {
+    sku: product.sku,
+    name: product.name,
+    shortDescription: product.shortDescription,
+    longDescription: product.longDescription,
+    prices: product.prices,
+    stock: product.stock,
+    active: product.active,
+    categoryIds: product.categoryIds,
+  };
+}
+
+/** What decides where it sells, as flat values (for ShallowSubscribe). */
+function sellInputs(values: ProductInput) {
+  return {
+    active: values.active,
+    b2c: values.prices.b2c,
+    b2b: values.prices.b2b,
+    edu: values.prices.edu,
+    stock: values.stock,
+  };
+}
+
+function fromSellInputs(inputs: ReturnType<typeof sellInputs>) {
+  return {
+    active: inputs.active,
+    prices: { b2c: inputs.b2c, b2b: inputs.b2b, edu: inputs.edu },
+    stock: inputs.stock,
+  };
+}
+
+/** Under the title: SKU, Active or not, and in how many shops it sells. */
+function ProductSummary({
+  sku,
+  active,
+  counts,
+}: {
+  sku?: string;
+  active: boolean;
+  counts: { buyable: number; total: number };
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      {sku && (
+        <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground/80">
+          {sku}
+        </span>
+      )}
+      <span
+        className={cn(
+          'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
+          active
+            ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400'
+            : 'bg-muted text-muted-foreground',
+        )}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            'size-1.5 rounded-full',
+            active ? 'bg-green-600' : 'bg-muted-foreground/50',
+          )}
+        />
+        {active ? 'Active' : 'Inactive'}
+      </span>
+      {counts.total > 0 && (
+        <span>
+          {counts.buyable === 0
+            ? 'Can’t be bought in any shop yet'
+            : counts.buyable === counts.total
+              ? `Can be bought in all ${counts.total} shops`
+              : `Can be bought in ${counts.buyable} of ${counts.total} shops`}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const SELL_STATE_CLASSES: Record<SellState, string> = {
+  buyable: 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400',
+  inactive: 'bg-muted text-muted-foreground',
+  'no-price':
+    'bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-400',
+  'out-of-stock': 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-400',
+};
+
+/** "Can it be bought?": one row per shop type, with its number of shops. */
+function SellList({
+  states,
+  counts,
+}: {
+  states: Record<ShopType, SellState>;
+  counts: Record<ShopType, number>;
+}) {
+  const types = SHOP_TYPES.filter((type) => counts[type] > 0);
+  const missing = new Set(
+    types.map((type) => states[type]).filter((state) => state !== 'buyable'),
+  );
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        Can it be bought?
+      </h3>
+      {types.length === 0 ? (
+        <p className="text-sm text-muted-foreground">There are no shops yet.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {types.map((type) => (
+            <li
+              key={type}
+              className="flex items-center justify-between gap-3 text-sm"
+            >
+              <span>
+                {SHOP_TYPE_LABELS[type]}{' '}
+                <span className="text-muted-foreground">
+                  {counts[type] === 1 ? '1 shop' : `${counts[type]} shops`}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+                  SELL_STATE_CLASSES[states[type]],
+                )}
+              >
+                {SELL_STATE_LABELS[states[type]]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {missing.size > 0 && !missing.has('inactive') && (
+        <p className="text-xs text-muted-foreground">
+          {missing.has('no-price') && missing.has('out-of-stock')
+            ? 'Add the missing prices and some stock to sell in every shop.'
+            : missing.has('no-price')
+              ? 'Add the missing prices to sell in every shop.'
+              : 'Add some stock to sell it.'}
+        </p>
+      )}
+      {missing.has('inactive') && (
+        <p className="text-xs text-muted-foreground">
+          Turn on Active to list it again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Next to Stock: out of stock, or low, at a glance. */
+function StockTag({ stock }: { stock: number }) {
+  if (stock > LOW_STOCK) return null;
+  return (
+    <span
+      className={cn(
+        'rounded-full px-2 py-0.5 text-xs font-medium',
+        stock <= 0
+          ? SELL_STATE_CLASSES['out-of-stock']
+          : SELL_STATE_CLASSES['no-price'],
+      )}
+    >
+      {stock <= 0 ? 'Out of stock' : 'Low stock'}
+    </span>
+  );
+}
+
+/** A version (B2C, B2B or Edu) with any text of its own (title or descriptions). */
 function hasOwnText(values: ProductInput, type: ShopType) {
   return Boolean(
     values.name[type] ||
     values.shortDescription[type] ||
     values.longDescription[type],
+  );
+}
+
+/**
+ * The versions a version with no text of its own shows, field by field
+ * (title, short and long description), each once.
+ */
+function fallbackSources(fields: {
+  nameFrom?: ShopType;
+  shortFrom?: ShopType;
+  longFrom?: ShopType;
+}): ShopType[] {
+  return SHOP_TYPES.filter((type) =>
+    [fields.nameFrom, fields.shortFrom, fields.longFrom].includes(type),
   );
 }
 

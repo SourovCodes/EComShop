@@ -97,7 +97,7 @@ function ShopPicker({
       <FieldLabel htmlFor={id}>
         {shop.name}
         <span className="font-normal text-muted-foreground">
-          ({SHOP_TYPE_LABELS[shop.type]})
+          {SHOP_TYPE_LABELS[shop.type]}
         </span>
       </FieldLabel>
       {nodes.length === 0 ? (
