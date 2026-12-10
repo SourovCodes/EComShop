@@ -1,9 +1,14 @@
-import { UnsupportedMediaTypeException } from '@nestjs/common';
 import {
+  PayloadTooLargeException,
+  UnsupportedMediaTypeException,
+} from '@nestjs/common';
+import {
+  PRODUCT_IMAGE_MAX_PIXELS,
   PRODUCT_THUMBNAIL_SIZE,
   type ProductImageType,
 } from '@ecomshop/shared';
 import sharp, { type Metadata } from 'sharp';
+import { stripMetadata } from './strip-metadata.js';
 
 const FORMATS = {
   jpeg: { contentType: 'image/jpeg', extension: 'jpg' },
@@ -15,6 +20,8 @@ const FORMATS = {
 >;
 
 export type PreparedImage = {
+  /** The upload without its metadata (location included); same pixels. */
+  original: Buffer;
   contentType: ProductImageType;
   extension: string;
   /** As shown: after the photo's own rotation (EXIF orientation). */
@@ -40,9 +47,26 @@ export async function prepareImage(file: Buffer): Promise<PreparedImage> {
   }
   const format = FORMATS[metadata.format as keyof typeof FORMATS];
   if (!format) throw refuse();
+  if (metadata.width * metadata.height > PRODUCT_IMAGE_MAX_PIXELS) {
+    throw new PayloadTooLargeException(
+      `Images can have up to ${PRODUCT_IMAGE_MAX_PIXELS / 1_000_000} million pixels`,
+    );
+  }
+  let original: Buffer;
+  try {
+    original = stripMetadata(
+      file,
+      metadata.format as keyof typeof FORMATS,
+      metadata.orientation,
+    );
+  } catch {
+    throw refuse();
+  }
   let thumbnail: Buffer;
   try {
-    thumbnail = await sharp(file)
+    thumbnail = await sharp(file, {
+      limitInputPixels: PRODUCT_IMAGE_MAX_PIXELS,
+    })
       .rotate()
       .resize(PRODUCT_THUMBNAIL_SIZE, PRODUCT_THUMBNAIL_SIZE, {
         fit: 'inside',
@@ -55,5 +79,5 @@ export async function prepareImage(file: Buffer): Promise<PreparedImage> {
     throw refuse();
   }
   const { width, height } = metadata.autoOrient;
-  return { ...format, width, height, thumbnail };
+  return { ...format, original, width, height, thumbnail };
 }

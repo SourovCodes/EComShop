@@ -7,6 +7,11 @@ import { z } from 'zod';
 export const PRODUCT_IMAGE_MAX = 10;
 /** The largest upload, in bytes (10 MB). */
 export const PRODUCT_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+/**
+ * The most pixels an upload may have (width × height): room for 8000 × 6000
+ * photos, while keeping a tiny file from decoding to gigabytes.
+ */
+export const PRODUCT_IMAGE_MAX_PIXELS = 50_000_000;
 /** What may be uploaded; anything else is refused. */
 export const PRODUCT_IMAGE_TYPES = [
   'image/jpeg',

@@ -2,11 +2,13 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { InMemoryDisk } from '@nestjs/storage';
 import {
   PRODUCT_IMAGE_MAX,
+  PRODUCT_IMAGE_MAX_PIXELS,
   productListQuerySchema,
   type ProductInputData,
 } from '@ecomshop/shared';
@@ -124,6 +126,41 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
       images.add(product.id, await picture(10, 10, 'gif')),
     ).rejects.toThrow(UnsupportedMediaTypeException);
     expect(await images.list(product.id)).toEqual([]);
+  });
+
+  it('refuses images with too many pixels, however small the file', async () => {
+    const product = await newProduct();
+    // One colour compresses to almost nothing; decoded it would be huge.
+    const file = await sharp({
+      create: {
+        width: 10_000,
+        height: Math.floor(PRODUCT_IMAGE_MAX_PIXELS / 10_000) + 1,
+        channels: 3,
+        background: '#fff',
+      },
+    })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+    expect(file.length).toBeLessThan(1024 * 1024);
+    await expect(images.add(product.id, file)).rejects.toThrow(
+      PayloadTooLargeException,
+    );
+  });
+
+  it('stores photos without their location data', async () => {
+    const product = await newProduct();
+    const file = await sharp({
+      create: { width: 20, height: 10, channels: 3, background: '#39c' },
+    })
+      .withExif({ IFD0: { Copyright: 'HOME-47.37N-8.54E' } })
+      .jpeg()
+      .toBuffer();
+    const image = await images.add(product.id, file);
+    const stored = await disk.getBuffer(
+      image.url.replace('https://media.test/', ''),
+    );
+    expect(stored.includes('HOME-47.37N')).toBe(false);
+    expect(image.size).toBe(stored.length);
   });
 
   it(`keeps at most ${PRODUCT_IMAGE_MAX} images`, async () => {

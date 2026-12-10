@@ -16,6 +16,10 @@ export class MediaController {
   get(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     if (!(this.disk instanceof LocalDisk)) throw new NotFoundException();
     const key = [req.params.key].flat().join('/');
+    // Only uploads: the folder also holds the disk's own files (.nest-storage).
+    if (key.split('/').some((part) => part.startsWith('.'))) {
+      throw new NotFoundException();
+    }
     return serveFile(this.disk, key, {
       req,
       res,
