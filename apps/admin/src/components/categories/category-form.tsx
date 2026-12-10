@@ -1,0 +1,386 @@
+import { useForm } from '@tanstack/react-form';
+import {
+  type CategoryInput,
+  categoryInputSchema,
+  slugify,
+} from '@ecomshop/shared';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { visibleErrors } from '@/components/forms/field-errors';
+import { FormError } from '@/components/forms/form-error';
+import {
+  errorMessage,
+  isConflict,
+  saveErrorMessage,
+} from '@/components/forms/save-error';
+import { Button } from '@/components/ui/button';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { deleteCategory, saveCategory } from '@/lib/categories';
+import { formatQuantity } from '@/lib/format';
+import {
+  type CategoryNode,
+  findNode,
+  flatten,
+  selfAndBelow,
+} from './category-tree';
+
+/** The Select's value for "no parent". */
+const TOP = 'top';
+
+/**
+ * Creates a category (no `category`; `parentId` says where) or edits one.
+ * Saves at once, then `onDone` closes the panel.
+ */
+export function CategoryForm({
+  shopId,
+  tree,
+  category,
+  gone = false,
+  parentId = null,
+  onDirtyChange,
+  onDone,
+  onCancel,
+}: {
+  shopId: string;
+  tree: CategoryNode[];
+  category?: CategoryNode;
+  /** The category was deleted (by someone else, or a delete here just ended). */
+  gone?: boolean;
+  parentId?: string | null;
+  onDirtyChange: (dirty: boolean) => void;
+  onDone: () => void;
+  /** Closes the panel, asking first if there are unsaved changes. */
+  onCancel: () => void;
+}) {
+  // A new category's slug follows its name until it is edited by hand.
+  const [slugEdited, setSlugEdited] = useState(category !== undefined);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const defaultValues: CategoryInput = category
+    ? {
+        name: category.name,
+        slug: category.slug,
+        parentId: category.parentId,
+        active: category.active,
+      }
+    : { name: '', slug: '', parentId, active: true };
+
+  const form = useForm({
+    defaultValues,
+    validators: {
+      onChange: categoryInputSchema,
+      onSubmitAsync: async ({ value }) => {
+        try {
+          await saveCategory(
+            shopId,
+            categoryInputSchema.parse(value),
+            category?.id,
+          );
+          return undefined;
+        } catch (error) {
+          return isConflict(error)
+            ? { fields: { slug: error.message } }
+            : { form: saveErrorMessage(error), fields: {} };
+        }
+      },
+    },
+    listeners: {
+      // Changed from what was loaded (changing it back counts as unchanged).
+      onChange: ({ formApi }) => onDirtyChange(!formApi.state.isDefaultValue),
+    },
+    onSubmit: () => {
+      onDirtyChange(false);
+      toast.success(category ? 'Category saved' : 'Category created');
+      onDone();
+    },
+  });
+
+  // Where it can go: anywhere but itself and what's under it.
+  const excluded = category ? selfAndBelow(category) : new Set<string>();
+  const parents = flatten(tree).filter((node) => !excluded.has(node.id));
+  const parentItems = [
+    { value: TOP, label: 'None (top level)', name: 'None (top level)' },
+    // The closed picker shows the whole trail: names can repeat.
+    ...parents.map((node) => ({
+      value: node.id,
+      label: node.trail,
+      name: node.name,
+    })),
+  ];
+  const depthOf = new Map(parents.map((node) => [node.id, node.depth]));
+
+  async function remove() {
+    if (!category) return;
+    setDeleting(true);
+    try {
+      await deleteCategory(shopId, category.id);
+      onDirtyChange(false);
+      toast.success('Category deleted');
+      onDone();
+    } catch (error) {
+      toast.error(`Could not delete the category. ${errorMessage(error)}`);
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  }
+
+  if (gone) {
+    return (
+      <div className="space-y-4 px-4 pb-4">
+        <p role="alert" className="text-sm">
+          This category no longer exists: it was deleted.
+        </p>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Close
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      noValidate
+      className="space-y-6 px-4 pb-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <form.Subscribe selector={(state) => state.submissionAttempts > 0}>
+        {(submitted) => (
+          <FieldGroup>
+            <form.Field
+              name="name"
+              listeners={{
+                onChange: ({ value }) => {
+                  if (!slugEdited) form.setFieldValue('slug', slugify(value));
+                },
+              }}
+            >
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor="category-name">Name</FieldLabel>
+                    <Input
+                      id="category-name"
+                      value={field.state.value}
+                      onChange={(event) =>
+                        field.handleChange(event.target.value)
+                      }
+                      onBlur={field.handleBlur}
+                      aria-invalid={errors.length > 0}
+                    />
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="slug">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor="category-slug">URL slug</FieldLabel>
+                    <Input
+                      id="category-slug"
+                      className="font-mono"
+                      autoComplete="off"
+                      value={field.state.value}
+                      onChange={(event) => {
+                        setSlugEdited(true);
+                        field.handleChange(event.target.value);
+                      }}
+                      onBlur={field.handleBlur}
+                      aria-invalid={errors.length > 0}
+                    />
+                    <FieldDescription>
+                      Its web address:{' '}
+                      {/* Follows the Parent field too, not only the slug. */}
+                      <form.Subscribe
+                        selector={(state) => state.values.parentId}
+                      >
+                        {(parentId) => (
+                          <span className="font-mono">
+                            {parentId
+                              ? (findNode(tree, parentId)?.path ?? '')
+                              : ''}
+                            /{field.state.value || '…'}
+                          </span>
+                        )}
+                      </form.Subscribe>
+                      {category && field.state.value !== category.slug
+                        ? '. Changing it changes the address of this category and everything under it.'
+                        : ''}
+                    </FieldDescription>
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="parentId">
+              {(field) => (
+                <Field>
+                  <FieldLabel htmlFor="category-parent">Parent</FieldLabel>
+                  <Select
+                    items={parentItems}
+                    value={field.state.value ?? TOP}
+                    onValueChange={(value) =>
+                      field.handleChange(
+                        value === TOP || value === null ? null : String(value),
+                      )
+                    }
+                  >
+                    <SelectTrigger id="category-parent" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {parentItems.map((item) => (
+                        <SelectItem
+                          key={item.value}
+                          value={item.value}
+                          style={{
+                            paddingLeft: `${0.5 + (depthOf.get(item.value) ?? 0) * 1}rem`,
+                          }}
+                        >
+                          {/* Indented under its parent, so the name is enough. */}
+                          {item.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {category && field.state.value !== category.parentId && (
+                    <FieldDescription>
+                      It moves to the end of its new level, with everything
+                      under it.
+                    </FieldDescription>
+                  )}
+                </Field>
+              )}
+            </form.Field>
+
+            <form.Field name="active">
+              {(field) => (
+                <Field orientation="horizontal">
+                  <Switch
+                    id="category-active"
+                    checked={field.state.value}
+                    onCheckedChange={(checked) => field.handleChange(checked)}
+                  />
+                  <FieldLabel htmlFor="category-active" className="font-normal">
+                    Active
+                    <span className="text-muted-foreground">
+                      (shown in the shop, with what's under it)
+                    </span>
+                  </FieldLabel>
+                </Field>
+              )}
+            </form.Field>
+            {category?.hiddenByParent && (
+              <p className="text-sm text-muted-foreground">
+                A category above it is inactive, so the shop doesn't show it
+                either way.
+              </p>
+            )}
+          </FieldGroup>
+        )}
+      </form.Subscribe>
+
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(isSubmitting) => (
+          <div className="space-y-2">
+            <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+              {(error) => <FormError error={error} />}
+            </form.Subscribe>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting
+                  ? 'Saving…'
+                  : category
+                    ? 'Save category'
+                    : 'Create category'}
+              </Button>
+              <Button type="button" variant="outline" onClick={onCancel}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+      </form.Subscribe>
+
+      {category && (
+        <div className="space-y-2 border-t pt-4">
+          {category.childCount > 0 || category.productCount > 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Only an empty category can be deleted. This one has{' '}
+              {[
+                category.childCount > 0 &&
+                  formatQuantity(
+                    category.childCount,
+                    'subcategory',
+                    'subcategories',
+                  ),
+                category.productCount > 0 &&
+                  formatQuantity(category.productCount, 'product'),
+              ]
+                .filter(Boolean)
+                .join(' and ')}
+              .
+            </p>
+          ) : !confirmDelete ? (
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => setConfirmDelete(true)}
+            >
+              Delete category
+            </Button>
+          ) : (
+            <div
+              role="alert"
+              className="space-y-2 rounded-lg border border-destructive/50 p-3 text-sm"
+            >
+              <p>Delete “{category.name}”? This can't be undone.</p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={deleting}
+                  onClick={() => void remove()}
+                >
+                  {deleting ? 'Deleting…' : 'Delete'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </form>
+  );
+}
