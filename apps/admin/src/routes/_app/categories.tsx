@@ -1,8 +1,8 @@
 import type { Shop } from '@ecomshop/shared';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { FolderTreeIcon, PlusIcon } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CategoryForm } from '@/components/categories/category-form';
 import {
@@ -30,6 +30,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { loadOrNotFound, shopQuery } from '@/lib/catalog';
 import {
   categoriesQuery,
   reorderCategories,
@@ -45,21 +46,44 @@ export const Route = createFileRoute('/_app/categories')({
   loaderDeps: ({ search }) => ({ shop: search.shop }),
   loader: async ({ deps }) => {
     const shops = await queryClient.ensureQueryData(shopChoicesQuery());
-    const shop = pickShop(shops.items, deps.shop);
+    let shop = deps.shop
+      ? shops.items.find((each) => each.id === deps.shop)
+      : shops.items[0];
+    // A shop past the picker's first 100: read on its own (404: not found).
+    if (deps.shop && !shop) {
+      const id = deps.shop;
+      shop = await loadOrNotFound(() =>
+        queryClient.ensureQueryData(shopQuery(id)),
+      );
+    }
     if (shop) await queryClient.ensureQueryData(categoriesQuery(shop.id));
   },
+  notFoundComponent: () => (
+    <PageHeader
+      title="Shop not found"
+      description={
+        <Link to="/categories" className="underline">
+          Back to categories
+        </Link>
+      }
+    />
+  ),
   staticData: { crumb: 'Categories' },
   component: CategoriesPage,
 });
 
-function pickShop(shops: Shop[], id: string | undefined) {
-  return shops.find((shop) => shop.id === id) ?? shops[0];
-}
-
 function CategoriesPage() {
   const search = Route.useSearch();
   const { data: shops } = useSuspenseQuery(shopChoicesQuery());
-  const shop = pickShop(shops.items, search.shop);
+  const listed = search.shop
+    ? shops.items.find((each) => each.id === search.shop)
+    : shops.items[0];
+  // Loaded by the loader when the URL names a shop the picker doesn't list.
+  const { data: other } = useQuery({
+    ...shopQuery(search.shop ?? ''),
+    enabled: search.shop !== undefined && listed === undefined,
+  });
+  const shop = listed ?? other;
 
   if (!shop) {
     return (
@@ -81,14 +105,15 @@ function CategoriesPage() {
     <ShopCategories
       key={shop.id}
       shop={shop}
-      shops={shops.items}
+      shops={listed ? shops.items : [...shops.items, shop]}
       moreShops={shops.total > shops.items.length}
     />
   );
 }
 
 type Panel =
-  { kind: 'new'; parentId: string | null } | { kind: 'edit'; id: string };
+  | { kind: 'new'; parentId: string | null }
+  | { kind: 'edit'; id: string; node: CategoryNode };
 
 function ShopCategories({
   shop,
@@ -108,9 +133,15 @@ function ShopCategories({
   const dirty = useRef(false);
   useLeaveGuard(() => dirty.current);
 
-  const editing = panel?.kind === 'edit' ? findNode(tree, panel.id) : undefined;
-  const open =
-    panel !== null && (panel.kind === 'new' || editing !== undefined);
+  const found = panel?.kind === 'edit' ? findNode(tree, panel.id) : undefined;
+  // If it goes from the tree, the panel keeps showing it as it was opened.
+  const editing = panel?.kind === 'edit' ? (found ?? panel.node) : undefined;
+  const gone = panel?.kind === 'edit' && found === undefined;
+  const open = panel !== null;
+  // Unsaved changes to a category that no longer exists can't be saved.
+  useEffect(() => {
+    if (gone) dirty.current = false;
+  }, [gone]);
   const newParent =
     panel?.kind === 'new' && panel.parentId
       ? findNode(tree, panel.parentId)
@@ -198,7 +229,7 @@ function ShopCategories({
             canReorder={!reordering}
             onReorder={reorder}
             onEdit={(node: CategoryNode) =>
-              setPanel({ kind: 'edit', id: node.id })
+              setPanel({ kind: 'edit', id: node.id, node })
             }
             onAddUnder={(node: CategoryNode) =>
               setPanel({ kind: 'new', parentId: node.id })
@@ -233,6 +264,7 @@ function ShopCategories({
                 shopId={shop.id}
                 tree={tree}
                 category={editing}
+                gone={gone}
                 parentId={panel.kind === 'new' ? panel.parentId : null}
                 onDirtyChange={(value) => {
                   dirty.current = value;

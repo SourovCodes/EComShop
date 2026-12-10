@@ -50,6 +50,7 @@ export function CategoryForm({
   shopId,
   tree,
   category,
+  gone = false,
   parentId = null,
   onDirtyChange,
   onDone,
@@ -58,6 +59,8 @@ export function CategoryForm({
   shopId: string;
   tree: CategoryNode[];
   category?: CategoryNode;
+  /** The category was deleted (by someone else, or a delete here just ended). */
+  gone?: boolean;
   parentId?: string | null;
   onDirtyChange: (dirty: boolean) => void;
   onDone: () => void;
@@ -98,7 +101,8 @@ export function CategoryForm({
       },
     },
     listeners: {
-      onChange: ({ formApi }) => onDirtyChange(formApi.state.isDirty),
+      // Changed from what was loaded (changing it back counts as unchanged).
+      onChange: ({ formApi }) => onDirtyChange(!formApi.state.isDefaultValue),
     },
     onSubmit: () => {
       onDirtyChange(false);
@@ -111,8 +115,13 @@ export function CategoryForm({
   const excluded = category ? selfAndBelow(category) : new Set<string>();
   const parents = flatten(tree).filter((node) => !excluded.has(node.id));
   const parentItems = [
-    { value: TOP, label: 'None (top level)' },
-    ...parents.map((node) => ({ value: node.id, label: node.name })),
+    { value: TOP, label: 'None (top level)', name: 'None (top level)' },
+    // The closed picker shows the whole trail: names can repeat.
+    ...parents.map((node) => ({
+      value: node.id,
+      label: node.trail,
+      name: node.name,
+    })),
   ];
   const depthOf = new Map(parents.map((node) => [node.id, node.depth]));
 
@@ -129,6 +138,19 @@ export function CategoryForm({
       setDeleting(false);
       setConfirmDelete(false);
     }
+  }
+
+  if (gone) {
+    return (
+      <div className="space-y-4 px-4 pb-4">
+        <p role="alert" className="text-sm">
+          This category no longer exists: it was deleted.
+        </p>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Close
+        </Button>
+      </div>
+    );
   }
 
   return (
@@ -239,7 +261,8 @@ export function CategoryForm({
                             paddingLeft: `${0.5 + (depthOf.get(item.value) ?? 0) * 1}rem`,
                           }}
                         >
-                          {item.label}
+                          {/* Indented under its parent, so the name is enough. */}
+                          {item.name}
                         </SelectItem>
                       ))}
                     </SelectContent>

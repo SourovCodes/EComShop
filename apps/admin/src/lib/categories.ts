@@ -30,16 +30,20 @@ export async function saveCategory(
   const category = await api<Category>(
     id ? `${base(shopId)}/${encodeURIComponent(id)}` : base(shopId),
     { method: id ? 'PUT' : 'POST', body: input },
-  );
+  ).catch(refreshAndThrow(shopId));
   await refresh(shopId);
   return category;
 }
 
+/**
+ * Deletes a category. The tree is refreshed afterwards, not awaited, so the
+ * panel can close before the category leaves the tree.
+ */
 export async function deleteCategory(shopId: string, id: string) {
   await api<void>(`${base(shopId)}/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-  });
-  await refresh(shopId);
+  }).catch(refreshAndThrow(shopId));
+  void refresh(shopId);
 }
 
 /**
@@ -52,6 +56,8 @@ export async function reorderCategories(
   ids: string[],
 ) {
   const key = categoriesQuery(shopId).queryKey;
+  // A refetch already on its way would put the old order back.
+  await queryClient.cancelQueries({ queryKey: key, exact: true });
   queryClient.setQueryData(key, (list) =>
     list?.map((category) =>
       ids.includes(category.id)
@@ -69,6 +75,17 @@ export async function reorderCategories(
     await refresh(shopId).catch(() => undefined);
     throw error;
   }
+}
+
+/**
+ * After a refused change the tree may be out of date (e.g. the category was
+ * deleted elsewhere): read it again, and pass the error on.
+ */
+function refreshAndThrow(shopId: string) {
+  return (error: unknown): never => {
+    void refresh(shopId);
+    throw error;
+  };
 }
 
 function refresh(shopId: string) {

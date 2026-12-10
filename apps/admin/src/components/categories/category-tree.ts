@@ -8,6 +8,8 @@ export type CategoryNode = Category & {
   depth: number;
   /** The slugs from the top, e.g. "/mathe/geometrie". */
   path: string;
+  /** The names from the top, e.g. "Mathe › Geometrie". */
+  trail: string;
   /** Hidden from the shop because a category above it is inactive. */
   hiddenByParent: boolean;
 };
@@ -27,26 +29,30 @@ export function buildTree(categories: readonly Category[]): CategoryNode[] {
     parentId: string | null,
     depth: number,
     path: string,
+    trail: string,
     hidden: boolean,
   ): CategoryNode[] =>
     (byParent.get(parentId) ?? [])
       .toSorted((a, b) => a.position - b.position)
       .map((category) => {
         const own = `${path}/${category.slug}`;
+        const names = trail ? `${trail} › ${category.name}` : category.name;
         return {
           ...category,
           depth,
           path: own,
+          trail: names,
           hiddenByParent: hidden,
           children: build(
             category.id,
             depth + 1,
             own,
+            names,
             hidden || !category.active,
           ),
         };
       });
-  return build(null, 0, '', false);
+  return build(null, 0, '', '', false);
 }
 
 /** Every node, depth first, in the order the tree shows them. */

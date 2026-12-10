@@ -50,6 +50,7 @@ describe('buildTree', () => {
     const zirkel = findNode(tree, compass.id);
     expect(zirkel).toMatchObject({
       path: '/mathe/geometrie/zirkel',
+      trail: 'Mathe › Geometrie › Zirkel',
       hiddenByParent: true,
     });
     expect(findNode(tree, maths.id)?.hiddenByParent).toBe(false);
