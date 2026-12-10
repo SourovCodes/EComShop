@@ -8,6 +8,10 @@ describe('slugify', () => {
     ['  Éducation   précoce ', 'education-precoce'],
     ['Mathe 1–3', 'mathe-1-3'],
     ['ÄÖÜ', 'aeoeue'],
+    ['Œuvres choisies', 'oeuvres-choisies'],
+    ['Smørrebrød', 'smorrebrod'],
+    ['Æble & Łódź', 'aeble-lodz'],
+    ['Ångström', 'angstroem'],
     ['!!!', ''],
   ])('%s → %s', (name, slug) => {
     expect(slugify(name)).toBe(slug);

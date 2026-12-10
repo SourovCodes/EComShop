@@ -150,7 +150,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     const list = await service.list(shopId);
     expect(names(list, null)).toEqual(['0:B', '1:C']);
     expect(names(list, c.id)).toEqual(['0:C1', '1:A2']);
-    expect(b.position).toBe(1);
+    expect((await service.get(shopId, b.id)).position).toBe(0);
   });
 
   it('reorders one level, refusing an incomplete list', async () => {
@@ -171,6 +171,11 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     ).rejects.toThrow(BadRequestException);
     await expect(
       service.reorder(shopId, { parentId: null, ids: [a.id] }),
+    ).rejects.toThrow(BadRequestException);
+    // A parent from another shop.
+    const elsewhere = await service.create(await newShop(), input('Else'));
+    await expect(
+      service.reorder(shopId, { parentId: elsewhere.id, ids: [] }),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -201,13 +206,44 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       .values({ productId: product.id, categoryId: b.id });
     expect((await service.get(shopId, b.id)).productCount).toBe(1);
     await expect(service.remove(shopId, b.id)).rejects.toThrow(
-      'It has 1 product',
+      'It has 1 product in it',
     );
 
     await service.remove(shopId, child.id);
     await service.remove(shopId, a.id);
     expect(names(await service.list(shopId), null)).toEqual(['0:B', '1:C']);
-    expect(c.position).toBe(2);
+    expect((await service.get(shopId, c.id)).position).toBe(1);
+  });
+
+  it('answers 409, not 500, when a product is put in during the delete', async () => {
+    const shopId = await newShop();
+    const category = await service.create(shopId, input('Racy'));
+    const product = await productsService.create({
+      sku: `RACE-${run}`.toUpperCase(),
+      name: { b2c: 'Racing in', b2b: '', edu: '' },
+      shortDescription: { b2c: '', b2b: '', edu: '' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
+      prices: { b2c: null, b2b: null, edu: null },
+      stock: 0,
+      active: false,
+    });
+    productIds.push(product.id);
+    // Another connection links it but hasn't committed: the delete's check
+    // sees no product, then its DELETE waits for that link and fails.
+    const other = await pool.connect();
+    try {
+      await other.query('begin');
+      await other.query(
+        'insert into product_categories (product_id, category_id) values ($1, $2)',
+        [product.id, category.id],
+      );
+      const removing = service.remove(shopId, category.id);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await other.query('commit');
+      await expect(removing).rejects.toThrow('It has products in it now');
+    } finally {
+      other.release();
+    }
   });
 
   it("answers 404 for another shop's category or an unknown shop", async () => {

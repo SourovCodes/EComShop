@@ -6,27 +6,34 @@ export const CATEGORY_SLUG_MAX = 100;
 /** Lower-case letters and digits in groups joined by single dashes. */
 export const CATEGORY_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-const GERMAN: Record<string, string> = {
+/** Letters that need more than dropping an accent. */
+const SPELLED: Record<string, string> = {
   ä: 'ae',
   ö: 'oe',
   ü: 'ue',
-  Ä: 'ae',
-  Ö: 'oe',
-  Ü: 'ue',
   ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  ø: 'o',
+  å: 'a',
+  ł: 'l',
+  đ: 'd',
+  ð: 'd',
+  þ: 'th',
 };
 
 /**
  * A URL slug made from a name: "Spiele & Bücher" → "spiele-buecher".
- * German umlauts become ae/oe/ue, other accents are dropped (é → e), and
- * anything else that isn't a letter or digit separates words.
+ * German umlauts become ae/oe/ue, letters like æ, œ, ø and ł are spelled
+ * out, other accents are dropped (é → e), and anything else that isn't a
+ * letter or digit separates words.
  */
 export function slugify(name: string): string {
   return name
-    .replace(/[äöüÄÖÜß]/g, (char) => GERMAN[char] ?? char)
+    .toLowerCase()
+    .replace(/[äöüßæœøåłđðþ]/g, (char) => SPELLED[char] ?? char)
     .normalize('NFKD')
     .replace(/\p{Mn}/gu, '')
-    .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, CATEGORY_SLUG_MAX)

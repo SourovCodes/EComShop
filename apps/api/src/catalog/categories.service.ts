@@ -18,7 +18,12 @@ import {
   shops,
   type CategoryRow,
 } from '../db/schema.js';
-import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
+import {
+  FOREIGN_KEY_VIOLATION,
+  pgConstraint,
+  pgErrorCode,
+  UNIQUE_VIOLATION,
+} from './db-errors.js';
 
 type Db = NodePgDatabase;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -128,6 +133,7 @@ export class CategoriesService {
   ): Promise<Category[]> {
     return this.db.transaction(async (tx) => {
       await this.lockShop(tx, shopId);
+      if (order.parentId) await this.findIn(tx, shopId, order.parentId);
       const siblings = await tx
         .select({ id: categories.id })
         .from(categories)
@@ -154,6 +160,19 @@ export class CategoriesService {
 
   /** Only an empty category: no subcategories and no products in it. */
   async remove(shopId: string, id: string): Promise<void> {
+    try {
+      await this.removeEmpty(shopId, id);
+    } catch (error) {
+      // A product put in it after the check below (linking doesn't wait
+      // for the shop's lock): the same answer as the check gives.
+      if (pgErrorCode(error) === FOREIGN_KEY_VIOLATION) {
+        throw new ConflictException('It has products in it now');
+      }
+      throw error;
+    }
+  }
+
+  private async removeEmpty(shopId: string, id: string): Promise<void> {
     await this.db.transaction(async (tx) => {
       await this.lockShop(tx, shopId);
       const current = await this.findIn(tx, shopId, id, categoryNotFound);
@@ -172,7 +191,7 @@ export class CategoriesService {
         .where(eq(productCategories.categoryId, id));
       if (linked > 0) {
         throw new ConflictException(
-          `It has ${linked} ${linked === 1 ? 'product' : 'products'}: take ${linked === 1 ? 'it' : 'them'} out first`,
+          `It has ${linked} ${linked === 1 ? 'product' : 'products'} in it`,
         );
       }
       await tx.delete(categories).where(eq(categories.id, id));
@@ -238,7 +257,8 @@ export class CategoriesService {
     const result = await tx.execute<{ id: string }>(sql`
       with recursive up as (
         select id, parent_id from categories where id = ${parentId}
-        union all
+        -- union, not union all: stops even if a loop got in some other way
+        union
         select c.id, c.parent_id from categories c join up on c.id = up.parent_id
       )
       select id from up
