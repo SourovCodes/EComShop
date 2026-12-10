@@ -17,6 +17,7 @@ import {
   SHOP_TYPES,
   type ShopType,
 } from '@ecomshop/shared/constants';
+import { TINTED_PAGE } from '@/components/layout/tinted-page';
 import { visibleErrors } from '@/components/forms/field-errors';
 import { FormError } from '@/components/forms/form-error';
 import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
@@ -246,9 +247,7 @@ export function ProductForm({
   return (
     <form
       noValidate
-      // A faint grey page under white cards (the layout pads main by 6;
-      // the top bar is 3.5rem), so the two columns read as groups.
-      className="-m-6 min-h-[calc(100svh-3.5rem)] bg-muted/60 p-6"
+      className={TINTED_PAGE}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();

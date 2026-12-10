@@ -1,13 +1,29 @@
-import { LOW_STOCK, type ProductListItem } from '@ecomshop/shared';
-import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
+import {
+  LOW_STOCK,
+  type ProductListItem,
+  type ProductStats,
+} from '@ecomshop/shared';
+import {
+  PRICES_INCLUDE_VAT,
+  SHOP_TYPES,
+  type ShopType,
+} from '@ecomshop/shared/constants';
 import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/react-query';
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2, Plus } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Loader2,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   type ReactNode,
   useEffect,
@@ -16,25 +32,20 @@ import {
   useState,
 } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { TINTED_PAGE } from '@/components/layout/tinted-page';
 import {
-  type Issue,
   type ListSearch,
   type Sort,
-  type Status,
   listTitle,
   parseListSearch,
   rememberListSearch,
 } from '@/components/products/product-list';
-import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  SELL_STATE_LABELS,
+  buyableShops,
+  sellStates,
+} from '@/components/products/sell-state';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -47,8 +58,9 @@ import {
   productListQuery,
   productStatsQuery,
   refetchFromStart,
+  shopTypeCountsQuery,
 } from '@/lib/catalog';
-import { formatChf, formatCount, formatQuantity } from '@/lib/format';
+import { formatAmount, formatCount, formatQuantity } from '@/lib/format';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { queryClient } from '@/lib/query-client';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
@@ -73,23 +85,40 @@ export const Route = createFileRoute('/_app/products/')({
         ),
       ),
       queryClient.ensureQueryData(productStatsQuery()),
+      queryClient.ensureQueryData(shopTypeCountsQuery()),
     ]),
   staticData: { crumb: 'Products' },
   component: ProductsPage,
 });
 
-const statusItems: { value: Status; label: string }[] = [
-  { value: 'all', label: 'All statuses' },
-  { value: 'active', label: 'Active' },
-  { value: 'inactive', label: 'Inactive' },
+/** The list's views, one per question, each a filter of the URL's. */
+const views: {
+  id: string;
+  label: string;
+  search: Pick<ListSearch, 'status' | 'issue'>;
+}[] = [
+  { id: 'all', label: 'All', search: {} },
+  { id: 'out', label: 'Out of stock', search: { issue: 'out-of-stock' } },
+  { id: 'low', label: 'Low stock', search: { issue: 'low-stock' } },
+  { id: 'price', label: 'Price not set', search: { issue: 'no-price' } },
+  { id: 'inactive', label: 'Inactive', search: { status: 'inactive' } },
 ];
 
-const issueItems: { value: Issue; label: string }[] = [
-  { value: 'none', label: 'All products' },
-  { value: 'no-price', label: 'Price not set' },
-  { value: 'low-stock', label: 'Low stock' },
-  { value: 'out-of-stock', label: 'Out of stock' },
-];
+/** Each view's count, from the products' stats. */
+function viewCount(id: string, stats: ProductStats): number {
+  switch (id) {
+    case 'out':
+      return stats.outOfStock;
+    case 'low':
+      return stats.lowStock;
+    case 'price':
+      return stats.noPrice;
+    case 'inactive':
+      return stats.total - stats.active;
+    default:
+      return stats.total;
+  }
+}
 
 function ProductsPage() {
   const search = Route.useSearch();
@@ -107,6 +136,28 @@ function ProductsPage() {
     placeholderData: keepPreviousData,
   });
   const { data: stats } = useQuery(productStatsQuery());
+  const { data: shopCounts } = useQuery(shopTypeCountsQuery());
+  // The view whose filters the URL holds; none for others (the dashboard's
+  // Active link, say), which Clear filters resets.
+  const view = views.find(
+    (item) =>
+      item.search.status === search.status &&
+      item.search.issue === search.issue,
+  );
+  const searchRef = useRef<HTMLInputElement>(null);
+  // "/" jumps to the search, unless typing somewhere already.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey) return;
+      const target = event.target as HTMLElement;
+      if (target.isContentEditable || target.closest('input, textarea, select'))
+        return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
   const total = list.data?.pages[0]?.total ?? 0;
   const filtered = Boolean(search.q?.trim() || search.status || search.issue);
@@ -142,154 +193,207 @@ function ProductsPage() {
     });
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Products"
-        description={
-          stats &&
-          `${formatQuantity(stats.total, 'product')}, ${formatCount(stats.active)} active` +
-            (filtered && list.data && !stale
-              ? ` · ${formatCount(total)} match`
-              : '') +
-            '.'
-        }
-        actions={
-          <Link to="/products/new" className={buttonVariants()}>
-            <Plus />
-            New product
-          </Link>
-        }
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          placeholder="Search by name or SKU"
-          aria-label="Search products"
-          value={search.q ?? ''}
-          onChange={(event) => update({ q: event.target.value })}
-          className="max-w-xs"
+    <div className={TINTED_PAGE}>
+      <div className="mx-auto max-w-6xl space-y-5 2xl:max-w-7xl">
+        <PageHeader
+          title="Products"
+          description={
+            stats &&
+            `${formatQuantity(stats.total, 'product')}, ${formatCount(stats.active)} active. Prices in CHF.`
+          }
+          actions={
+            <Link to="/products/new" className={buttonVariants()}>
+              <Plus />
+              New product
+            </Link>
+          }
         />
-        <Select
-          items={statusItems}
-          value={search.status ?? 'all'}
-          onValueChange={(value) => update({ status: value as Status })}
-        >
-          <SelectTrigger aria-label="Status" className="w-36!">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {statusItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          items={issueItems}
-          value={search.issue ?? 'none'}
-          onValueChange={(value) => update({ issue: value as Issue })}
-        >
-          <SelectTrigger aria-label="Show" className="w-40!">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {issueItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {filtered && (
-          <Button
-            variant="ghost"
-            onClick={() =>
-              update({ q: undefined, status: undefined, issue: undefined })
-            }
-          >
-            Clear filters
-          </Button>
-        )}
-      </div>
 
-      {/* Scrolls sideways on narrow screens instead of pushing the page wider. */}
-      <div className="overflow-x-auto rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <SortableHead sort="name" search={search} onSort={toggleSort}>
-                Product
-              </SortableHead>
-              {SHOP_TYPES.map((type) => (
-                <SortableHead
-                  key={type}
-                  sort={type}
-                  search={search}
-                  onSort={toggleSort}
-                  numeric
-                >
-                  <div>{SHOP_TYPE_LABELS[type]} price</div>
-                  <div className="text-xs font-normal text-muted-foreground">
-                    {PRICES_INCLUDE_VAT[type] ? 'incl. VAT' : 'excl. VAT'}
-                  </div>
-                </SortableHead>
-              ))}
-              <SortableHead
-                sort="stock"
-                search={search}
-                onSort={toggleSort}
-                numeric
+        <nav aria-label="Views" className="flex flex-wrap gap-1 border-b">
+          {views.map((item) => {
+            const selected = item === view;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() =>
+                  update({
+                    status: undefined,
+                    issue: undefined,
+                    ...item.search,
+                  })
+                }
+                className={cn(
+                  '-mb-px inline-flex h-10 items-center gap-2 border-b-2 px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                  selected
+                    ? 'border-foreground text-foreground'
+                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
               >
-                Stock
-              </SortableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <ProductRows
-            items={items}
-            // After a failed page, wait for Retry rather than asking again;
-            // and never load more of the old search while the new one's
-            // first page loads.
-            hasMore={list.hasNextPage && !list.isFetchNextPageError && !stale}
-            loadMore={() => {
-              if (!list.isFetchingNextPage) void list.fetchNextPage();
-            }}
-            empty={
-              list.isError ? (
-                <span className="text-destructive">
-                  Couldn’t load the products.{' '}
-                  <RetryButton onClick={() => void list.refetch()} />
-                </span>
-              ) : list.isPending ? (
-                'Loading…'
-              ) : filtered ? (
-                'No products match these filters.'
-              ) : (
-                'No products yet.'
-              )
-            }
-          />
-        </Table>
-      </div>
+                {item.label}
+                {stats && (
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 text-xs tabular-nums',
+                      selected
+                        ? 'bg-foreground text-background'
+                        : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {formatCount(viewCount(item.id, stats))}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-      {items.length > 0 && (
-        <p
-          className="flex items-center gap-2 text-sm text-muted-foreground"
-          aria-live="polite"
+        <section
+          aria-label="Product list"
+          className="overflow-hidden rounded-xl border bg-card"
         >
-          {(list.isFetchingNextPage || stale || refreshing) && (
-            <Loader2 aria-hidden className="size-4 animate-spin" />
-          )}
-          {stale ? (
-            <span>Searching…</span>
-          ) : (
-            <span>
-              {formatCount(items.length)} of {formatCount(total)} loaded
+          <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+            <label className="flex h-9 max-w-md flex-[1_1_18rem] items-center gap-2 rounded-lg border bg-background px-2.5 focus-within:ring-3 focus-within:ring-ring/50">
+              <Search
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                placeholder="Search by title or SKU"
+                aria-label="Search products"
+                aria-keyshortcuts="/"
+                value={search.q ?? ''}
+                onChange={(event) => update({ q: event.target.value })}
+                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              />
+              {search.q ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    update({ q: undefined });
+                    searchRef.current?.focus();
+                  }}
+                  className="-mr-1 rounded p-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <X aria-hidden className="size-4" />
+                </button>
+              ) : (
+                <kbd
+                  aria-hidden
+                  className="rounded border px-1.5 font-mono text-[11px] text-muted-foreground"
+                >
+                  /
+                </kbd>
+              )}
+            </label>
+            {filtered && !view && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  update({ q: undefined, status: undefined, issue: undefined })
+                }
+              >
+                Clear filters
+              </Button>
+            )}
+            <span
+              className="ml-auto flex items-center gap-2 text-sm text-muted-foreground"
+              aria-live="polite"
+            >
+              {(stale || refreshing) && (
+                <Loader2 aria-hidden className="size-4 animate-spin" />
+              )}
+              {stale
+                ? 'Searching…'
+                : list.data &&
+                  `Showing ${formatCount(items.length)} of ${formatCount(total)}`}
+            </span>
+          </div>
+
+          {/* Scrolls sideways on narrow screens instead of pushing the page wider. */}
+          <div className="overflow-x-auto">
+            <Table className="min-w-[44rem]">
+              <TableHeader className="bg-muted/50">
+                <TableRow className="hover:bg-transparent">
+                  <SortableHead
+                    sort="name"
+                    search={search}
+                    onSort={toggleSort}
+                    className="pl-4"
+                  >
+                    Product
+                  </SortableHead>
+                  {SHOP_TYPES.map((type) => (
+                    <SortableHead
+                      key={type}
+                      sort={type}
+                      search={search}
+                      onSort={toggleSort}
+                      numeric
+                    >
+                      <div>{SHOP_TYPE_LABELS[type]}</div>
+                      <div className="font-normal text-muted-foreground">
+                        {PRICES_INCLUDE_VAT[type] ? 'incl. VAT' : 'excl. VAT'}
+                      </div>
+                    </SortableHead>
+                  ))}
+                  <SortableHead
+                    sort="stock"
+                    search={search}
+                    onSort={toggleSort}
+                    numeric
+                  >
+                    Stock
+                  </SortableHead>
+                  <TableHead className="pr-4">Can be bought in</TableHead>
+                </TableRow>
+              </TableHeader>
+              <ProductRows
+                items={items}
+                shopCounts={shopCounts}
+                // After a failed page, wait for Retry rather than asking
+                // again; and never load more of the old search while the new
+                // one's first page loads.
+                hasMore={
+                  list.hasNextPage && !list.isFetchNextPageError && !stale
+                }
+                loadMore={() => {
+                  if (!list.isFetchingNextPage) void list.fetchNextPage();
+                }}
+                empty={
+                  list.isError ? (
+                    <span className="text-destructive">
+                      Couldn’t load the products.{' '}
+                      <RetryButton onClick={() => void list.refetch()} />
+                    </span>
+                  ) : list.isPending ? (
+                    'Loading…'
+                  ) : filtered ? (
+                    'No products match these filters.'
+                  ) : (
+                    'No products yet.'
+                  )
+                }
+              />
+            </Table>
+          </div>
+
+          {items.length > 0 && !stale && (
+            <p
+              className="flex items-center justify-center gap-2 border-t px-4 py-3 text-sm text-muted-foreground"
+              aria-live="polite"
+            >
+              {list.isFetchingNextPage && (
+                <Loader2 aria-hidden className="size-4 animate-spin" />
+              )}
               {refreshFailed ? (
                 <span className="text-destructive">
-                  ; couldn’t refresh the list.{' '}
+                  Couldn’t refresh the list.{' '}
                   <RetryButton
                     onClick={() =>
                       void refetchFromStart(
@@ -300,18 +404,18 @@ function ProductsPage() {
                 </span>
               ) : list.isFetchNextPageError ? (
                 <span className="text-destructive">
-                  ; couldn’t load more.{' '}
+                  Couldn’t load more.{' '}
                   <RetryButton onClick={() => void list.fetchNextPage()} />
                 </span>
               ) : list.hasNextPage ? (
-                '; more load as you scroll.'
+                'More load as you scroll'
               ) : (
-                '.'
+                'That’s all of them'
               )}
-            </span>
+            </p>
           )}
-        </p>
-      )}
+        </section>
+      </div>
     </div>
   );
 }
@@ -339,11 +443,13 @@ function uniqueById(items: ProductListItem[] = []): ProductListItem[] {
  */
 function ProductRows({
   items,
+  shopCounts,
   hasMore,
   loadMore,
   empty,
 }: {
   items: ProductListItem[];
+  shopCounts: Record<ShopType, number> | undefined;
   hasMore: boolean;
   loadMore: () => void;
   empty: ReactNode;
@@ -409,6 +515,7 @@ function ProductRows({
         <ProductRow
           key={row.key}
           product={items[row.index]}
+          shopCounts={shopCounts}
           index={row.index}
           measure={virtualizer.measureElement}
         />
@@ -420,21 +527,50 @@ function ProductRows({
 
 function ProductRow({
   product,
+  shopCounts,
   index,
   measure,
 }: {
   product: ProductListItem;
+  shopCounts: Record<ShopType, number> | undefined;
   index: number;
   measure: (element: Element | null) => void;
 }) {
+  const navigate = useNavigate();
   const title = listTitle(product);
   return (
-    <TableRow data-index={index} ref={measure}>
-      {/* Long titles are cut with "…" so the prices stay in view. */}
-      <TableCell className="max-w-80 min-w-48">
+    <TableRow
+      data-index={index}
+      ref={measure}
+      // The whole row opens the product; the title is its link, for the
+      // keyboard and for opening in a new tab.
+      className="group cursor-pointer"
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest('a, button')) return;
+        // Not when selecting text to copy (a SKU, say).
+        if (window.getSelection()?.toString()) return;
+        // ⌘ or Ctrl opens a new tab, as on the title link.
+        if (event.metaKey || event.ctrlKey || event.shiftKey) {
+          window.open(productHref(product.id), '_blank', 'noopener');
+          return;
+        }
+        void navigate({
+          to: '/products/$productId',
+          params: { productId: product.id },
+        });
+      }}
+      // The middle button opens a new tab too.
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        if ((event.target as HTMLElement).closest('a, button')) return;
+        window.open(productHref(product.id), '_blank', 'noopener');
+      }}
+    >
+      {/* The title takes the room the other columns leave, cut with "…". */}
+      <TableCell className="w-full max-w-0 min-w-40 pl-4">
         <div className="flex items-center gap-3">
           {/* The main image's thumbnail; a blank square without one. */}
-          <div className="size-10 shrink-0 overflow-hidden rounded-md border bg-muted">
+          <div className="size-10 shrink-0 overflow-hidden rounded-lg border bg-muted">
             {product.thumbnailUrl && (
               <img
                 src={product.thumbnailUrl}
@@ -449,7 +585,7 @@ function ProductRow({
               to="/products/$productId"
               params={{ productId: product.id }}
               title={title}
-              className="block truncate font-medium hover:underline"
+              className="block truncate font-medium underline-offset-3 group-hover:underline"
             >
               {title}
             </Link>
@@ -464,25 +600,91 @@ function ProductRow({
           key={type}
           className={cn(
             'text-right tabular-nums',
-            product.prices[type] === null && 'text-muted-foreground',
+            product.prices[type] === null &&
+              'text-[13px] text-amber-700 dark:text-amber-400',
           )}
         >
-          {formatChf(product.prices[type])}
+          {formatAmount(product.prices[type])}
         </TableCell>
       ))}
       <TableCell className="text-right">
-        <StockBadge stock={product.stock} />
+        <Stock stock={product.stock} />
       </TableCell>
-      <TableCell>
-        {product.active ? (
-          <Badge variant="secondary">Active</Badge>
-        ) : (
-          <Badge variant="outline" className="text-muted-foreground">
-            Inactive
-          </Badge>
-        )}
+      <TableCell className="pr-4">
+        {shopCounts && <BuyableIn product={product} counts={shopCounts} />}
       </TableCell>
     </TableRow>
+  );
+}
+
+/**
+ * How many shops can sell the product ("All 10", "8 of 10", "None"), and a
+ * tag per shop type, crossed out (with the reason on hover) where it can't.
+ */
+function BuyableIn({
+  product,
+  counts,
+}: {
+  product: ProductListItem;
+  counts: Record<ShopType, number>;
+}) {
+  const states = sellStates(product);
+  const { buyable, total } = buyableShops(states, counts);
+  return (
+    <div className="flex items-center gap-1.5 whitespace-nowrap">
+      <span
+        className={cn(
+          'min-w-14 text-[13px] font-medium tabular-nums',
+          !product.active
+            ? 'text-muted-foreground'
+            : buyable === 0
+              ? 'text-destructive'
+              : buyable === total
+                ? 'text-green-700 dark:text-green-400'
+                : 'text-amber-700 dark:text-amber-400',
+        )}
+      >
+        {total === 0
+          ? 'No shops'
+          : !product.active
+            ? 'Inactive'
+            : buyable === 0
+              ? 'None'
+              : buyable === total
+                ? `All ${formatCount(total)}`
+                : `${formatCount(buyable)} of ${formatCount(total)}`}
+      </span>
+      {SHOP_TYPES.filter((type) => counts[type] > 0).map((type) => {
+        const state = states[type];
+        const ok = state === 'buyable';
+        const where = `${formatQuantity(counts[type], `${SHOP_TYPE_LABELS[type]} shop`)}`;
+        return (
+          <span
+            key={type}
+            title={
+              ok
+                ? `Can be bought in ${where}`
+                : `${SELL_STATE_LABELS[state]}: not in ${where}`
+            }
+            className={cn(
+              'rounded-full px-1.5 text-[11px] font-medium',
+              ok
+                ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-400'
+                : 'bg-muted text-muted-foreground/70 line-through',
+            )}
+          >
+            {SHOP_TYPE_LABELS[type]}
+            {counts[type] > 1 && ` ×${counts[type]}`}
+            {!ok && (
+              <span className="sr-only">
+                {' '}
+                ({SELL_STATE_LABELS[state].toLowerCase()})
+              </span>
+            )}
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
@@ -492,12 +694,14 @@ function SortableHead({
   search,
   onSort,
   numeric,
+  className,
   children,
 }: {
   sort: Sort;
   search: ListSearch;
   onSort: (sort: Sort) => void;
   numeric?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const active = (search.sort ?? 'name') === sort;
@@ -505,7 +709,7 @@ function SortableHead({
   const Icon = !active ? ArrowUpDown : desc ? ArrowDown : ArrowUp;
   return (
     <TableHead
-      className={numeric ? 'text-right' : undefined}
+      className={cn('text-xs', numeric && 'text-right', className)}
       aria-sort={active ? (desc ? 'descending' : 'ascending') : 'none'}
     >
       <button
@@ -526,13 +730,38 @@ function SortableHead({
   );
 }
 
-function StockBadge({ stock }: { stock: number }) {
-  if (stock < 0)
-    return (
-      <Badge variant="destructive">Oversold by {formatCount(-stock)}</Badge>
-    );
-  if (stock === 0) return <Badge variant="destructive">Out of stock</Badge>;
-  if (stock <= LOW_STOCK)
-    return <Badge variant="secondary">{formatCount(stock)} left</Badge>;
-  return <span className="tabular-nums">{formatCount(stock)}</span>;
+/** The product's own page, for opening it in a new tab. */
+function productHref(id: string) {
+  return `/products/${encodeURIComponent(id)}`;
+}
+
+/** The stock, with a dot: red when none is left, amber when low. */
+function Stock({ stock }: { stock: number }) {
+  const tone =
+    stock <= 0
+      ? { text: 'text-destructive', dot: 'bg-destructive' }
+      : stock <= LOW_STOCK
+        ? { text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' }
+        : { text: '', dot: 'bg-green-600' };
+  return (
+    <span
+      title={
+        stock === 0
+          ? 'Out of stock'
+          : stock > 0 && stock <= LOW_STOCK
+            ? 'Low stock'
+            : undefined
+      }
+      className={cn('inline-flex items-center gap-1.5 tabular-nums', tone.text)}
+    >
+      <span aria-hidden className={cn('size-1.5 rounded-full', tone.dot)} />
+      {stock < 0 ? `Oversold by ${formatCount(-stock)}` : formatCount(stock)}
+      {/* Not by colour alone. */}
+      {stock === 0 ? (
+        <span className="sr-only"> (out of stock)</span>
+      ) : stock > 0 && stock <= LOW_STOCK ? (
+        <span className="sr-only"> (low stock)</span>
+      ) : null}
+    </span>
+  );
 }
