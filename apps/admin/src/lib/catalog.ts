@@ -115,6 +115,11 @@ async function shopChanged(shop: Shop) {
       queryKey: ['shops', 'count'],
       refetchType: 'all',
     }),
+    // The shop picker on the categories page.
+    queryClient.invalidateQueries({
+      queryKey: ['shops', 'choices'],
+      refetchType: 'all',
+    }),
   ]);
 }
 
