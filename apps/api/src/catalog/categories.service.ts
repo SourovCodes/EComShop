@@ -7,13 +7,23 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { StorageDisk } from '@nestjs/storage';
-import type {
-  Category,
-  CategoryInputData,
-  CategoryOrderInput,
-  CategoryTreeInput,
+import {
+  CATEGORY_MAX,
+  type Category,
+  type CategoryInputData,
+  type CategoryOrderInput,
+  type CategoryTreeInput,
 } from '@ecomshop/shared';
-import { and, asc, count, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNull,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   categories,
@@ -160,6 +170,15 @@ export class CategoriesService {
       this.db.transaction(async (tx) => {
         await this.lockShop(tx, shopId);
         if (input.parentId) await this.findIn(tx, shopId, input.parentId);
+        const [{ total }] = await tx
+          .select({ total: count() })
+          .from(categories)
+          .where(eq(categories.shopId, shopId));
+        if (total >= CATEGORY_MAX) {
+          throw new ConflictException(
+            `A shop can have at most ${CATEGORY_MAX} categories`,
+          );
+        }
         const [row] = await tx
           .insert(categories)
           .values({
@@ -269,7 +288,7 @@ export class CategoriesService {
       }
       if (seen.size !== tree.items.length || seen.size !== rows.length) {
         throw new BadRequestException(
-          'Send every category of the shop once, each after its parent: reload and try again',
+          'The categories changed meanwhile (here or elsewhere): discard your changes and make them again',
         );
       }
 
@@ -298,20 +317,32 @@ export class CategoriesService {
       // with nothing; then each goes to its place. At every step the rows
       // in their final places are a part of the checked tree, so the
       // unique slug constraint holds throughout.
-      const moved = placed.filter((each) => each.moved);
-      for (const { id } of moved) {
+      // Two statements, whatever the size of the tree.
+      const moved = placed.filter((each) => each.moved).map(({ id }) => id);
+      if (moved.length > 0) {
         await tx
           .update(categories)
-          .set({ parentId: id })
-          .where(eq(categories.id, id));
+          .set({ parentId: sql`${categories.id}` })
+          .where(inArray(categories.id, moved));
       }
-      for (const { id, parentId, position, moved: wasMoved } of placed) {
-        const row = byId.get(id)!;
-        if (!wasMoved && position === row.position) continue;
-        await tx
-          .update(categories)
-          .set({ parentId, position })
-          .where(eq(categories.id, id));
+      const changed = placed.filter(
+        (each) => each.moved || each.position !== byId.get(each.id)!.position,
+      );
+      if (changed.length > 0) {
+        const values = sql.join(
+          changed.map(
+            ({ id, parentId, position }) =>
+              sql`(${id}::uuid, ${parentId}::uuid, ${position}::integer)`,
+          ),
+          sql`, `,
+        );
+        await tx.execute(sql`
+          update categories
+          set parent_id = placed.parent_id, position = placed.position,
+            updated_at = now()
+          from (values ${values}) as placed (id, parent_id, position)
+          where categories.id = placed.id
+        `);
       }
       return this.all(tx, shopId);
     });

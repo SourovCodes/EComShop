@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 export const CATEGORY_NAME_MAX = 100;
+/** The most categories one shop can have (its whole tree is saved at once). */
+export const CATEGORY_MAX = 5000;
 export const CATEGORY_SLUG_MAX = 100;
 
 /** Lower-case letters and digits in groups joined by single dashes. */
@@ -136,7 +138,7 @@ export const categoryTreeSchema = z.object({
           .nullable(),
       }),
     )
-    .max(5000),
+    .max(CATEGORY_MAX),
 });
 export type CategoryTreeInput = z.output<typeof categoryTreeSchema>;
 

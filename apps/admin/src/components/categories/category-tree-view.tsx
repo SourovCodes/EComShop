@@ -51,7 +51,14 @@ const coordinateGetter: KeyboardCoordinateGetter = (event, args) => {
     event.preventDefault();
     return { x: x - INDENT, y };
   }
-  return sortableKeyboardCoordinates(event, args);
+  // Up and down go to the next row's place, at the row's own left edge:
+  // keep the sideways shift, or the level change would be lost.
+  const next = sortableKeyboardCoordinates(event, args);
+  const { active, droppableRects } = args.context;
+  const left = active ? droppableRects.get(active.id)?.left : undefined;
+  return next && left !== undefined
+    ? { x: next.x + (x - left), y: next.y }
+    : next;
 };
 
 type Actions = {
@@ -127,11 +134,26 @@ export function CategoryTreeView({
   function onDragOver({ over }: DragOverEvent) {
     if (over) setDrag((now) => now && { ...now, overId: String(over.id) });
   }
-  function onDragEnd({ active, over }: DragEndEvent) {
-    if (over && projected) {
-      actions.onMove(String(active.id), String(over.id), projected.parentId);
-    }
+  function onDragEnd({ active, over, delta }: DragEndEvent) {
     setDrag(null);
+    if (!over) return;
+    // From the end event itself: the last over row may not be in state yet.
+    const { parentId } = projectDrop(
+      items,
+      String(active.id),
+      String(over.id),
+      delta.x,
+      INDENT,
+    );
+    actions.onMove(String(active.id), String(over.id), parentId);
+    // Show where it went: open its new parent and those above.
+    setCollapsed((set) => {
+      const next = new Set(set);
+      for (let id = parentId; id; id = nodes.get(id)?.parentId ?? null) {
+        next.delete(id);
+      }
+      return next.size === set.size ? set : next;
+    });
   }
 
   return (

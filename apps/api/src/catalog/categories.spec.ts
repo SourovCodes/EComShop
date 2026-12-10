@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { InMemoryDisk } from '@nestjs/storage';
 import sharp from 'sharp';
-import type { CategoryInputData, Category } from '@ecomshop/shared';
+import {
+  CATEGORY_MAX,
+  type CategoryInputData,
+  type Category,
+} from '@ecomshop/shared';
 import { inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
@@ -295,6 +299,23 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     ).rejects.toThrow('“X1” and “X2” would have the same address under “A”');
 
     expect(await service.list(shopId)).toEqual(before);
+  });
+
+  it(`refuses a shop's category past ${CATEGORY_MAX}`, async () => {
+    const shopId = await newShop();
+    await db.insert(categories).values(
+      Array.from({ length: CATEGORY_MAX - 1 }, (_, position) => ({
+        shopId,
+        parentId: null,
+        position,
+        name: `C${position}`,
+        slug: `c-${position}`,
+      })),
+    );
+    await service.create(shopId, input('Last'));
+    await expect(service.create(shopId, input('Too many'))).rejects.toThrow(
+      `at most ${CATEGORY_MAX} categories`,
+    );
   });
 
   it('deletes only empty categories', async () => {
