@@ -1,0 +1,1 @@
+ALTER TABLE "shops" ADD COLUMN "kontor_shop_id" text;

@@ -38,6 +38,7 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     name,
     type: 'b2c',
     domain: `${name.toLowerCase()}-${run}.example.ch`,
+    kontorShopId: null,
     paymentMethods: ['invoice'],
     headerVariant: 'default',
     footerVariant: 'default',
@@ -88,6 +89,21 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     });
     expect(edited.name).toBe('Alpha 2');
     expect((await shopsService.get(created.id)).name).toBe('Alpha 2');
+  });
+
+  it('keeps a Kontor shop id, and takes it away again', async () => {
+    // As the controller passes it: trimmed.
+    const created = await shopsService.create(
+      shopInputSchema.parse({ ...shop('Kontor'), kontorShopId: ' wc-12 ' }),
+    );
+    shopIds.push(created.id);
+    expect(created.kontorShopId).toBe('wc-12');
+    expect((await shopsService.get(created.id)).kontorShopId).toBe('wc-12');
+    const cleared = await shopsService.update(
+      created.id,
+      shopInputSchema.parse({ ...shop('Kontor'), kontorShopId: '' }),
+    );
+    expect(cleared.kontorShopId).toBeNull();
   });
 
   it('lets several shops have no domain', async () => {

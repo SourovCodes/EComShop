@@ -52,6 +52,16 @@ export const shopInputSchema = z.object({
     .nullable()
     .transform((value) => (value?.trim() ? value : null))
     .pipe(domainSchema.nullable()),
+  /**
+   * The shop's id in Kontor (the CRM), to sync its categories from; any
+   * text Kontor uses. Null (or empty) while it isn't linked. Several shops
+   * may share one.
+   */
+  kontorShopId: z
+    .string()
+    .nullable()
+    .transform((value) => value?.trim() || null)
+    .pipe(z.string().max(100, 'At most 100 characters').nullable()),
   paymentMethods: z
     .array(paymentMethodSchema)
     .min(1, 'Pick at least one payment method')

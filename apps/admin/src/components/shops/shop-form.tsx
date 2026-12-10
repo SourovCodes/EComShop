@@ -48,6 +48,7 @@ const emptyShop: ShopInput = {
   name: '',
   type: 'b2c',
   domain: '',
+  kontorShopId: '',
   paymentMethods: ['invoice'],
   headerVariant: 'default',
   footerVariant: 'default',
@@ -68,6 +69,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           name: shop.name,
           type: shop.type,
           domain: displayDomain(shop.domain) ?? '',
+          kontorShopId: shop.kontorShopId ?? '',
           paymentMethods: shop.paymentMethods,
           headerVariant: shop.headerVariant,
           footerVariant: shop.footerVariant,
@@ -201,6 +203,39 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                     <FieldDescription>
                       The storefront address, without https://. Umlauts are
                       fine. Leave it empty while the shop has none.
+                    </FieldDescription>
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="kontorShopId">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor={field.name}>
+                      Kontor shop ID{' '}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
+                    <Input
+                      id={field.name}
+                      className="font-mono"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={field.state.value ?? ''}
+                      onChange={(event) =>
+                        field.handleChange(event.target.value)
+                      }
+                      onBlur={field.handleBlur}
+                      aria-invalid={errors.length > 0}
+                    />
+                    <FieldDescription>
+                      The shop’s ID in Kontor, to sync its categories from.
+                      Leave it empty if the shop isn’t in Kontor.
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>

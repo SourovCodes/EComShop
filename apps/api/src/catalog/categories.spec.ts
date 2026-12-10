@@ -52,6 +52,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       name: `Category test ${n}`,
       type,
       domain: `cat-${n}-${run}.example.ch`,
+      kontorShopId: null,
       paymentMethods: ['invoice'],
       headerVariant: 'default',
       footerVariant: 'default',

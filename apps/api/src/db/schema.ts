@@ -96,6 +96,8 @@ export const shops = pgTable(
      * versions), which it fills in when the API starts.
      */
     domainDisplay: text('domain_display'),
+    /** Its id in Kontor (the CRM), to sync categories from; null if none. */
+    kontorShopId: text('kontor_shop_id'),
     paymentMethods: paymentMethod('payment_methods')
       .array()
       .notNull()
