@@ -161,8 +161,7 @@ function ReadyToSell({ stats }: { stats: ProductStats }) {
           </span>
           <span className="text-muted-foreground">
             of {formatQuantity(stats.total, 'product')}
-            {stats.total > 0 &&
-              ` · ${Math.round((stats.ready / stats.total) * 100)}%`}
+            {stats.total > 0 && ` · ${readyShare(stats.ready, stats.total)}`}
           </span>
         </p>
       </div>
@@ -216,6 +215,15 @@ function ReadyToSell({ stats }: { stats: ProductStats }) {
       </ul>
     </section>
   );
+}
+
+/**
+ * The ready share, rounded down so it says 100% only when every product
+ * is ready, and "<1%" rather than 0% when some are.
+ */
+function readyShare(ready: number, total: number): string {
+  const percent = Math.floor((ready / total) * 100);
+  return percent === 0 && ready > 0 ? '<1%' : `${percent}%`;
 }
 
 /** One row per problem, each opening the matching products. */
@@ -367,12 +375,16 @@ function Shops({ stats }: { stats: ProductStats }) {
                     {shop.domain ?? 'No domain'}
                   </span>
                 </span>
-                <span className="text-[13px] whitespace-nowrap text-muted-foreground">
-                  <strong className="font-semibold text-foreground tabular-nums">
-                    {formatCount(stats.forSale[shop.type])}
-                  </strong>{' '}
-                  for sale
-                </span>
+                {/* Missing from an API older than this page, for a moment
+                    during a deploy. */}
+                {stats.forSale && (
+                  <span className="text-[13px] whitespace-nowrap text-muted-foreground">
+                    <strong className="font-semibold text-foreground tabular-nums">
+                      {formatCount(stats.forSale[shop.type])}
+                    </strong>{' '}
+                    for sale
+                  </span>
+                )}
               </Link>
             </li>
           ))}

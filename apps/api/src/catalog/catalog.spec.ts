@@ -311,16 +311,57 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     const stats = await productsService.stats();
     expect(stats.total).toBeGreaterThanOrEqual(3);
     expect(stats.noPrice).toBeGreaterThanOrEqual(1);
-    // Ready (every price) fits inside each type's for-sale count, and the
-    // active products split into ready, out of stock and missing a price.
-    for (const type of ['b2c', 'b2b', 'edu'] as const) {
-      expect(stats.forSale[type]).toBeGreaterThanOrEqual(stats.ready);
-      expect(stats.forSale[type]).toBeLessThanOrEqual(stats.active);
-    }
-    expect(stats.ready + stats.activeOutOfStock).toBeLessThanOrEqual(
-      stats.active,
-    );
-    expect(stats.activeOutOfStock).toBeLessThanOrEqual(stats.outOfStock);
+  });
+
+  it('counts what can be sold, for the dashboard', async () => {
+    // The counts are over every product, so compare before and after
+    // adding four known ones (no other test file creates products).
+    const before = await productsService.stats();
+    const make = async (sku: string, change: Partial<ProductInputData>) => {
+      const created = await productsService.create({
+        ...product(sku),
+        ...change,
+      });
+      productIds.push(created.id);
+    };
+    const priced = { b2c: 900, b2b: 800, edu: 700 };
+    // Ready: active, in stock, every price.
+    await make('stats-ready', { active: true, stock: 5, prices: priced });
+    // Active, in stock, no B2B price: B2C and Edu shops sell it.
+    await make('stats-no-b2b', {
+      active: true,
+      stock: 5,
+      prices: { ...priced, b2b: null },
+    });
+    // Active, none left.
+    await make('stats-empty', { active: true, stock: 0, prices: priced });
+    // Inactive, in stock.
+    await make('stats-inactive', { active: false, stock: 5, prices: priced });
+    const after = await productsService.stats();
+
+    expect({
+      total: after.total - before.total,
+      active: after.active - before.active,
+      noPrice: after.noPrice - before.noPrice,
+      lowStock: after.lowStock - before.lowStock,
+      outOfStock: after.outOfStock - before.outOfStock,
+      ready: after.ready - before.ready,
+      activeOutOfStock: after.activeOutOfStock - before.activeOutOfStock,
+      forSale: {
+        b2c: after.forSale.b2c - before.forSale.b2c,
+        b2b: after.forSale.b2b - before.forSale.b2b,
+        edu: after.forSale.edu - before.forSale.edu,
+      },
+    }).toEqual({
+      total: 4,
+      active: 3,
+      noPrice: 1,
+      lowStock: 3,
+      outOfStock: 1,
+      ready: 1,
+      activeOutOfStock: 1,
+      forSale: { b2c: 2, b2b: 1, edu: 2 },
+    });
   });
 
   it('stores a product with only Edu texts and unset prices', async () => {
