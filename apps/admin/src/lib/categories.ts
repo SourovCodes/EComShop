@@ -129,29 +129,20 @@ export async function deleteCategory(shopId: string, id: string) {
 }
 
 /**
- * `ids`: every category under `parentId`, in the new order. Shown at once;
- * if the server refuses, the tree is read from it again.
+ * Saves a new arrangement of the whole tree (every category's parent and
+ * place, depth first). If the server refuses, the tree is read again.
  */
-export async function reorderCategories(
+export async function saveCategoryTree(
   shopId: string,
-  parentId: string | null,
-  ids: string[],
+  items: { id: string; parentId: string | null }[],
 ) {
   const key = categoriesQuery(shopId).queryKey;
-  // A refetch already on its way would put the old order back.
-  await queryClient.cancelQueries({ queryKey: key, exact: true });
-  queryClient.setQueryData(key, (list) =>
-    list?.map((category) =>
-      ids.includes(category.id)
-        ? { ...category, position: ids.indexOf(category.id) }
-        : category,
-    ),
-  );
   try {
-    const saved = await api<Category[]>(`${base(shopId)}/order`, {
+    const saved = await api<Category[]>(`${base(shopId)}/tree`, {
       method: 'PUT',
-      body: { parentId, ids },
+      body: { items },
     });
+    await queryClient.cancelQueries({ queryKey: key, exact: true });
     queryClient.setQueryData(key, saved);
   } catch (error) {
     await refreshCategories(shopId).catch(() => undefined);

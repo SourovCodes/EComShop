@@ -190,6 +190,113 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('arranges the whole tree at once: new parents, depths and order', async () => {
+    const shopId = await newShop();
+    const a = await service.create(shopId, input('A'));
+    const b = await service.create(shopId, input('B'));
+    const a1 = await service.create(shopId, input('A1', a.id));
+    const a2 = await service.create(shopId, input('A2', a.id));
+
+    // B goes under A1 (a level down), A2 to the top, before A.
+    const list = await service.arrange(shopId, {
+      items: [
+        { id: a2.id, parentId: null },
+        { id: a.id, parentId: null },
+        { id: a1.id, parentId: a.id },
+        { id: b.id, parentId: a1.id },
+      ],
+    });
+    expect(names(list, null)).toEqual(['0:A2', '1:A']);
+    expect(names(list, a.id)).toEqual(['0:A1']);
+    expect(names(list, a1.id)).toEqual(['0:B']);
+  });
+
+  it('swaps two same-slug categories between parents', async () => {
+    const shopId = await newShop();
+    const a = await service.create(shopId, input('A'));
+    const b = await service.create(shopId, input('B'));
+    const x1 = await service.create(shopId, input('X1', a.id, 'x'));
+    const x2 = await service.create(shopId, input('X2', b.id, 'x'));
+
+    // Each "x" goes to the other parent: never two under one at a time.
+    const list = await service.arrange(shopId, {
+      items: [
+        { id: a.id, parentId: null },
+        { id: x2.id, parentId: a.id },
+        { id: b.id, parentId: null },
+        { id: x1.id, parentId: b.id },
+      ],
+    });
+    expect(names(list, a.id)).toEqual(['0:X2']);
+    expect(names(list, b.id)).toEqual(['0:X1']);
+  });
+
+  it('refuses a bad tree and a slug clash, changing nothing', async () => {
+    const shopId = await newShop();
+    const a = await service.create(shopId, input('A'));
+    const b = await service.create(shopId, input('B'));
+    const x1 = await service.create(shopId, input('X1', a.id, 'x'));
+    const x2 = await service.create(shopId, input('X2', b.id, 'x'));
+    const before = await service.list(shopId);
+    const all = (items: { id: string; parentId: string | null }[]) =>
+      service.arrange(shopId, { items });
+
+    // One left out; one twice; a child before its parent; a loop.
+    await expect(
+      all([
+        { id: a.id, parentId: null },
+        { id: b.id, parentId: null },
+        { id: x1.id, parentId: a.id },
+      ]),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      all([
+        { id: a.id, parentId: null },
+        { id: a.id, parentId: null },
+        { id: b.id, parentId: null },
+        { id: x1.id, parentId: a.id },
+        { id: x2.id, parentId: b.id },
+      ]),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      all([
+        { id: x1.id, parentId: a.id },
+        { id: a.id, parentId: null },
+        { id: b.id, parentId: null },
+        { id: x2.id, parentId: b.id },
+      ]),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      all([
+        { id: a.id, parentId: x1.id },
+        { id: x1.id, parentId: a.id },
+        { id: b.id, parentId: null },
+        { id: x2.id, parentId: b.id },
+      ]),
+    ).rejects.toThrow(BadRequestException);
+    // Another shop's category as a parent.
+    const other = await service.create(await newShop(), input('Other'));
+    await expect(
+      all([
+        { id: a.id, parentId: other.id },
+        { id: b.id, parentId: null },
+        { id: x1.id, parentId: a.id },
+        { id: x2.id, parentId: b.id },
+      ]),
+    ).rejects.toThrow(BadRequestException);
+    // Both "x" under A.
+    await expect(
+      all([
+        { id: a.id, parentId: null },
+        { id: x1.id, parentId: a.id },
+        { id: x2.id, parentId: a.id },
+        { id: b.id, parentId: null },
+      ]),
+    ).rejects.toThrow('“X1” and “X2” would have the same address under “A”');
+
+    expect(await service.list(shopId)).toEqual(before);
+  });
+
   it('deletes only empty categories', async () => {
     const shopId = await newShop();
     const [a, b, c] = [

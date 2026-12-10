@@ -11,6 +11,7 @@ import type {
   Category,
   CategoryInputData,
   CategoryOrderInput,
+  CategoryTreeInput,
 } from '@ecomshop/shared';
 import { and, asc, count, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -234,6 +235,82 @@ export class CategoriesService {
         await tx
           .update(categories)
           .set({ position })
+          .where(eq(categories.id, id));
+      }
+      return this.all(tx, shopId);
+    });
+  }
+
+  /**
+   * Gives every category of the shop its parent and place at once. Refused
+   * (400) unless each comes once and after its parent; 409 when two
+   * siblings would share a slug.
+   */
+  async arrange(shopId: string, tree: CategoryTreeInput): Promise<Category[]> {
+    return this.db.transaction(async (tx) => {
+      await this.lockShop(tx, shopId);
+      const rows = await tx
+        .select({
+          id: categories.id,
+          name: categories.name,
+          slug: categories.slug,
+          parentId: categories.parentId,
+          position: categories.position,
+        })
+        .from(categories)
+        .where(eq(categories.shopId, shopId));
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const seen = new Set<string>();
+      for (const item of tree.items) {
+        if (!byId.has(item.id) || seen.has(item.id)) break;
+        // A parent listed earlier: in this shop, and never under itself.
+        if (item.parentId !== null && !seen.has(item.parentId)) break;
+        seen.add(item.id);
+      }
+      if (seen.size !== tree.items.length || seen.size !== rows.length) {
+        throw new BadRequestException(
+          'Send every category of the shop once, each after its parent: reload and try again',
+        );
+      }
+
+      // Places among siblings, and no two siblings with one slug.
+      const next = new Map<string | null, number>();
+      const slugs = new Map<string, string>();
+      const placed = tree.items.map(({ id, parentId }) => {
+        const row = byId.get(id)!;
+        const position = next.get(parentId) ?? 0;
+        next.set(parentId, position + 1);
+        const key = `${parentId}/${row.slug}`;
+        const other = slugs.get(key);
+        if (other !== undefined) {
+          const where = parentId
+            ? `under “${byId.get(parentId)!.name}”`
+            : 'on the top level';
+          throw new ConflictException(
+            `“${other}” and “${row.name}” would have the same address ${where}: change one slug first`,
+          );
+        }
+        slugs.set(key, row.name);
+        return { id, parentId, position, moved: parentId !== row.parentId };
+      });
+
+      // A moved category first goes under itself, where its slug clashes
+      // with nothing; then each goes to its place. At every step the rows
+      // in their final places are a part of the checked tree, so the
+      // unique slug constraint holds throughout.
+      const moved = placed.filter((each) => each.moved);
+      for (const { id } of moved) {
+        await tx
+          .update(categories)
+          .set({ parentId: id })
+          .where(eq(categories.id, id));
+      }
+      for (const { id, parentId, position, moved: wasMoved } of placed) {
+        const row = byId.get(id)!;
+        if (!wasMoved && position === row.position) continue;
+        await tx
+          .update(categories)
+          .set({ parentId, position })
           .where(eq(categories.id, id));
       }
       return this.all(tx, shopId);

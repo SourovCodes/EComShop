@@ -120,6 +120,26 @@ export type CategoryProductsQuery = z.output<
   typeof categoryProductsQuerySchema
 >;
 
+/**
+ * A whole new arrangement of a shop's tree (PUT …/categories/tree): every
+ * category once, each parent before what is under it, as the tree shows
+ * them; siblings take their places in this order.
+ */
+export const categoryTreeSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        id: z.uuid().transform((id) => id.toLowerCase()),
+        parentId: z
+          .uuid()
+          .transform((id) => id.toLowerCase())
+          .nullable(),
+      }),
+    )
+    .max(5000),
+});
+export type CategoryTreeInput = z.output<typeof categoryTreeSchema>;
+
 /** A new order for the categories under one parent (null: the top level). */
 export const categoryOrderSchema = z.object({
   parentId: z.uuid().nullable(),
