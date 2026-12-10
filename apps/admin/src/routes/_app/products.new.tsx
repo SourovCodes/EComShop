@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { PageHeader } from '@/components/layout/page-header';
+import { shopTypeCountsQuery } from '@/lib/catalog';
+import { queryClient } from '@/lib/query-client';
 import { loadAllCategories } from '@/lib/categories';
 import { ProductForm } from '@/components/products/product-form';
 import {
@@ -10,25 +11,30 @@ import {
 } from '@/components/ui/card';
 
 export const Route = createFileRoute('/_app/products/new')({
-  // For the Categories card.
-  loader: () => loadAllCategories(),
+  // For the Categories card and "Can it be bought?".
+  loader: () =>
+    Promise.all([
+      loadAllCategories(),
+      queryClient.ensureQueryData(shopTypeCountsQuery()),
+    ]),
   staticData: { section: 'products', crumb: 'New product' },
   component: NewProductPage,
 });
 
 function NewProductPage() {
   return (
-    <div className="space-y-6">
-      <PageHeader title="New product" />
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>Images</CardTitle>
-          <CardDescription>
-            Save the product first, then open it again to add images.
-          </CardDescription>
-        </CardHeader>
-      </Card>
-      <ProductForm />
-    </div>
+    <ProductForm
+      images={
+        <Card>
+          <CardHeader>
+            <CardTitle>Images</CardTitle>
+            <CardDescription>
+              You can add images once the product is created: its page opens
+              then.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      }
+    />
   );
 }

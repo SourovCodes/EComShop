@@ -223,7 +223,7 @@ export function ProductImages({ productId }: { productId: string }) {
     event.dataTransfer.types.includes('Files');
 
   return (
-    <Card className="max-w-2xl">
+    <Card>
       <CardHeader>
         <CardTitle>Images</CardTitle>
         <CardDescription>
@@ -279,7 +279,7 @@ export function ProductImages({ productId }: { productId: string }) {
             type="button"
             onClick={() => input.current?.click()}
             className={cn(
-              'flex h-32 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-sm text-muted-foreground hover:bg-muted/50',
+              'flex h-24 w-full items-center justify-center gap-3 rounded-lg border border-dashed text-sm text-muted-foreground hover:bg-muted/50',
               droppingFiles && 'border-primary bg-muted/50',
             )}
           >
