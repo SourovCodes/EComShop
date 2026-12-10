@@ -90,6 +90,36 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     expect((await shopsService.get(created.id)).name).toBe('Alpha 2');
   });
 
+  it('lets several shops have no domain', async () => {
+    const first = await shopsService.create({
+      ...shop('Nodomain'),
+      domain: null,
+    });
+    const second = await shopsService.create({
+      ...shop('Nodomain2'),
+      domain: null,
+    });
+    shopIds.push(first.id, second.id);
+    expect([first.domain, second.domain]).toEqual([null, null]);
+    // The start-up fill leaves them alone (nothing to show).
+    await shopsService.fillDomainDisplay();
+    const [row] = await db
+      .select({ domainDisplay: shops.domainDisplay })
+      .from(shops)
+      .where(eq(shops.id, first.id));
+    expect(row.domainDisplay).toBeNull();
+    // A domain can be added later, and taken away again.
+    const named = await shopsService.update(first.id, {
+      ...shop('Nodomain'),
+    });
+    expect(named.domain).toMatch(/^nodomain-/);
+    const cleared = await shopsService.update(first.id, {
+      ...shop('Nodomain'),
+      domain: null,
+    });
+    expect(cleared.domain).toBeNull();
+  });
+
   it('refuses a second shop on the same domain', async () => {
     const first = await shopsService.create(shop('Beta'));
     shopIds.push(first.id);

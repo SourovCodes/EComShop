@@ -84,8 +84,11 @@ export const shops = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
     type: shopType().notNull(),
-    /** As normalizeDomain stores it: lower case, punycode. */
-    domain: text().notNull(),
+    /**
+     * As normalizeDomain stores it: lower case, punycode; null while the
+     * shop has none (several may have none: NULLs don't clash).
+     */
+    domain: text(),
     /**
      * The domain as people write it (displayDomain: "bücher-shop.ch"), so
      * the list's search finds any part of it. Kept by ShopsService on every

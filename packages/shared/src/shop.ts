@@ -43,8 +43,15 @@ export const domainSchema = z
 export const shopInputSchema = z.object({
   name: z.string().trim().min(1, 'Required').max(100),
   type: shopTypeSchema,
-  /** The storefront domain (no https://, no path), as normalizeDomain stores it. */
-  domain: domainSchema,
+  /**
+   * The storefront domain (no https://, no path), as normalizeDomain stores
+   * it; null (or empty) while the shop has none.
+   */
+  domain: z
+    .string()
+    .nullable()
+    .transform((value) => (value?.trim() ? value : null))
+    .pipe(domainSchema.nullable()),
   paymentMethods: z
     .array(paymentMethodSchema)
     .min(1, 'Pick at least one payment method')

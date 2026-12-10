@@ -67,7 +67,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
       ? {
           name: shop.name,
           type: shop.type,
-          domain: displayDomain(shop.domain),
+          domain: displayDomain(shop.domain) ?? '',
           paymentMethods: shop.paymentMethods,
           headerVariant: shop.headerVariant,
           footerVariant: shop.footerVariant,
@@ -180,13 +180,18 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 const errors = visibleErrors(field.state.meta, submitted);
                 return (
                   <Field data-invalid={errors.length > 0}>
-                    <FieldLabel htmlFor={field.name}>Domain</FieldLabel>
+                    <FieldLabel htmlFor={field.name}>
+                      Domain{' '}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
                     <Input
                       id={field.name}
                       className="font-mono"
                       autoComplete="off"
                       placeholder="shop.example.ch"
-                      value={field.state.value}
+                      value={field.state.value ?? ''}
                       onChange={(event) =>
                         field.handleChange(event.target.value)
                       }
@@ -195,7 +200,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                     />
                     <FieldDescription>
                       The storefront address, without https://. Umlauts are
-                      fine.
+                      fine. Leave it empty while the shop has none.
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>

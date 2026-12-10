@@ -92,6 +92,13 @@
       "when": 1796916121067,
       "tag": "0012_category_image",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796924701669,
+      "tag": "0013_shop_domain_optional",
+      "breakpoints": true
     }
   ]
 }

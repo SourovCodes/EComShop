@@ -1,0 +1,1 @@
+ALTER TABLE "shops" ALTER COLUMN "domain" DROP NOT NULL;

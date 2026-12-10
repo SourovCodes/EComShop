@@ -38,7 +38,7 @@ function EditShopPage() {
     <div className="space-y-6">
       <PageHeader
         title={shop.name}
-        description={<>{displayDomain(shop.domain)}</>}
+        description={<>{displayDomain(shop.domain) ?? 'No domain yet'}</>}
       />
       {/* key: start fresh if the URL switches to another shop */}
       <ShopForm key={shop.id} shop={shop} />
