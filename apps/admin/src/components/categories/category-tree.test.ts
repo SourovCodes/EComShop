@@ -25,6 +25,7 @@ const category = (
   active,
   childCount: 0,
   productCount: 0,
+  image: null,
 });
 
 describe('buildTree', () => {

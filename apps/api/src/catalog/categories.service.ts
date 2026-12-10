@@ -2,9 +2,11 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
+import { StorageDisk } from '@nestjs/storage';
 import type {
   Category,
   CategoryInputData,
@@ -24,6 +26,10 @@ import {
   pgErrorCode,
   UNIQUE_VIOLATION,
 } from './db-errors.js';
+import { prepareImage } from './image-processing.js';
+
+/** Keys are unique per upload, so their files never change. */
+const CACHE_FOREVER = 'public, max-age=31536000, immutable';
 
 type Db = NodePgDatabase;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -38,6 +44,10 @@ const columns = {
   name: categories.name,
   slug: categories.slug,
   active: categories.active,
+  imageKey: categories.imageKey,
+  imageThumbnailKey: categories.imageThumbnailKey,
+  imageWidth: categories.imageWidth,
+  imageHeight: categories.imageHeight,
   childCount: sql<number>`(
     select count(*) from categories child
     where child.parent_id = "categories"."id"
@@ -48,13 +58,26 @@ const columns = {
   )`.mapWith(Number),
 };
 
+/** A row as `columns` selects it. */
+type Selected = Omit<Category, 'image'> & {
+  imageKey: string | null;
+  imageThumbnailKey: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+};
+
 /**
  * Each shop's category tree. Changes to a shop's tree lock the shop's row,
  * so positions stay 0…n-1 among siblings and no move makes a loop.
  */
 @Injectable()
 export class CategoriesService {
-  constructor(@InjectDrizzle() private readonly db: Db) {}
+  private readonly logger = new Logger(CategoriesService.name);
+
+  constructor(
+    @InjectDrizzle() private readonly db: Db,
+    private readonly disk: StorageDisk,
+  ) {}
 
   /** Every category of the shop, by parent, then position. */
   async list(shopId: string): Promise<Category[]> {
@@ -68,7 +91,66 @@ export class CategoriesService {
       .from(categories)
       .where(and(eq(categories.id, id), eq(categories.shopId, shopId)));
     if (!row) throw categoryNotFound();
-    return row;
+    return this.toCategory(row);
+  }
+
+  /**
+   * Sets or replaces the category's picture (checked and resized like a
+   * product image); the old files are deleted after.
+   */
+  async setImage(shopId: string, id: string, file: Buffer): Promise<Category> {
+    await this.get(shopId, id); // fail fast, before the work
+    const image = await prepareImage(file);
+    const name = crypto.randomUUID();
+    const key = `categories/${id}/${name}.${image.extension}`;
+    const thumbnailKey = `categories/${id}/${name}-thumb.webp`;
+    await this.disk.put(key, image.original, {
+      contentType: image.contentType,
+      cacheControl: CACHE_FOREVER,
+    });
+    let old: CategoryRow;
+    try {
+      await this.disk.put(thumbnailKey, image.thumbnail, {
+        contentType: 'image/webp',
+        cacheControl: CACHE_FOREVER,
+      });
+      old = await this.db.transaction(async (tx) => {
+        const row = await this.lockCategory(tx, shopId, id);
+        await tx
+          .update(categories)
+          .set({
+            imageKey: key,
+            imageThumbnailKey: thumbnailKey,
+            imageWidth: image.width,
+            imageHeight: image.height,
+          })
+          .where(eq(categories.id, id));
+        return row;
+      });
+    } catch (error) {
+      await this.deleteFiles([key, thumbnailKey]);
+      throw error;
+    }
+    await this.deleteImageFiles(old);
+    return this.get(shopId, id);
+  }
+
+  /** Takes the picture away (nothing to do if there is none). */
+  async removeImage(shopId: string, id: string): Promise<void> {
+    const old = await this.db.transaction(async (tx) => {
+      const row = await this.lockCategory(tx, shopId, id);
+      await tx
+        .update(categories)
+        .set({
+          imageKey: null,
+          imageThumbnailKey: null,
+          imageWidth: null,
+          imageHeight: null,
+        })
+        .where(eq(categories.id, id));
+      return row;
+    });
+    await this.deleteImageFiles(old);
   }
 
   /** Adds a category after its siblings. */
@@ -173,7 +255,7 @@ export class CategoriesService {
   }
 
   private async removeEmpty(shopId: string, id: string): Promise<void> {
-    await this.db.transaction(async (tx) => {
+    const removed = await this.db.transaction(async (tx) => {
       await this.lockShop(tx, shopId);
       const current = await this.findIn(tx, shopId, id, categoryNotFound);
       const [{ children }] = await tx
@@ -194,13 +276,20 @@ export class CategoriesService {
           `It has ${linked} ${linked === 1 ? 'product' : 'products'} in it`,
         );
       }
-      await tx.delete(categories).where(eq(categories.id, id));
+      // The row as deleted: its picture may have changed since it was read
+      // (picture changes lock the row, not the shop).
+      const [deleted] = await tx
+        .delete(categories)
+        .where(eq(categories.id, id))
+        .returning();
       await this.closeGap(tx, current);
+      return deleted;
     });
+    await this.deleteImageFiles(removed);
   }
 
-  private all(db: Db | Tx, shopId: string): Promise<Category[]> {
-    return db
+  private async all(db: Db | Tx, shopId: string): Promise<Category[]> {
+    const rows = await db
       .select(columns)
       .from(categories)
       .where(eq(categories.shopId, shopId))
@@ -209,6 +298,61 @@ export class CategoriesService {
         asc(categories.position),
         asc(categories.id),
       );
+    return rows.map((row) => this.toCategory(row));
+  }
+
+  private toCategory({
+    imageKey,
+    imageThumbnailKey,
+    imageWidth,
+    imageHeight,
+    ...rest
+  }: Selected): Category {
+    return {
+      ...rest,
+      image:
+        imageKey && imageThumbnailKey && imageWidth && imageHeight
+          ? {
+              url: this.disk.url(imageKey),
+              thumbnailUrl: this.disk.url(imageThumbnailKey),
+              width: imageWidth,
+              height: imageHeight,
+            }
+          : null,
+    };
+  }
+
+  /** A category of this shop, locked against other picture changes. */
+  private async lockCategory(
+    tx: Tx,
+    shopId: string,
+    id: string,
+  ): Promise<CategoryRow> {
+    const [row] = await tx
+      .select()
+      .from(categories)
+      .where(and(eq(categories.id, id), eq(categories.shopId, shopId)))
+      .for('update');
+    if (!row) throw categoryNotFound();
+    return row;
+  }
+
+  /** After the commit: a failure leaves unused files, not a broken image. */
+  private async deleteImageFiles(row: CategoryRow) {
+    const keys = [row.imageKey, row.imageThumbnailKey].filter(
+      (key): key is string => key !== null,
+    );
+    if (keys.length > 0) await this.deleteFiles(keys);
+  }
+
+  private async deleteFiles(keys: string[]) {
+    try {
+      await this.disk.delete(keys);
+    } catch (error) {
+      this.logger.error(
+        `Could not delete ${keys.join(', ')}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async assertShop(db: Db | Tx, shopId: string) {

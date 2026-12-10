@@ -65,6 +65,20 @@ export type CategoryInput = z.input<typeof categoryInputSchema>;
 export type CategoryInputData = z.output<typeof categoryInputSchema>;
 
 /** A category as returned by the API. */
+/**
+ * A category's picture, any shape: the original as uploaded plus a WebP
+ * thumbnail, made and checked like product images. Its alt text is the
+ * category's name.
+ */
+export const categoryImageSchema = z.object({
+  url: z.url(),
+  thumbnailUrl: z.url(),
+  /** In pixels, as shown. */
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type CategoryImage = z.infer<typeof categoryImageSchema>;
+
 export const categorySchema = categoryInputSchema.extend({
   id: z.uuid(),
   shopId: z.uuid(),
@@ -74,6 +88,8 @@ export const categorySchema = categoryInputSchema.extend({
   childCount: z.number().int().min(0),
   /** Products placed directly in it. */
   productCount: z.number().int().min(0),
+  /** Set with PUT …/:id/image, not with the other fields. */
+  image: categoryImageSchema.nullable(),
 });
 export type Category = z.infer<typeof categorySchema>;
 

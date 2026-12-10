@@ -2,8 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   NotFoundException,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { InMemoryDisk } from '@nestjs/storage';
+import sharp from 'sharp';
 import type { CategoryInputData, Category } from '@ecomshop/shared';
 import { inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -21,6 +23,12 @@ import { ShopsService } from './shops.service.js';
 // Needs a real PostgreSQL, like catalog.spec.ts.
 const url = process.env.DATABASE_URL;
 const run = Math.random().toString(36).slice(2, 8);
+const disk = new InMemoryDisk({ publicUrl: 'https://media.test' });
+const key = (url: string) => url.replace('https://media.test/', '');
+const picture = (width: number, height: number) =>
+  sharp({ create: { width, height, channels: 3, background: '#36c' } })
+    .png()
+    .toBuffer();
 
 describe.skipIf(!url)('categories (PostgreSQL)', () => {
   let pool: Pool;
@@ -58,7 +66,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
   beforeAll(() => {
     pool = new Pool({ connectionString: url });
     db = drizzle({ client: pool });
-    service = new CategoriesService(db);
+    service = new CategoriesService(db, disk);
     shopsService = new ShopsService(db);
     productsService = new ProductsService(
       db,
@@ -246,6 +254,98 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     }
   });
 
+  it('sets, replaces and removes a picture, deleting old files', async () => {
+    const shopId = await newShop();
+    const category = await service.create(shopId, input('Pictured'));
+    expect(category.image).toBeNull();
+
+    const first = await service.setImage(
+      shopId,
+      category.id,
+      await picture(800, 400),
+    );
+    expect(first.image).toMatchObject({ width: 800, height: 400 });
+    const firstKeys = [first.image!.url, first.image!.thumbnailUrl].map(key);
+    expect(firstKeys[0]).toMatch(
+      new RegExp(`^categories/${category.id}/[0-9a-f-]+\\.png$`),
+    );
+    expect(firstKeys[1]).toMatch(/-thumb\.webp$/);
+    for (const each of firstKeys) expect(await disk.exists(each)).toBe(true);
+    // The list carries it too.
+    expect(
+      (await service.list(shopId)).find((c) => c.id === category.id)?.image,
+    ).toEqual(first.image);
+
+    const second = await service.setImage(
+      shopId,
+      category.id,
+      await picture(300, 600),
+    );
+    expect(second.image).toMatchObject({ width: 300, height: 600 });
+    for (const each of firstKeys) expect(await disk.exists(each)).toBe(false);
+
+    await service.removeImage(shopId, category.id);
+    expect((await service.get(shopId, category.id)).image).toBeNull();
+    expect(await disk.exists(key(second.image!.url))).toBe(false);
+    // Again: nothing to do.
+    await service.removeImage(shopId, category.id);
+  });
+
+  it('refuses a file that is not an image, keeping the old one', async () => {
+    const shopId = await newShop();
+    const category = await service.create(shopId, input('Kept'));
+    const set = await service.setImage(
+      shopId,
+      category.id,
+      await picture(50, 50),
+    );
+    await expect(
+      service.setImage(shopId, category.id, Buffer.from('not an image')),
+    ).rejects.toThrow(UnsupportedMediaTypeException);
+    expect((await service.get(shopId, category.id)).image).toEqual(set.image);
+  });
+
+  it("deletes a category's picture files with it", async () => {
+    const shopId = await newShop();
+    const category = await service.create(shopId, input('Gone'));
+    const set = await service.setImage(
+      shopId,
+      category.id,
+      await picture(50, 50),
+    );
+    await service.remove(shopId, category.id);
+    expect(await disk.exists(key(set.image!.url))).toBe(false);
+    expect(await disk.exists(key(set.image!.thumbnailUrl))).toBe(false);
+  });
+
+  it('deletes the picture set while the delete was running', async () => {
+    const shopId = await newShop();
+    const category = await service.create(shopId, input('Racing picture'));
+    const newKey = `categories/${category.id}/new.png`;
+    const newThumb = `categories/${category.id}/new-thumb.webp`;
+    await disk.put(newKey, Buffer.from('new'));
+    await disk.put(newThumb, Buffer.from('new'));
+    // Another connection sets a picture, not committed yet: the delete reads
+    // the row without it, then its DELETE waits for that change.
+    const other = await pool.connect();
+    try {
+      await other.query('begin');
+      await other.query(
+        `update categories set image_key = $1, image_thumbnail_key = $2,
+           image_width = 1, image_height = 1 where id = $3`,
+        [newKey, newThumb, category.id],
+      );
+      const removing = service.remove(shopId, category.id);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await other.query('commit');
+      await removing;
+    } finally {
+      other.release();
+    }
+    expect(await disk.exists(newKey)).toBe(false);
+    expect(await disk.exists(newThumb)).toBe(false);
+  });
+
   it("answers 404 for another shop's category or an unknown shop", async () => {
     const shopId = await newShop();
     const mine = await service.create(shopId, input('Mine'));
@@ -257,6 +357,12 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       service.update(otherShop, mine.id, input('X')),
     ).rejects.toThrow(NotFoundException);
     await expect(service.remove(otherShop, mine.id)).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(
+      service.setImage(otherShop, mine.id, await picture(10, 10)),
+    ).rejects.toThrow(NotFoundException);
+    await expect(service.removeImage(otherShop, mine.id)).rejects.toThrow(
       NotFoundException,
     );
     const missing = '00000000-0000-4000-8000-000000000000';

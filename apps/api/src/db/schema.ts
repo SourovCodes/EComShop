@@ -197,6 +197,11 @@ export const categories = pgTable(
     name: text().notNull(),
     slug: text().notNull(),
     active: boolean().notNull().default(true),
+    /** Its picture, if any: set together, like a product image's. */
+    imageKey: text('image_key'),
+    imageThumbnailKey: text('image_thumbnail_key'),
+    imageWidth: integer('image_width'),
+    imageHeight: integer('image_height'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

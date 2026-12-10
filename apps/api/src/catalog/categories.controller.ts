@@ -5,12 +5,17 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseFilePipe,
   ParseUUIDPipe,
   Post,
   Put,
   StandardSchemaValidationPipe,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  PRODUCT_IMAGE_MAX_BYTES,
   categoryInputSchema,
   categoryOrderSchema,
   type Category,
@@ -66,7 +71,34 @@ export class CategoriesController {
     return this.categories.update(shopId, id, body);
   }
 
-  /** 409 while it has subcategories or products. */
+  /**
+   * Sets or replaces its picture: multipart/form-data with one `file`
+   * (JPEG, PNG or WebP, up to 10 MB, as for product images).
+   */
+  @Put(':id/image')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: PRODUCT_IMAGE_MAX_BYTES, files: 1, fields: 0 },
+    }),
+  )
+  setImage(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile(new ParseFilePipe()) file: { buffer: Buffer },
+  ): Promise<Category> {
+    return this.categories.setImage(shopId, id, file.buffer);
+  }
+
+  @Delete(':id/image')
+  @HttpCode(204)
+  removeImage(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    return this.categories.removeImage(shopId, id);
+  }
+
+  /** 409 while it has subcategories or products (deletes its picture too). */
   @Delete(':id')
   @HttpCode(204)
   remove(

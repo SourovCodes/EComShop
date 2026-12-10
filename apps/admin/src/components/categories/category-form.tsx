@@ -1,10 +1,10 @@
-import { useForm } from '@tanstack/react-form';
+import { useForm, useStore } from '@tanstack/react-form';
 import {
   type CategoryInput,
   categoryInputSchema,
   slugify,
 } from '@ecomshop/shared';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { visibleErrors } from '@/components/forms/field-errors';
 import { FormError } from '@/components/forms/form-error';
@@ -30,8 +30,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { deleteCategory, saveCategory } from '@/lib/categories';
+import {
+  deleteCategory,
+  refreshCategories,
+  removeCategoryImage,
+  saveCategory,
+  uploadCategoryImage,
+} from '@/lib/categories';
 import { formatQuantity } from '@/lib/format';
+import { CategoryPicture, type PictureChange } from './category-picture';
 import {
   type CategoryNode,
   findNode,
@@ -71,6 +78,23 @@ export function CategoryForm({
   const [slugEdited, setSlugEdited] = useState(category !== undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  // The picture is saved with the rest, by Save.
+  const [picture, setPicture] = useState<PictureChange>({ kind: 'keep' });
+  const [progress, setProgress] = useState<number | null>(null);
+  // A new category that was created, but whose picture failed: the panel
+  // stays open and saving again updates it instead of making another.
+  const [createdId, setCreatedId] = useState<string>();
+  // The upload under way, stopped if the panel closes; and whether it has
+  // closed, so a save that ends later doesn't close a panel opened since.
+  const upload = useRef<AbortController>(undefined);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      upload.current?.abort();
+    };
+  }, []);
 
   const defaultValues: CategoryInput = category
     ? {
@@ -86,30 +110,74 @@ export function CategoryForm({
     validators: {
       onChange: categoryInputSchema,
       onSubmitAsync: async ({ value }) => {
+        let saved;
         try {
-          await saveCategory(
+          saved = await saveCategory(
             shopId,
             categoryInputSchema.parse(value),
-            category?.id,
+            category?.id ?? createdId,
           );
-          return undefined;
         } catch (error) {
           return isConflict(error)
             ? { fields: { slug: error.message } }
             : { form: saveErrorMessage(error), fields: {} };
         }
+        if (picture.kind === 'keep') return undefined;
+        const what = picture.kind === 'new' ? 'uploaded' : 'removed';
+        try {
+          if (picture.kind === 'new') {
+            setProgress(0);
+            upload.current = new AbortController();
+            await uploadCategoryImage(
+              shopId,
+              saved.id,
+              picture.file,
+              setProgress,
+              upload.current.signal,
+            );
+          } else {
+            await removeCategoryImage(shopId, saved.id);
+          }
+          await refreshCategories(shopId);
+          return undefined;
+        } catch (error) {
+          void refreshCategories(shopId);
+          if (closed.current) return undefined; // stopped by closing
+          const why = sentence(errorMessage(error));
+          if (!category && !createdId) {
+            setCreatedId(saved.id);
+            return {
+              form: `The category was created, but its picture could not be ${what}. ${why} Save to try the picture again.`,
+              fields: {},
+            };
+          }
+          return {
+            form: `Saved, but the picture could not be ${what}. ${why}`,
+            fields: {},
+          };
+        } finally {
+          upload.current = undefined;
+          if (!closed.current) setProgress(null);
+        }
       },
     },
-    listeners: {
-      // Changed from what was loaded (changing it back counts as unchanged).
-      onChange: ({ formApi }) => onDirtyChange(!formApi.state.isDefaultValue),
-    },
     onSubmit: () => {
-      onDirtyChange(false);
       toast.success(category ? 'Category saved' : 'Category created');
+      // Closed while saving: the panel open now may be another one.
+      if (closed.current) return;
+      onDirtyChange(false);
       onDone();
     },
   });
+
+  // Changed from what was loaded (changing it back counts as unchanged).
+  const fieldsChanged = useStore(form.store, (state) => !state.isDefaultValue);
+  const changed = fieldsChanged || picture.kind !== 'keep';
+  // Unsaved changes to a category that is gone can't be saved: not asked about.
+  useEffect(
+    () => onDirtyChange(changed && !gone),
+    [changed, gone, onDirtyChange],
+  );
 
   // Where it can go: anywhere but itself and what's under it.
   const excluded = category ? selfAndBelow(category) : new Set<string>();
@@ -277,6 +345,18 @@ export function CategoryForm({
               )}
             </form.Field>
 
+            <form.Subscribe selector={(state) => state.isSubmitting}>
+              {(isSubmitting) => (
+                <CategoryPicture
+                  current={category?.image ?? null}
+                  change={picture}
+                  onChange={setPicture}
+                  progress={progress}
+                  disabled={isSubmitting}
+                />
+              )}
+            </form.Subscribe>
+
             <form.Field name="active">
               {(field) => (
                 <Field orientation="horizontal">
@@ -314,7 +394,7 @@ export function CategoryForm({
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting
                   ? 'Saving…'
-                  : category
+                  : category || createdId
                     ? 'Save category'
                     : 'Create category'}
               </Button>
@@ -383,4 +463,9 @@ export function CategoryForm({
       )}
     </form>
   );
+}
+
+/** A message as a sentence: ends with a full stop if it has none. */
+function sentence(message: string): string {
+  return /[.!?]$/.test(message) ? message : `${message}.`;
 }
