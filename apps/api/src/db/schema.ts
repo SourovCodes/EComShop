@@ -12,10 +12,13 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const createdAt = () =>
@@ -177,6 +180,57 @@ export const productImages = pgTable(
   ],
 );
 
+/**
+ * Each shop's category tree. `position` orders siblings (0…n-1 under one
+ * parent); slugs are unique among siblings, the top level included (nulls
+ * not distinct), so a path of slugs names one category.
+ */
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    parentId: uuid('parent_id').references((): AnyPgColumn => categories.id),
+    position: integer().notNull(),
+    name: text().notNull(),
+    slug: text().notNull(),
+    active: boolean().notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    unique('categories_sibling_slug_key')
+      .on(table.shopId, table.parentId, table.slug)
+      .nullsNotDistinct(),
+    index('categories_shop_parent_position_idx').on(
+      table.shopId,
+      table.parentId,
+      table.position,
+    ),
+  ],
+);
+
+/** Which categories a product is in (several, in any shops' trees). */
+export const productCategories = pgTable(
+  'product_categories',
+  {
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => categories.id),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.productId, table.categoryId] }),
+    index('product_categories_category_idx').on(table.categoryId),
+  ],
+);
+
 export type ShopRow = typeof shops.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type ProductImageRow = typeof productImages.$inferSelect;
+export type CategoryRow = typeof categories.$inferSelect;

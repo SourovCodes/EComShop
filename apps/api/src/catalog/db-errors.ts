@@ -26,3 +26,6 @@ export function pgConstraint(error: unknown): string | undefined {
 
 /** A unique index refused the row (e.g. a domain or SKU already in use). */
 export const UNIQUE_VIOLATION = '23505';
+
+/** A row is still referenced (e.g. a category that products are in). */
+export const FOREIGN_KEY_VIOLATION = '23503';

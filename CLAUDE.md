@@ -1,6 +1,6 @@
 # EComShop
 
-pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has admin sign-in and admin-only endpoints for shops, products and product images (files in Cloudflare R2), which the admin panel manages; the storefront has no business logic yet.
+pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has admin sign-in and admin-only endpoints for shops, products, product images (files in Cloudflare R2) and each shop's category tree, which the admin panel manages; the storefront has no business logic yet.
 
 ## Layout
 
