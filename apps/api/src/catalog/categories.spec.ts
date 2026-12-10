@@ -318,6 +318,34 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     expect(await disk.exists(key(set.image!.thumbnailUrl))).toBe(false);
   });
 
+  it('deletes the picture set while the delete was running', async () => {
+    const shopId = await newShop();
+    const category = await service.create(shopId, input('Racing picture'));
+    const newKey = `categories/${category.id}/new.png`;
+    const newThumb = `categories/${category.id}/new-thumb.webp`;
+    await disk.put(newKey, Buffer.from('new'));
+    await disk.put(newThumb, Buffer.from('new'));
+    // Another connection sets a picture, not committed yet: the delete reads
+    // the row without it, then its DELETE waits for that change.
+    const other = await pool.connect();
+    try {
+      await other.query('begin');
+      await other.query(
+        `update categories set image_key = $1, image_thumbnail_key = $2,
+           image_width = 1, image_height = 1 where id = $3`,
+        [newKey, newThumb, category.id],
+      );
+      const removing = service.remove(shopId, category.id);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await other.query('commit');
+      await removing;
+    } finally {
+      other.release();
+    }
+    expect(await disk.exists(newKey)).toBe(false);
+    expect(await disk.exists(newThumb)).toBe(false);
+  });
+
   it("answers 404 for another shop's category or an unknown shop", async () => {
     const shopId = await newShop();
     const mine = await service.create(shopId, input('Mine'));

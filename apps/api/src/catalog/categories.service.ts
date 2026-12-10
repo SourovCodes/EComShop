@@ -276,9 +276,14 @@ export class CategoriesService {
           `It has ${linked} ${linked === 1 ? 'product' : 'products'} in it`,
         );
       }
-      await tx.delete(categories).where(eq(categories.id, id));
+      // The row as deleted: its picture may have changed since it was read
+      // (picture changes lock the row, not the shop).
+      const [deleted] = await tx
+        .delete(categories)
+        .where(eq(categories.id, id))
+        .returning();
       await this.closeGap(tx, current);
-      return current;
+      return deleted;
     });
     await this.deleteImageFiles(removed);
   }

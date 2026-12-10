@@ -41,12 +41,13 @@ export function uploadCategoryImage(
   id: string,
   file: File,
   onProgress?: (sent: number) => void,
+  signal?: AbortSignal,
 ): Promise<Category> {
   return upload<Category>(
     `${base(shopId)}/${encodeURIComponent(id)}/image`,
     file,
     onProgress,
-    undefined,
+    signal,
     'PUT',
   );
 }

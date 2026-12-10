@@ -18,8 +18,8 @@ import { cn } from '@/lib/utils';
 /** What Save does to the picture. */
 export type PictureChange =
   | { kind: 'keep' }
-  /** `preview`: the file as a data URL, read when it was picked. */
-  | { kind: 'new'; file: File; preview: string }
+  /** `preview`: the file as a data URL, filled in once it has been read. */
+  | { kind: 'new'; file: File; preview?: string }
   | { kind: 'remove' };
 
 const MAX_MB = PRODUCT_IMAGE_MAX_BYTES / (1024 * 1024);
@@ -44,6 +44,8 @@ export function CategoryPicture({
   const input = useRef<HTMLInputElement>(null);
   const [refused, setRefused] = useState<string>();
   const [dragOver, setDragOver] = useState(false);
+  // The file picked last: a slower read of an earlier one doesn't win.
+  const latest = useRef<File>(undefined);
   const shown =
     change.kind === 'new'
       ? change.preview
@@ -65,10 +67,15 @@ export function CategoryPicture({
     const why = refusal(file);
     setRefused(why);
     if (why) return;
+    // It counts at once (Save sends it even before the preview is ready).
+    latest.current = file;
+    onChange({ kind: 'new', file });
     const reader = new FileReader();
-    reader.onload = () =>
-      onChange({ kind: 'new', file, preview: String(reader.result) });
-    reader.onerror = () => setRefused('The file could not be read');
+    reader.onload = () => {
+      if (latest.current === file) {
+        onChange({ kind: 'new', file, preview: String(reader.result) });
+      }
+    };
     reader.readAsDataURL(file);
   }
 

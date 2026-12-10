@@ -81,8 +81,20 @@ export function CategoryForm({
   // The picture is saved with the rest, by Save.
   const [picture, setPicture] = useState<PictureChange>({ kind: 'keep' });
   const [progress, setProgress] = useState<number | null>(null);
-  // A new category was created but its picture wasn't: no "created" notice.
-  const pictureFailed = useRef(false);
+  // A new category that was created, but whose picture failed: the panel
+  // stays open and saving again updates it instead of making another.
+  const [createdId, setCreatedId] = useState<string>();
+  // The upload under way, stopped if the panel closes; and whether it has
+  // closed, so a save that ends later doesn't close a panel opened since.
+  const upload = useRef<AbortController>(undefined);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+      upload.current?.abort();
+    };
+  }, []);
 
   const defaultValues: CategoryInput = category
     ? {
@@ -103,7 +115,7 @@ export function CategoryForm({
           saved = await saveCategory(
             shopId,
             categoryInputSchema.parse(value),
-            category?.id,
+            category?.id ?? createdId,
           );
         } catch (error) {
           return isConflict(error)
@@ -115,11 +127,13 @@ export function CategoryForm({
         try {
           if (picture.kind === 'new') {
             setProgress(0);
+            upload.current = new AbortController();
             await uploadCategoryImage(
               shopId,
               saved.id,
               picture.file,
               setProgress,
+              upload.current.signal,
             );
           } else {
             await removeCategoryImage(shopId, saved.id);
@@ -128,29 +142,30 @@ export function CategoryForm({
           return undefined;
         } catch (error) {
           void refreshCategories(shopId);
+          if (closed.current) return undefined; // stopped by closing
           const why = sentence(errorMessage(error));
-          if (!category) {
-            // It exists now: saving this panel again would make another.
-            pictureFailed.current = true;
-            toast.error(
-              `Category created, but its picture could not be ${what}. ${why} Open it to try again.`,
-            );
-            return undefined;
+          if (!category && !createdId) {
+            setCreatedId(saved.id);
+            return {
+              form: `The category was created, but its picture could not be ${what}. ${why} Save to try the picture again.`,
+              fields: {},
+            };
           }
           return {
             form: `Saved, but the picture could not be ${what}. ${why}`,
             fields: {},
           };
         } finally {
-          setProgress(null);
+          upload.current = undefined;
+          if (!closed.current) setProgress(null);
         }
       },
     },
     onSubmit: () => {
+      toast.success(category ? 'Category saved' : 'Category created');
+      // Closed while saving: the panel open now may be another one.
+      if (closed.current) return;
       onDirtyChange(false);
-      if (!pictureFailed.current) {
-        toast.success(category ? 'Category saved' : 'Category created');
-      }
       onDone();
     },
   });
@@ -158,7 +173,11 @@ export function CategoryForm({
   // Changed from what was loaded (changing it back counts as unchanged).
   const fieldsChanged = useStore(form.store, (state) => !state.isDefaultValue);
   const changed = fieldsChanged || picture.kind !== 'keep';
-  useEffect(() => onDirtyChange(changed), [changed, onDirtyChange]);
+  // Unsaved changes to a category that is gone can't be saved: not asked about.
+  useEffect(
+    () => onDirtyChange(changed && !gone),
+    [changed, gone, onDirtyChange],
+  );
 
   // Where it can go: anywhere but itself and what's under it.
   const excluded = category ? selfAndBelow(category) : new Set<string>();
@@ -375,7 +394,7 @@ export function CategoryForm({
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting
                   ? 'Saving…'
-                  : category
+                  : category || createdId
                     ? 'Save category'
                     : 'Create category'}
               </Button>
