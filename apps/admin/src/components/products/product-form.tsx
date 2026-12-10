@@ -152,14 +152,29 @@ export function ProductForm({
   const [editorsKey, setEditorsKey] = useState(0);
 
   const submit = async () => {
+    // What is being saved, to tell afterwards whether anything was typed
+    // while the save was under way.
+    const sent = JSON.stringify(form.state.values);
     await form.handleSubmit();
     const saved = savedProduct.current;
     savedProduct.current = undefined;
     if (!saved) return;
     if (product) {
       // Stay here, with the saved values as the new starting point.
-      form.reset(formValues(saved));
-      setEditorsKey((key) => key + 1);
+      const current = form.state.values;
+      const base = formValues(saved);
+      form.reset(base);
+      if (JSON.stringify(current) === sent) {
+        setEditorsKey((key) => key + 1);
+      } else {
+        // Typed meanwhile: keep those edits on top, unsaved (and leave the
+        // editors as they are: they already show them).
+        for (const key of Object.keys(current) as (keyof ProductInput)[]) {
+          if (JSON.stringify(current[key]) !== JSON.stringify(base[key])) {
+            form.setFieldValue(key, current[key] as never);
+          }
+        }
+      }
       toast.success('Product saved');
     } else {
       // On to the new product's own page, where images can be added.
@@ -185,13 +200,24 @@ export function ProductForm({
         !event.shiftKey &&
         event.key.toLowerCase() === 's'
       ) {
+        // Never the browser's own Save dialog.
         event.preventDefault();
-        if (!form.state.isSubmitting) void submitRef.current();
+        if (form.state.isSubmitting) return;
+        // Like the Save button: nothing to save on an unchanged product.
+        if (product && !form.state.isDirty) return;
+        // A side panel (an image's alt text) has its own Save.
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[role="dialog"]')
+        ) {
+          return;
+        }
+        void submitRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [form]);
+  }, [form, product]);
 
   const discard = () => {
     form.reset();
@@ -271,9 +297,13 @@ export function ProductForm({
                           // Nothing to save yet on an existing product.
                           disabled={isSubmitting || (product && !isDirty)}
                           title={`Save (${SAVE_KEYS})`}
+                          aria-keyshortcuts={SAVE_SHORTCUT}
                         >
                           {product ? 'Save changes' : 'Create product'}
-                          <kbd className="ml-1 rounded bg-primary-foreground/15 px-1.5 font-mono text-[11px] font-normal">
+                          <kbd
+                            aria-hidden
+                            className="ml-1 rounded bg-primary-foreground/15 px-1.5 font-mono text-[11px] font-normal"
+                          >
                             {SAVE_KEYS}
                           </kbd>
                         </Button>
@@ -334,11 +364,15 @@ export function ProductForm({
                             <TabsList aria-label="Shop type">
                               {SHOP_TYPES.map((type) => {
                                 // The version an empty one falls back to.
+                                const sources = tabState[`${type}Own`]
+                                  ? []
+                                  : fallbackSources(tabState);
                                 const from =
-                                  !tabState[`${type}Own`] &&
-                                  tabState.nameFrom !== type
-                                    ? tabState.nameFrom
-                                    : undefined;
+                                  sources.length === 1
+                                    ? SHOP_TYPE_LABELS[sources[0]]
+                                    : sources.length > 1
+                                      ? 'others'
+                                      : undefined;
                                 return (
                                   <TabsTrigger key={type} value={type}>
                                     {SHOP_TYPE_LABELS[type]}
@@ -357,7 +391,7 @@ export function ProductForm({
                                     ) : (
                                       from && (
                                         <span className="text-xs font-normal text-muted-foreground">
-                                          uses {SHOP_TYPE_LABELS[from]}
+                                          uses {from}
                                         </span>
                                       )
                                     )}
@@ -379,17 +413,20 @@ export function ProductForm({
                             >
                               <FieldGroup>
                                 {!tabState[`${type}Own`] &&
-                                  tabState.nameFrom &&
-                                  tabState.nameFrom !== type && (
+                                  fallbackSources(tabState).length > 0 && (
                                     <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
                                       <InfoIcon
                                         aria-hidden
                                         className="mt-0.5 size-4 shrink-0"
                                       />
-                                      {SHOP_TYPE_LABELS[type]} shops show the{' '}
-                                      {SHOP_TYPE_LABELS[tabState.nameFrom]}{' '}
-                                      text. Type in a field to give{' '}
-                                      {SHOP_TYPE_LABELS[type]} its own.
+                                      <span>
+                                        {SHOP_TYPE_LABELS[type]} shops show{' '}
+                                        {fallbackSources(tabState).length === 1
+                                          ? `the ${SHOP_TYPE_LABELS[fallbackSources(tabState)[0]]} text`
+                                          : 'the first filled version of each field'}
+                                        . Type in a field to give{' '}
+                                        {SHOP_TYPE_LABELS[type]} its own.
+                                      </span>
                                     </p>
                                   )}
                                 <form.Field name={`name.${type}`}>
@@ -721,12 +758,12 @@ export function ProductForm({
   );
 }
 
-/** ⌘S on a Mac, Ctrl+S elsewhere. */
-const SAVE_KEYS =
+const IS_MAC =
   typeof navigator !== 'undefined' &&
-  /Mac|iPhone|iPad/.test(navigator.userAgent)
-    ? '⌘S'
-    : 'Ctrl+S';
+  /Mac|iPhone|iPad/.test(navigator.userAgent);
+/** ⌘S on a Mac, Ctrl+S elsewhere: as shown, and for aria-keyshortcuts. */
+const SAVE_KEYS = IS_MAC ? '⌘S' : 'Ctrl+S';
+const SAVE_SHORTCUT = IS_MAC ? 'Meta+S' : 'Control+S';
 
 /** The form's values as a product input (for a reset after saving). */
 function formValues(product: Product): ProductInput {
@@ -895,12 +932,26 @@ function StockTag({ stock }: { stock: number }) {
   );
 }
 
-/** A B2B or Edu version with any text of its own (title or descriptions). */
+/** A version (B2C, B2B or Edu) with any text of its own (title or descriptions). */
 function hasOwnText(values: ProductInput, type: ShopType) {
   return Boolean(
     values.name[type] ||
     values.shortDescription[type] ||
     values.longDescription[type],
+  );
+}
+
+/**
+ * The versions a version with no text of its own shows, field by field
+ * (title, short and long description), each once.
+ */
+function fallbackSources(fields: {
+  nameFrom?: ShopType;
+  shortFrom?: ShopType;
+  longFrom?: ShopType;
+}): ShopType[] {
+  return SHOP_TYPES.filter((type) =>
+    [fields.nameFrom, fields.shortFrom, fields.longFrom].includes(type),
   );
 }
 
