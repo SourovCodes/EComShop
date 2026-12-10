@@ -1,5 +1,15 @@
-import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
-import type { KontorCategoryPreviewAnswer } from '@ecomshop/shared';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
+import type {
+  KontorCategoryPreviewAnswer,
+  KontorCategorySyncResult,
+} from '@ecomshop/shared';
 import { KontorCategoriesService } from './kontor-categories.service.js';
 
 /** A shop's link to Kontor (the CRM). Admin only: the global guard. */
@@ -13,5 +23,17 @@ export class KontorController {
     @Param('shopId', ParseUUIDPipe) shopId: string,
   ): Promise<KontorCategoryPreviewAnswer> {
     return this.categories.preview(shopId);
+  }
+
+  /**
+   * Applies what the preview shows (read from Kontor again), in one
+   * transaction; 409 while something here stops it.
+   */
+  @Post('categories/sync')
+  @HttpCode(200)
+  syncCategories(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<KontorCategorySyncResult> {
+    return this.categories.sync(shopId);
   }
 }

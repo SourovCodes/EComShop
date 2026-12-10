@@ -5,6 +5,7 @@ import type {
   CategoryInputData,
   CategoryProductPage,
   KontorCategoryPreviewAnswer,
+  KontorCategorySyncResult,
   ShopPage,
 } from '@ecomshop/shared';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
@@ -183,3 +184,21 @@ export const kontorPreviewQuery = (shopId: string) =>
     gcTime: 0,
     retry: false,
   });
+
+/**
+ * Applies what the preview shows (the API reads Kontor again), then
+ * refetches the shop's tree, its categories' product lists and the preview.
+ */
+export async function syncFromKontor(shopId: string) {
+  try {
+    return await api<KontorCategorySyncResult>(
+      `/shops/${shopId}/kontor/categories/sync`,
+      { method: 'POST' },
+    );
+  } finally {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['categories', shopId] }),
+      queryClient.invalidateQueries({ queryKey: ['kontor', shopId] }),
+    ]).catch(() => undefined);
+  }
+}

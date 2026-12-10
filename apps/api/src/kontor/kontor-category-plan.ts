@@ -1,4 +1,5 @@
 import {
+  CATEGORY_MAX,
   CATEGORY_NAME_MAX,
   CATEGORY_SLUG_MAX,
   type KontorCategoryPlan,
@@ -37,6 +38,7 @@ export function planKontorCategories(
   local: readonly LocalCategory[],
 ): KontorCategoryPlan {
   const warnings: string[] = [];
+  const blockers: string[] = [];
   const nodes = cleanTree(kontor, warnings);
   const kontorIds = new Set(nodes.keys());
 
@@ -91,8 +93,8 @@ export function planKontorCategories(
     if (!existing) continue;
     const other = take(placeOf(node), existing.slug, existing.name);
     if (other !== undefined) {
-      warnings.push(
-        `“${existing.name}” would move next to “${other}”, which has the same slug (${existing.slug}). Change one of the slugs before syncing.`,
+      blockers.push(
+        `“${existing.name}” would move next to “${other}”, which has the same slug (${existing.slug}). Change one of the slugs, then sync.`,
       );
     }
   }
@@ -145,7 +147,13 @@ export function planKontorCategories(
       (c) => c.categoryId !== null && c.renamedFrom === null && !c.moved,
     ).length,
   };
-  return { categories, removed, counts, warnings };
+  const after = local.length + counts.new - counts.deleted;
+  if (after > CATEGORY_MAX) {
+    blockers.push(
+      `The shop would have ${after} categories; at most ${CATEGORY_MAX} are allowed.`,
+    );
+  }
+  return { categories, removed, counts, warnings, blockers };
 }
 
 type Node = KontorCategory;

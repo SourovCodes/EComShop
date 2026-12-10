@@ -368,11 +368,17 @@ function ShopCategories({
           <SheetHeader>
             <SheetTitle>Categories in Kontor</SheetTitle>
             <SheetDescription>
-              What syncing {shop.name} from Kontor would change. Nothing is
-              changed yet.
+              What syncing {shop.name} from Kontor would change. Nothing changes
+              until you press Sync.
             </SheetDescription>
           </SheetHeader>
-          {kontorOpen && <KontorPreview shopId={shop.id} />}
+          {kontorOpen && (
+            <KontorPreview
+              shopId={shop.id}
+              shopName={shop.name}
+              locked={draft !== null}
+            />
+          )}
         </SheetContent>
       </Sheet>
     </div>

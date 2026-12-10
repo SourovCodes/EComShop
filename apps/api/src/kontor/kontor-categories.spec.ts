@@ -1,6 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { InMemoryDisk } from '@nestjs/storage';
-import { inArray } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { ProductsService } from '../catalog/products.service.js';
@@ -17,6 +17,7 @@ import type { KontorCategory, KontorClient } from './kontor.client.js';
 // Needs a real PostgreSQL, like catalog.spec.ts; Kontor is a stand-in.
 const url = process.env.DATABASE_URL;
 const run = Math.random().toString(36).slice(2, 8);
+const disk = new InMemoryDisk({ publicUrl: 'https://media.test' });
 
 describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
   let pool: Pool;
@@ -57,7 +58,7 @@ describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
         return kontorAnswer;
       },
     } as unknown as KontorClient;
-    service = new KontorCategoriesService(db, kontor);
+    service = new KontorCategoriesService(db, kontor, disk);
   });
 
   afterAll(async () => {
@@ -138,5 +139,161 @@ describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
       },
     ]);
     expect(mine.kontorCategoryId).toBeNull();
+  });
+
+  /** The shop's tree as "name/slug@position", indented by level. */
+  const tree = async (shopId: string) => {
+    const rows = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.shopId, shopId))
+      .orderBy(
+        sql`${categories.parentId} nulls first`,
+        asc(categories.position),
+      );
+    const lines: string[] = [];
+    const walk = (parentId: string | null, depth: number) => {
+      for (const row of rows.filter((r) => r.parentId === parentId)) {
+        lines.push(
+          `${'  '.repeat(depth)}${row.name}/${row.slug}@${row.position}${row.kontorCategoryId ? ` [${row.kontorCategoryId}]` : ''}`,
+        );
+        walk(row.id, depth + 1);
+      }
+    };
+    walk(null, 0);
+    return lines;
+  };
+  const k = (id: string, name: string, parentId: string | null = null) => ({
+    id,
+    name,
+    parentId,
+  });
+
+  it('adds Kontor’s tree to an empty shop, then has nothing to do', async () => {
+    const shopId = await newShop(`fresh-${run}`);
+    kontorAnswer = [
+      k('B', 'Bären', 'A'),
+      k('A', 'Tiere'),
+      k('C', 'Katzen', 'A'),
+      k('wc-1', 'Neu'),
+    ];
+    const result = await service.sync(shopId);
+    expect(result.counts).toMatchObject({ new: 4, deleted: 0 });
+    expect(await tree(shopId)).toEqual([
+      'Tiere/tiere@0 [A]',
+      '  Bären/baeren@0 [B]',
+      '  Katzen/katzen@1 [C]',
+      'Neu/neu@1 [wc-1]',
+    ]);
+    const again = await service.sync(shopId);
+    expect(again.counts).toEqual({
+      new: 0,
+      renamed: 0,
+      moved: 0,
+      deleted: 0,
+      kept: 0,
+      unchanged: 4,
+    });
+  });
+
+  it('renames, moves, deletes the empty and keeps the rest', async () => {
+    const shopId = await newShop(`change-${run}`);
+    const add = async (
+      name: string,
+      position: number,
+      kontorCategoryId: string | null,
+      parentId: string | null = null,
+      image = false,
+    ) => {
+      const [row] = await db
+        .insert(categories)
+        .values({
+          shopId,
+          name,
+          slug: name.toLowerCase(),
+          position,
+          parentId,
+          kontorCategoryId,
+          ...(image && {
+            imageKey: `categories/${run}/a.png`,
+            imageThumbnailKey: `categories/${run}/a-thumb.webp`,
+            imageWidth: 10,
+            imageHeight: 10,
+          }),
+        })
+        .returning();
+      return row;
+    };
+    const tiere = await add('Tiere', 0, 'A');
+    const old = await add('Alt', 1, 'OLD', null, true);
+    await add('Mine', 2, null);
+    const full = await add('Full', 3, 'FULL');
+    await add('Hund', 0, 'D', old.id);
+    await add('Katze', 0, 'C', tiere.id);
+    await disk.put(`categories/${run}/a.png`, Buffer.from('x'));
+    const product = await productsService.create({
+      sku: `KSYNC-${run}`.toUpperCase(),
+      name: { b2c: 'In Full', b2b: '', edu: '' },
+      shortDescription: { b2c: '', b2b: '', edu: '' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
+      prices: { b2c: null, b2b: null, edu: null },
+      stock: 0,
+      active: false,
+      categoryIds: [full.id],
+    });
+    productIds.push(product.id);
+
+    kontorAnswer = [
+      k('A', 'Tiere & Co'),
+      k('N', 'Alt'),
+      k('D', 'Hunde', 'N'),
+      k('C', 'Katze', 'A'),
+    ];
+    const result = await service.sync(shopId);
+    expect(result.counts).toEqual({
+      new: 1,
+      renamed: 2,
+      moved: 1,
+      deleted: 1,
+      kept: 1,
+      unchanged: 1,
+    });
+    expect(await tree(shopId)).toEqual([
+      'Tiere & Co/tiere@0 [A]',
+      '  Katze/katze@0 [C]',
+      'Mine/mine@1',
+      'Full/full@2 [FULL]',
+      'Alt/alt@3 [N]',
+      '  Hunde/hund@0 [D]',
+    ]);
+    expect(await disk.exists(`categories/${run}/a.png`)).toBe(false);
+  });
+
+  it('changes nothing while something blocks the sync', async () => {
+    const shopId = await newShop(`blocked-${run}`);
+    const [parent] = await db
+      .insert(categories)
+      .values({
+        shopId,
+        name: 'P',
+        slug: 'p',
+        position: 0,
+        kontorCategoryId: 'P',
+      })
+      .returning();
+    await db.insert(categories).values([
+      { shopId, name: 'Same', slug: 'same', position: 0, parentId: parent.id },
+      {
+        shopId,
+        name: 'Same',
+        slug: 'same',
+        position: 1,
+        kontorCategoryId: 'S',
+      },
+    ]);
+    kontorAnswer = [k('P', 'P'), k('S', 'Same', 'P'), k('X', 'Extra')];
+    const before = await tree(shopId);
+    await expect(service.sync(shopId)).rejects.toThrow('same slug (same)');
+    expect(await tree(shopId)).toEqual(before);
   });
 });
