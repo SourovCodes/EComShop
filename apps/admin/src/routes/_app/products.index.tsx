@@ -106,6 +106,12 @@ function ProductsPage() {
   const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
   const total = list.data?.pages[0]?.total ?? 0;
   const filtered = Boolean(search.q?.trim() || search.status || search.issue);
+  // The old search's rows and totals: while the typed text waits for the
+  // pause, and while the new search loads.
+  const stale = list.isPlaceholderData || (search.q ?? '') !== (q ?? '');
+  // A refetch failed (after a save, say) while older rows are on screen.
+  const refreshFailed =
+    list.isError && items.length > 0 && !list.isFetchNextPageError;
 
   /** Changes the list's search params. */
   const update = (change: Partial<ListSearch>) =>
@@ -131,7 +137,9 @@ function ProductsPage() {
         description={
           stats &&
           `${formatQuantity(stats.total, 'product')}, ${formatCount(stats.active)} active` +
-            (filtered && list.data ? ` · ${formatCount(total)} match` : '') +
+            (filtered && list.data && !stale
+              ? ` · ${formatCount(total)} match`
+              : '') +
             '.'
         }
         actions={
@@ -230,8 +238,10 @@ function ProductsPage() {
           </TableHeader>
           <ProductRows
             items={items}
-            // After a failed page, wait for Retry rather than asking again.
-            hasMore={list.hasNextPage && !list.isFetchNextPageError}
+            // After a failed page, wait for Retry rather than asking again;
+            // and never load more of the old search while the new one's
+            // first page loads.
+            hasMore={list.hasNextPage && !list.isFetchNextPageError && !stale}
             loadMore={() => {
               if (!list.isFetchingNextPage) void list.fetchNextPage();
             }}
@@ -263,7 +273,12 @@ function ProductsPage() {
           )}
           <span>
             {formatCount(items.length)} of {formatCount(total)} loaded
-            {list.isFetchNextPageError ? (
+            {refreshFailed ? (
+              <span className="text-destructive">
+                ; couldn’t refresh the list.{' '}
+                <RetryButton onClick={() => void list.refetch()} />
+              </span>
+            ) : list.isFetchNextPageError ? (
               <span className="text-destructive">
                 ; couldn’t load more.{' '}
                 <RetryButton onClick={() => void list.fetchNextPage()} />

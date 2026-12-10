@@ -72,8 +72,9 @@ function ShopsPage() {
   const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
   const total = list.data?.pages[0]?.total ?? 0;
   const filtered = Boolean(search.q?.trim() || search.type);
-  // Shown while a new search loads: the old search's rows and totals.
-  const stale = list.isPlaceholderData;
+  // The old search's rows and totals: while the typed text waits for the
+  // pause, and while the new search loads.
+  const stale = list.isPlaceholderData || (search.q ?? '') !== (q ?? '');
   // After a failed page, wait for Retry rather than asking again; and
   // never load more of the old search while the new one's first page loads.
   const hasMore = list.hasNextPage && !list.isFetchNextPageError && !stale;
