@@ -207,10 +207,20 @@ export const categories = pgTable(
     imageThumbnailKey: text('image_thumbnail_key'),
     imageWidth: integer('image_width'),
     imageHeight: integer('image_height'),
+    /**
+     * Its id in Kontor (the CRM) when it came from there, any text; null
+     * for categories made here. Set only by the Kontor sync.
+     */
+    kontorCategoryId: text('kontor_category_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
+    // One category per Kontor category in a shop (NULLs don't clash).
+    unique('categories_shop_kontor_key').on(
+      table.shopId,
+      table.kontorCategoryId,
+    ),
     unique('categories_sibling_slug_key')
       .on(table.shopId, table.parentId, table.slug)
       .nullsNotDistinct(),

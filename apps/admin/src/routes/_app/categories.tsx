@@ -1,7 +1,7 @@
 import type { Shop } from '@ecomshop/shared';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { FolderTreeIcon, PlusIcon } from 'lucide-react';
+import { CloudDownloadIcon, FolderTreeIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CategoryForm } from '@/components/categories/category-form';
@@ -17,6 +17,7 @@ import {
   placementOf,
 } from '@/components/categories/category-tree';
 import { CategoryTreeView } from '@/components/categories/category-tree-view';
+import { KontorPreview } from '@/components/categories/kontor-preview';
 import { errorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { PageHeader } from '@/components/layout/page-header';
@@ -139,6 +140,7 @@ function ShopCategories({
     [list, draft],
   );
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [kontorOpen, setKontorOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // The open form's unsaved changes, for closing the panel or leaving.
@@ -211,13 +213,21 @@ function ShopCategories({
         title="Categories"
         description={`${formatQuantity(list.length, 'category', 'categories')} in ${shop.name}. Drag a handle up or down to change the order, right or left to change the level, then save; open a category to rename or delete it.`}
         actions={
-          <Button
-            disabled={draft !== null}
-            onClick={() => setPanel({ kind: 'new', parentId: null })}
-          >
-            <PlusIcon />
-            New category
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {shop.kontorShopId && (
+              <Button variant="outline" onClick={() => setKontorOpen(true)}>
+                <CloudDownloadIcon />
+                Fetch from Kontor
+              </Button>
+            )}
+            <Button
+              disabled={draft !== null}
+              onClick={() => setPanel({ kind: 'new', parentId: null })}
+            >
+              <PlusIcon />
+              New category
+            </Button>
+          </div>
         }
       />
 
@@ -350,6 +360,19 @@ function ShopCategories({
               )}
             </>
           )}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={kontorOpen} onOpenChange={setKontorOpen}>
+        <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>Categories in Kontor</SheetTitle>
+            <SheetDescription>
+              What syncing {shop.name} from Kontor would change. Nothing is
+              changed yet.
+            </SheetDescription>
+          </SheetHeader>
+          {kontorOpen && <KontorPreview shopId={shop.id} />}
         </SheetContent>
       </Sheet>
     </div>
