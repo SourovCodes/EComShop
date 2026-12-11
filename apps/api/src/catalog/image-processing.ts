@@ -1,4 +1,5 @@
 import {
+  Logger,
   PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
@@ -7,8 +8,73 @@ import {
   PRODUCT_THUMBNAIL_SIZE,
   type ProductImageType,
 } from '@ecomshop/shared';
+import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import sharp, { type Metadata } from 'sharp';
+import { limiter } from './limiter.js';
 import { stripMetadata } from './strip-metadata.js';
+
+/**
+ * CPUs a container's limit allows, from its quota and period (cgroup v2
+ * `cpu.max` is "<quota> <period>", e.g. "100000 100000" for one; cgroup
+ * v1 has them in two files, -1 for none): rounded, at least 1; null
+ * without a limit.
+ */
+export function cpusFromQuota(quota: string, period: string): number | null {
+  const cpus = Number(quota.trim()) / Number(period.trim());
+  if (!Number.isFinite(cpus) || cpus <= 0) return null;
+  return Math.max(1, Math.round(cpus));
+}
+
+function read(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** CPUs this process may use: its container's limit, else the machine's. */
+function availableCpus(): number {
+  const v2 = read('/sys/fs/cgroup/cpu.max');
+  if (v2) {
+    const [quota = '', period = ''] = v2.trim().split(/\s+/);
+    return cpusFromQuota(quota, period) ?? availableParallelism();
+  }
+  const quota = read('/sys/fs/cgroup/cpu/cpu.cfs_quota_us');
+  const period = read('/sys/fs/cgroup/cpu/cpu.cfs_period_us');
+  if (quota && period) {
+    return cpusFromQuota(quota, period) ?? availableParallelism();
+  }
+  // Not in a container with a limit (e.g. on a Mac).
+  return availableParallelism();
+}
+
+/**
+ * How images are processed, for the CPUs this process may use. By default
+ * libvips starts a thread per core of the machine (12 on the server), which
+ * a container limited to one core only makes slower: measured there on 60
+ * Kontor images, 78 ms of CPU an image that way, 44 ms with one thread and
+ * 2 at once (12.7 against 22.7 images a second). Images queued with
+ * `background` (the Kontor sync) take turns: 2 per CPU, at most 3, so one
+ * of Node's 4 pool threads stays free for sign-ins (scrypt) and DNS
+ * lookups. Each image gets the CPUs left over per place (at least 1
+ * thread), so a lone upload on a bigger machine still uses several.
+ */
+export function processingPlan(cpus: number): {
+  slots: number;
+  threads: number;
+} {
+  const slots = Math.min(3, 2 * cpus);
+  return { slots, threads: Math.max(1, Math.floor(cpus / slots)) };
+}
+
+export const PROCESSING = processingPlan(availableCpus());
+sharp.concurrency(PROCESSING.threads);
+const background = limiter(PROCESSING.slots);
+new Logger('ImageProcessing').log(
+  `${PROCESSING.slots} background images at once, ${PROCESSING.threads} thread(s) each`,
+);
 
 const FORMATS = {
   jpeg: { contentType: 'image/jpeg', extension: 'jpg' },
@@ -34,9 +100,18 @@ export type PreparedImage = {
 /**
  * Reads an upload and makes its thumbnail. The type comes from the file's
  * contents, not from its name or the browser's word, and a file that doesn't
- * decode as a JPEG, PNG or WebP image is refused (415).
+ * decode as a JPEG, PNG or WebP image is refused (415). With
+ * `background`, it waits its turn behind other background images (see
+ * PROCESSING); without (an admin's upload), it starts at once.
  */
-export async function prepareImage(file: Buffer): Promise<PreparedImage> {
+export function prepareImage(
+  file: Buffer,
+  options: { background?: boolean } = {},
+): Promise<PreparedImage> {
+  return options.background ? background(() => prepare(file)) : prepare(file);
+}
+
+async function prepare(file: Buffer): Promise<PreparedImage> {
   const refuse = () =>
     new UnsupportedMediaTypeException('Upload a JPEG, PNG or WebP image');
   let metadata: Metadata;
@@ -72,7 +147,7 @@ export async function prepareImage(file: Buffer): Promise<PreparedImage> {
         fit: 'inside',
         withoutEnlargement: true,
       })
-      .webp({ quality: 80 })
+      .webp({ quality: 80, effort: 2 })
       .toBuffer();
   } catch {
     // The header was fine but the picture itself is broken.
