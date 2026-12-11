@@ -89,7 +89,10 @@ export class KontorClient {
     try {
       response = await fetch(`${url.replace(/\/$/, '')}/search`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': asUtf8Bytes(key),
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
@@ -126,6 +129,17 @@ export class KontorClient {
     }
     return answer.data;
   }
+}
+
+/**
+ * The key as its UTF-8 bytes, one character per byte. Kontor's keys may
+ * have characters that aren't ASCII ("ß"). fetch sends a character up to
+ * U+00FF as one byte (Latin-1), which Kontor answers with an empty 400,
+ * and throws on any character above it (e.g. "€"); curl sends UTF-8.
+ * This makes fetch send the UTF-8 bytes too, for both.
+ */
+export function asUtf8Bytes(text: string): string {
+  return Buffer.from(text, 'utf8').toString('latin1');
 }
 
 /** What fetch throws when AbortSignal.timeout fires. */
