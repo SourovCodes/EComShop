@@ -1,6 +1,7 @@
 // The Kontor product sync: runs in the API's background, one at a time.
 // The page polls the running one for its progress.
 import type {
+  KontorImageLeftOut,
   KontorSettings,
   KontorSettingsAnswer,
   KontorSyncKind,
@@ -50,6 +51,18 @@ export const kontorSyncCurrentQuery = () =>
     },
     staleTime: 0,
     refetchInterval: (query) => (query.state.data ? 2000 : 30_000),
+  });
+
+/**
+ * Kontor images a sync can never take as they are (too large, SVG, gone
+ * from Kontor's server…), left out until they're fixed in Kontor. Under
+ * `kontor-sync`, so it's read again when a run ends.
+ */
+export const kontorImagesLeftOutQuery = () =>
+  queryOptions({
+    queryKey: ['kontor-sync', 'images-left-out'],
+    queryFn: () =>
+      api<KontorImageLeftOut[]>('/kontor/products/images-left-out'),
   });
 
 export const kontorSettingsQuery = () =>

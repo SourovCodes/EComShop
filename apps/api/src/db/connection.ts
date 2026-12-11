@@ -1,8 +1,12 @@
 import type { PoolConfig } from 'pg';
 
-/** The local database from docker-compose.dev.yml (see .env.example). */
+/**
+ * The local database from docker-compose.dev.yml (see .env.example). By IP:
+ * Docker publishes it on 127.0.0.1 only, and `localhost` may reach another
+ * Postgres on the Mac listening on ::1 (DBngin, Homebrew) first.
+ */
 export const DEV_DATABASE_URL =
-  'postgres://ecomshop:ecomshop@localhost:5432/ecomshop';
+  'postgres://ecomshop:ecomshop@127.0.0.1:5432/ecomshop';
 
 /**
  * Connection settings for the API and the migration script.

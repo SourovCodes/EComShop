@@ -16,7 +16,7 @@ import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { productImages, products, type ProductImageRow } from '../db/schema.js';
 import { prepareImage, type PreparedImage } from './image-processing.js';
-import { unlimited, type Slot } from './limiter.js';
+import { noReserve, unlimited, type Reserve, type Slot } from './limiter.js';
 import { fromKontor } from './products.service.js';
 
 /** Keys are unique per upload, so their files never change. */
@@ -225,9 +225,14 @@ export class ProductImagesService {
      * many are in memory), `download` its download, `upload` its two
      * uploads. Processing has its own limit (`prepareImage`'s background
      * queue). Each step frees its place as soon as it's done, so a slow
-     * upload doesn't hold up downloads.
+     * upload doesn't hold up downloads. `memory` reserves each file's
+     * bytes (twice: the download and its stripped copy) from when it's
+     * downloaded until it's stored; the download keeps its place until
+     * there's room, so few downloaded files wait outside the budget.
      */
-    limits: Partial<Record<'image' | 'download' | 'upload', Slot>> = {},
+    limits: Partial<Record<'image' | 'download' | 'upload', Slot>> & {
+      memory?: Reserve;
+    } = {},
   ): Promise<{
     added: number;
     removed: number;
@@ -239,6 +244,7 @@ export class ProductImagesService {
       image = unlimited,
       download = unlimited,
       upload = unlimited,
+      memory = noReserve,
     } = limits;
     const wanted = [...new Set(files)].slice(0, PRODUCT_IMAGE_MAX);
     const current = await this.db
@@ -267,11 +273,14 @@ export class ProductImagesService {
         .filter((name) => !have.has(name))
         .map((file) =>
           image(async () => {
+            let release = () => {};
             try {
-              const image = await prepareImage(
-                await download(() => load(file)),
-                { background: true },
-              );
+              const buffer = await download(async () => {
+                const loaded = await load(file);
+                release = await memory(loaded.length * 2);
+                return loaded;
+              });
+              const image = await prepareImage(buffer, { background: true });
               const id = crypto.randomUUID();
               const key = `products/${productId}/${id}.${image.extension}`;
               const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
@@ -289,6 +298,8 @@ export class ProductImagesService {
               };
             } catch (error) {
               return { ok: false as const, file, error };
+            } finally {
+              release();
             }
           }),
         ),

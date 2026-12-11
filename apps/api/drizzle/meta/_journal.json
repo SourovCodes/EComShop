@@ -134,6 +134,13 @@
       "when": 1796988358220,
       "tag": "0018_kontor_sync_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797010443138,
+      "tag": "0019_kontor_image_skip_reasons",
+      "breakpoints": true
     }
   ]
 }

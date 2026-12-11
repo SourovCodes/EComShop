@@ -12,6 +12,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import {
   KONTOR_SYNC_PROBLEMS_MAX,
   PRODUCT_IMAGE_MAX_BYTES,
+  type KontorImageLeftOut,
+  type KontorImageSkip,
   type KontorSettings,
   type KontorSettingsAnswer,
   type KontorSyncCounts,
@@ -49,7 +51,7 @@ import {
   type KontorArticle,
 } from './kontor-product-plan.js';
 import { KontorClient, type KontorShopType } from './kontor.client.js';
-import { limiter } from '../catalog/limiter.js';
+import { budget, limiter } from '../catalog/limiter.js';
 
 type Db = NodePgDatabase;
 
@@ -76,6 +78,13 @@ export const DOWNLOADS_AT_ONCE = 8;
 const UPLOADS_AT_ONCE = 16;
 // At least the steps' places added up (8 + 3 + 16), so each can fill.
 const IMAGES_IN_FLIGHT = 28;
+/**
+ * Bytes the image step may hold at once (each file twice: its download and
+ * the stripped copy). Files average about 400 KB, so this only bites when
+ * many large ones come together; with 8 downloaded files waiting for room
+ * (20 MB each at most) the worst is about 400 MB, well inside the API's 1 GB.
+ */
+const IMAGE_BYTES_AT_ONCE = 256 * 1024 * 1024;
 // Kontor's image server can take half a minute for one file.
 const IMAGE_TIMEOUT_MS = 60_000;
 const DEFAULT_IMAGES_URL = 'https://daten.3ag.ch/images/';
@@ -281,6 +290,24 @@ export class KontorProductSyncService
       .from(kontorSyncRuns)
       .where(eq(kontorSyncRuns.status, 'running'));
     return row ? toRun(row) : null;
+  }
+
+  /**
+   * Kontor images left out until they're fixed in Kontor (each product's
+   * `kontor_image_skips`), by SKU, then in the order they were found.
+   * Only products Kontor still has: a removed one's files can't be fixed
+   * there, and its skips are cleared if it comes back with other files.
+   */
+  async imagesLeftOut(): Promise<KontorImageLeftOut[]> {
+    const result = await this.db.execute<KontorImageLeftOut>(sql`
+      select p.id as "productId", p.sku,
+        coalesce(nullif(p.name_b2c, ''), nullif(p.name_b2b, ''), p.name_edu) as name,
+        s->>'file' as file, s->>'reason' as reason
+      from ${products} p,
+        jsonb_array_elements(p.kontor_image_skips) with ordinality as x(s, n)
+      where p.kontor_image_skips is not null and p.in_kontor
+      order by p.sku collate "natural_de", p.id, x.n`);
+    return result.rows;
   }
 
   /** The latest runs, newest first. */
@@ -493,7 +520,6 @@ export class KontorProductSyncService
     await this.save(progress, true);
     const lookups = await this.lookups();
     const unknownManufacturers = new Set<string>();
-    const unknownCategories = new Set<string>();
     const keys = [...articles.keys()];
     for (let i = 0; i < keys.length; i += BATCH) {
       this.checkStop();
@@ -523,7 +549,6 @@ export class KontorProductSyncService
           if (plan.unknownManufacturer) {
             unknownManufacturers.add(plan.unknownManufacturer);
           }
-          for (const id of plan.unknownCategories) unknownCategories.add(id);
           let id: string;
           if (!here) {
             [{ id }] = await tx
@@ -564,12 +589,6 @@ export class KontorProductSyncService
         `Manufacturers Kontor named but didn't send: ${[...unknownManufacturers].slice(0, 20).join(', ')}`,
       );
     }
-    if (unknownCategories.size > 0) {
-      addProblem(
-        progress,
-        `${unknownCategories.size} Kontor categories aren't here (in no shop, or the shop's categories aren't synced yet); products are left out of them.`,
-      );
-    }
     return dbKeys;
   }
 
@@ -607,7 +626,10 @@ export class KontorProductSyncService
         select p.id, p.sku, array(
           select f.file
           from unnest(p.kontor_images) with ordinality as f(file, n)
-          where not (f.file = any(coalesce(p.kontor_image_skips, '{}')))
+          where not exists (
+            select from jsonb_array_elements(coalesce(p.kontor_image_skips, '[]')) s
+            where s->>'file' = f.file
+          )
           order by f.n
         ) as files
         from ${products} p
@@ -633,6 +655,7 @@ export class KontorProductSyncService
       image: limiter(IMAGES_IN_FLIGHT),
       download: limiter(DOWNLOADS_AT_ONCE),
       upload: limiter(UPLOADS_AT_ONCE),
+      memory: budget(IMAGE_BYTES_AT_ONCE),
     };
     const load = async (file: string) => {
       // Stop ends the files still waiting too, not only the next products.
@@ -672,15 +695,19 @@ export class KontorProductSyncService
             count(progress, 'imageProblems');
             addProblem(progress, `${sku}: ${problem}`);
           }
-          // Reported this once; not fetched again until Kontor's list changes.
-          const unusable = result.failed
+          // Not fetched again until Kontor's list changes; the admin lists
+          // them (with why) until then.
+          const unusable: KontorImageSkip[] = result.failed
             .filter((each) => isUnusable(each.error))
-            .map((each) => each.file);
+            .map((each) => ({
+              file: each.file,
+              reason: skipReason(each.error),
+            }));
           if (unusable.length > 0) {
             await this.db
               .update(products)
               .set({
-                kontorImageSkips: sql`coalesce(${products.kontorImageSkips}, '{}') || ${sql.param(unusable, products.kontorImageSkips)}`,
+                kontorImageSkips: sql`coalesce(${products.kontorImageSkips}, '[]'::jsonb) || ${JSON.stringify(unusable)}::jsonb`,
               })
               .where(eq(products.id, id));
           }
@@ -723,16 +750,26 @@ export class KontorProductSyncService
       await response.body?.cancel();
       // Not on the server (lasting), or the server refusing (tried again).
       const gone = [403, 404, 410].includes(response.status);
-      throw new (gone ? Unusable : Unreachable)(`HTTP ${response.status}`);
+      throw gone
+        ? new Unusable(
+            response.status === 403
+              ? 'Kontor’s image server refuses this file (HTTP 403)'
+              : `not on Kontor’s image server (HTTP ${response.status})`,
+          )
+        : new Unreachable(`HTTP ${response.status}`);
     }
     const size = Number(response.headers.get('content-length'));
     if (size > PRODUCT_IMAGE_MAX_BYTES) {
       await response.body?.cancel();
-      throw new Unusable('larger than 10 MB');
+      throw new Unusable(
+        `larger than ${PRODUCT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+      );
     }
     const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length > PRODUCT_IMAGE_MAX_BYTES) {
-      throw new Unusable('larger than 10 MB');
+      throw new Unusable(
+        `larger than ${PRODUCT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+      );
     }
     return buffer;
   }
@@ -902,6 +939,17 @@ function highestUpdate(articles: Map<string, KontorArticle>): string | null {
     }
   }
   return highest;
+}
+
+/**
+ * Why a file is left out, as the admin lists it: image processing's own
+ * words are meant for someone uploading, so a file it can't read says so.
+ */
+function skipReason(error: unknown): string {
+  if (error instanceof UnsupportedMediaTypeException) {
+    return 'not a JPEG, PNG or WebP picture (or a broken one)';
+  }
+  return message(error);
 }
 
 function message(error: unknown): string {

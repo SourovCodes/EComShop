@@ -5,7 +5,7 @@ import {
   type KontorSyncRun,
 } from '@ecomshop/shared';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import {
   CheckIcon,
   CloudDownloadIcon,
@@ -44,6 +44,7 @@ import {
 } from '@/components/ui/table';
 import { formatCount, formatDateTime } from '@/lib/format';
 import {
+  kontorImagesLeftOutQuery,
   kontorSettingsQuery,
   kontorSyncCurrentQuery,
   kontorSyncEnded,
@@ -85,6 +86,7 @@ function KontorSyncPage() {
       />
       <SyncCard current={current} />
       {last && <Report run={last} />}
+      <ImagesLeftOut />
       <Settings />
       {/* The running one with its live numbers. */}
       <Runs
@@ -394,6 +396,67 @@ function Report({ run }: { run: KontorSyncRun }) {
             </ul>
           </details>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Kontor images no sync can take as they are, each with why: they stay
+ * listed (and aren't downloaded again) until Kontor's list for that
+ * product changes. Loaded on its own, so the page works without it: it
+ * shows once read, and stays hidden if it can't be.
+ */
+function ImagesLeftOut() {
+  const { data: images } = useQuery(kontorImagesLeftOutQuery());
+  if (!images || images.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <TriangleAlertIcon className="size-4 shrink-0 text-amber-600" />
+          Images left out
+          <Badge variant="secondary">{formatCount(images.length)}</Badge>
+        </CardTitle>
+        <CardDescription>
+          Kontor has these files, but they can't be used as they are. Fix them
+          in Kontor (or take them out there): the next sync tries them again
+          once that product's images change in Kontor.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Product</TableHead>
+              <TableHead>File</TableHead>
+              <TableHead>Why</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {images.map((image) => (
+              <TableRow key={`${image.productId}/${image.file}`}>
+                <TableCell className="max-w-64">
+                  <Link
+                    to="/products/$productId"
+                    params={{ productId: image.productId }}
+                    title={image.name}
+                    className="block truncate font-medium underline-offset-3 hover:underline"
+                  >
+                    {image.name}
+                  </Link>
+                  <div className="truncate font-mono text-xs text-muted-foreground">
+                    {image.sku}
+                  </div>
+                </TableCell>
+                <TableCell className="font-mono text-xs break-all">
+                  {image.file}
+                </TableCell>
+                <TableCell className="text-sm">{image.reason}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </CardContent>
     </Card>
   );

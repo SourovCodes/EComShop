@@ -166,6 +166,8 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
         if (unreachable.has(file)) throw new TypeError('fetch failed');
         if (refusing) return new Response('blocked', { status: 415 });
         if (missing.has(file)) return new Response(null, { status: 404 });
+        // A file named like a picture that isn't one.
+        if (file.endsWith('_text.jpg')) return new Response('not a picture');
         return new Response(new Uint8Array(png), {
           headers: { 'content-type': 'image/png' },
         });
@@ -453,10 +455,11 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
     if (realKontorProducts > 0) context.skip();
     const svg = `${sku(5)}_002.svg`;
     const gone = `${sku(5)}_003.jpg`;
+    const text = `${sku(5)}_text.jpg`;
     kontor = {
       B2C: [
         article(5, {
-          images: [`${sku(5)}_001.jpg`, svg, gone],
+          images: [`${sku(5)}_001.jpg`, svg, gone, text],
           updatedAt: '2099-01-05T00:00:00',
         }),
       ],
@@ -464,8 +467,26 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
     missing = new Set([gone]);
     try {
       const first = await syncNow('changes');
-      expect(first.counts.imageProblems).toBe(2);
-      // Kontor unchanged: neither is fetched or reported again.
+      expect(first.counts.imageProblems).toBe(3);
+      // Listed, with why, until Kontor fixes them.
+      const leftOut = (await service.imagesLeftOut()).filter(
+        (each) => each.sku === sku(5),
+      );
+      expect(leftOut).toEqual([
+        expect.objectContaining({
+          file: svg,
+          reason: expect.stringContaining('SVG'),
+        }),
+        expect.objectContaining({
+          file: gone,
+          reason: 'not on Kontor’s image server (HTTP 404)',
+        }),
+        expect.objectContaining({
+          file: text,
+          reason: 'not a JPEG, PNG or WebP picture (or a broken one)',
+        }),
+      ]);
+      // Kontor unchanged: none is fetched or reported again.
       kontor = {};
       const asked = imagesAsked.length;
       const second = await syncNow('changes');
@@ -485,6 +506,11 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       };
       const third = await syncNow('changes');
       expect(third.counts).toMatchObject({ imagesAdded: 1, imageProblems: 1 });
+      expect(
+        (await service.imagesLeftOut())
+          .filter((each) => each.sku === sku(5))
+          .map((each) => each.file),
+      ).toEqual([svg]);
     } finally {
       missing = new Set();
     }

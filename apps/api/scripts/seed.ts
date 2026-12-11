@@ -179,7 +179,7 @@ const products: Product[] = [
 if (import.meta.main) {
   const url =
     process.env.DATABASE_URL ||
-    'postgres://ecomshop:ecomshop@localhost:5432/ecomshop';
+    'postgres://ecomshop:ecomshop@127.0.0.1:5432/ecomshop';
   const refusal = seedRefusal(url, process.env.NODE_ENV);
   if (refusal) {
     console.error(`Refusing to seed: ${refusal}. Only a local database.`);

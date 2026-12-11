@@ -42,8 +42,6 @@ export type PlannedProduct = {
   images: string[];
   /** Its Kontor manufacturer id when it isn't here. */
   unknownManufacturer: string | null;
-  /** Its Kontor category ids that no category here has. */
-  unknownCategories: string[];
 };
 
 const TYPES = [
@@ -108,12 +106,13 @@ export function planKontorProduct(
   const manufacturerId = base.manufacturerKontorId
     ? (lookups.manufacturers.get(base.manufacturerKontorId) ?? null)
     : null;
+  // Kontor's categories that no shop here has (other Kontor shops', or
+  // ids Kontor itself no longer has) are left out, without a word: that's
+  // how Kontor's data is, not a problem here.
   const categoryIds = new Set<string>();
-  const unknownCategories: string[] = [];
   for (const kontorId of base.categoryIds) {
     const ours = lookups.categories.get(kontorId.toLowerCase());
     if (ours) for (const id of ours) categoryIds.add(id);
-    else unknownCategories.push(kontorId);
   }
 
   return {
@@ -141,7 +140,6 @@ export function planKontorProduct(
       base.manufacturerKontorId && !manufacturerId
         ? base.manufacturerKontorId
         : null,
-    unknownCategories,
   };
 }
 
