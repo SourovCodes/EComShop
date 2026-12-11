@@ -199,7 +199,11 @@ describe('KontorClient.products', () => {
   };
 
   it('reads an article: title fallback, rappen, 0 as not set, images, categories', async () => {
-    const fetch = answer(200, { success: true, data: [row, { Artnr: ' ' }] });
+    const fetch = answer(200, {
+      success: true,
+      meta: { durationMs: 10, rowCount: 2, totalCount: 5004 },
+      data: [row, { Artnr: ' ' }],
+    });
     vi.stubGlobal('fetch', fetch);
     const page = await client().products({
       shopType: 'B2B',
@@ -213,6 +217,7 @@ describe('KontorClient.products', () => {
       filter: { shoptype: 'B2B', updatefrom: '2026-01-01T00:00:00' },
     });
     expect(page.rows).toBe(2);
+    expect(page.totalCount).toBe(5004);
     expect(page.problems).toEqual([
       'Kontor sent an article without an article number (B2B, row 12)',
     ]);

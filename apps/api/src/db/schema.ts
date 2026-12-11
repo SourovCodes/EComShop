@@ -322,10 +322,15 @@ export const kontorSyncRuns = pgTable(
     trigger: text().notNull(),
     /** running | done | failed | stopped | interrupted */
     status: text().notNull().default('running'),
-    /** manufacturers | products | images */
+    /** manufacturers | reading | products | images */
     phase: text().notNull().default('manufacturers'),
     done: integer().notNull().default(0),
     total: integer().notNull().default(0),
+    /** What within the phase, e.g. which shop type is being read. */
+    detail: text(),
+    phaseStartedAt: timestamp('phase_started_at', { withTimezone: true }),
+    /** When the current step (e.g. one request to Kontor) began. */
+    stepStartedAt: timestamp('step_started_at', { withTimezone: true }),
     counts: jsonb().$type<Record<string, number>>().notNull().default({}),
     problems: jsonb().$type<string[]>().notNull().default([]),
     /** The latest Updatedatum read; the next changes run starts there. */

@@ -10,6 +10,22 @@ import { queryOptions } from '@tanstack/react-query';
 import { api } from './api';
 import { queryClient } from './query-client';
 
+/** How far the browser's clock is ahead of the API's, in ms. */
+let clockOffset = 0;
+
+/** Notes the API's clock from a run it just sent. */
+function noteClock(run: KontorSyncRun | null) {
+  if (run) clockOffset = Date.now() - new Date(run.serverTime).getTime();
+}
+
+/**
+ * The API's time now (the browser's clock corrected by the last answer),
+ * so times the API stamped count right even when the browser's clock is off.
+ */
+export function serverNow(): string {
+  return new Date(Date.now() - clockOffset).toISOString();
+}
+
 /** The latest runs, newest first. */
 export const kontorSyncRunsQuery = () =>
   queryOptions({
@@ -25,12 +41,13 @@ export const kontorSyncRunsQuery = () =>
 export const kontorSyncCurrentQuery = () =>
   queryOptions({
     queryKey: ['kontor-sync', 'current'],
-    queryFn: async () =>
-      (
-        await api<{ run: KontorSyncRun | null }>(
-          '/kontor/products/runs/current',
-        )
-      ).run,
+    queryFn: async () => {
+      const { run } = await api<{ run: KontorSyncRun | null }>(
+        '/kontor/products/runs/current',
+      );
+      noteClock(run);
+      return run;
+    },
     staleTime: 0,
     refetchInterval: (query) => (query.state.data ? 2000 : 30_000),
   });
@@ -48,6 +65,7 @@ export async function startKontorSync(
     method: 'POST',
     body: { kind },
   });
+  noteClock(run);
   queryClient.setQueryData(kontorSyncCurrentQuery().queryKey, run);
   await queryClient.invalidateQueries({ queryKey: ['kontor-sync', 'runs'] });
   return run;

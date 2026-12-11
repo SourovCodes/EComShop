@@ -51,6 +51,8 @@ export type KontorProductPage = {
   products: KontorProduct[];
   /** How many rows Kontor sent: the page is the last when it's 0. */
   rows: number;
+  /** How many rows match in all (Kontor's `meta.totalCount`), if sent. */
+  totalCount: number | null;
   problems: string[];
 };
 
@@ -74,7 +76,12 @@ export type KontorCategory = {
 };
 
 /** Kontor's answer to a search: `{ success, message, data }`. */
-type SearchAnswer = { success: boolean; message?: unknown; data?: unknown };
+type SearchAnswer = {
+  success: boolean;
+  message?: unknown;
+  data?: unknown;
+  meta?: unknown;
+};
 
 function isSearchAnswer(value: unknown): value is SearchAnswer {
   return (
@@ -165,7 +172,7 @@ export class KontorClient {
     take: number;
     updateFrom?: string | null;
   }): Promise<KontorProductPage> {
-    const rows = await this.search(
+    const { rows, totalCount } = await this.searchWithMeta(
       {
         entity: 'products',
         paging: { skip: options.skip, take: options.take },
@@ -187,7 +194,7 @@ export class KontorClient {
         );
       }
     });
-    return { products, rows: rows.length, problems };
+    return { products, rows: rows.length, totalCount, problems };
   }
 
   /** Every shop in Kontor, by name; a repeated ID keeps its first row. */
@@ -222,6 +229,14 @@ export class KontorClient {
     body: unknown,
     timeoutMs = TIMEOUT_MS,
   ): Promise<unknown[]> {
+    return (await this.searchWithMeta(body, timeoutMs)).rows;
+  }
+
+  /** Kontor's rows, and its total when it sends one. */
+  private async searchWithMeta(
+    body: unknown,
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<{ rows: unknown[]; totalCount: number | null }> {
     const key = this.config.get<string>('KONTOR_API_KEY');
     if (!key) {
       throw new ServiceUnavailableException(
@@ -267,11 +282,17 @@ export class KontorClient {
           : `HTTP ${response.status}`;
       throw new BadGatewayException(`Kontor answered: ${message}`);
     }
-    if (answer.data == null) return [];
+    const total = (answer.meta as { totalCount?: unknown } | null | undefined)
+      ?.totalCount;
+    const totalCount =
+      typeof total === 'number' && Number.isInteger(total) && total >= 0
+        ? total
+        : null;
+    if (answer.data == null) return { rows: [], totalCount };
     if (!Array.isArray(answer.data)) {
       throw new BadGatewayException('Kontor answered in an unexpected shape');
     }
-    return answer.data;
+    return { rows: answer.data, totalCount };
   }
 }
 

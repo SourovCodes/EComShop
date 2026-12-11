@@ -174,6 +174,34 @@ export class ProductImagesService {
   }
 
   /**
+   * Stores an image and its thumbnail at the same time. If either fails,
+   * the other is deleted (best effort) so nothing is left unused.
+   */
+  private async putBoth(
+    key: string,
+    thumbnailKey: string,
+    image: PreparedImage,
+  ): Promise<void> {
+    const results = await Promise.allSettled([
+      this.disk.put(key, image.original, {
+        contentType: image.contentType,
+        cacheControl: CACHE_FOREVER,
+      }),
+      this.disk.put(thumbnailKey, image.thumbnail, {
+        contentType: 'image/webp',
+        cacheControl: CACHE_FOREVER,
+      }),
+    ]);
+    const failure = results.find((each) => each.status === 'rejected');
+    if (!failure) return;
+    const stored = [key, thumbnailKey].filter(
+      (_, i) => results[i].status === 'fulfilled',
+    );
+    if (stored.length > 0) await this.disk.delete(stored).catch(() => {});
+    throw failure.reason;
+  }
+
+  /**
    * Makes a Kontor product's images Kontor's `files`, in that order (the
    * first is the main one): fetches and stores the ones not here yet
    * (`load` reads a file from Kontor), removes the others. A file that
@@ -184,6 +212,11 @@ export class ProductImagesService {
     productId: string,
     files: string[],
     load: (file: string) => Promise<Buffer>,
+    /**
+     * Runs one file's whole download, processing and upload: the caller
+     * limits how many are in flight (and so in memory) at once.
+     */
+    slot: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
   ): Promise<{
     added: number;
     removed: number;
@@ -207,25 +240,34 @@ export class ProductImagesService {
       thumbnailKey: string;
       image: PreparedImage;
     }> = [];
-    for (const file of wanted.filter((name) => !have.has(name))) {
-      try {
-        const image = await prepareImage(await load(file));
-        const id = crypto.randomUUID();
-        const key = `products/${productId}/${id}.${image.extension}`;
-        const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
-        await this.disk.put(key, image.original, {
-          contentType: image.contentType,
-          cacheControl: CACHE_FOREVER,
-        });
-        await this.disk.put(thumbnailKey, image.thumbnail, {
-          contentType: 'image/webp',
-          cacheControl: CACHE_FOREVER,
-        });
-        stored.push({ file, id, key, thumbnailKey, image });
-      } catch (error) {
-        failed.push({ file, error });
+    // Each in its own `slot` (as many at once as the caller allows);
+    // results are kept in Kontor's order.
+    const results = await Promise.all(
+      wanted
+        .filter((name) => !have.has(name))
+        .map((file) =>
+          slot(async () => {
+            try {
+              const image = await prepareImage(await load(file));
+              const id = crypto.randomUUID();
+              const key = `products/${productId}/${id}.${image.extension}`;
+              const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
+              await this.putBoth(key, thumbnailKey, image);
+              return { ok: true as const, file, id, key, thumbnailKey, image };
+            } catch (error) {
+              return { ok: false as const, file, error };
+            }
+          }),
+        ),
+    );
+    for (const result of results) {
+      if (result.ok) {
+        const { ok: _, ...each } = result;
+        stored.push(each);
+      } else {
+        failed.push({ file: result.file, error: result.error });
         problems.push(
-          `${file}: ${error instanceof Error ? error.message : String(error)}`,
+          `${result.file}: ${result.error instanceof Error ? result.error.message : String(result.error)}`,
         );
       }
     }
