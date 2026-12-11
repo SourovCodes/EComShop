@@ -137,11 +137,15 @@ export class ProductsService {
     return toProduct(row, input.categoryIds.toSorted());
   }
 
-  /** Replaces every field, its categories too. */
+  /**
+   * Replaces every field, its categories too. Not for a product from
+   * Kontor (409): Kontor owns it; see setLocalCategories.
+   */
   async update(id: string, input: ProductInputData): Promise<Product> {
     const columns = toColumns(input);
     const [row] = await this.write(() =>
       this.db.transaction(async (tx) => {
+        await assertNotFromKontor(tx, id);
         await this.checkManufacturer(tx, input.manufacturerId);
         const updated = await tx
           .update(products)
@@ -154,6 +158,60 @@ export class ProductsService {
     );
     if (!row) throw notFound();
     return toProduct(row, input.categoryIds.toSorted());
+  }
+
+  /**
+   * For a product from Kontor: makes its links to categories made here
+   * (without a Kontor id) exactly those in `ids`. Kontor's categories in
+   * `ids` are ignored: the sync sets those links, so they stay as they are.
+   */
+  async setLocalCategories(id: string, given: string[]): Promise<Product> {
+    await this.write(() =>
+      this.db.transaction(async (tx) => {
+        const [product] = await tx
+          .select({ id: products.id })
+          .from(products)
+          .where(eq(products.id, id))
+          .for('update');
+        if (!product) throw notFound();
+        let ids: string[] = [];
+        if (given.length > 0) {
+          const found = await tx
+            .select({
+              id: categories.id,
+              kontorId: categories.kontorCategoryId,
+            })
+            .from(categories)
+            .where(inArray(categories.id, given));
+          if (found.length !== given.length) throw categoriesGone();
+          ids = found
+            .filter((category) => category.kontorId === null)
+            .map((category) => category.id);
+        }
+        const local = tx
+          .select({ id: categories.id })
+          .from(categories)
+          .where(isNull(categories.kontorCategoryId));
+        await tx
+          .delete(productCategories)
+          .where(
+            and(
+              eq(productCategories.productId, id),
+              inArray(productCategories.categoryId, local),
+              ids.length > 0
+                ? notInArray(productCategories.categoryId, ids)
+                : undefined,
+            ),
+          );
+        if (ids.length > 0) {
+          await tx
+            .insert(productCategories)
+            .values(ids.map((categoryId) => ({ productId: id, categoryId })))
+            .onConflictDoNothing();
+        }
+      }),
+    );
+    return this.get(id);
   }
 
   private async categoryIds(db: Db | Tx, productId: string) {
@@ -208,7 +266,7 @@ export class ProductsService {
     } catch (error) {
       if (
         pgErrorCode(error) === UNIQUE_VIOLATION &&
-        pgConstraint(error) === 'products_sku_key'
+        pgConstraint(error) === 'products_sku_lower_key'
       ) {
         throw new ConflictException('Another product already uses this SKU');
       }
@@ -257,6 +315,7 @@ const listColumns = {
   stock: products.stock,
   active: products.active,
   manufacturerId: products.manufacturerId,
+  inKontor: products.inKontor,
   // Spelled out for the same reason as the thumbnail below.
   manufacturerName: sql<string | null>`(
     select maker.name from manufacturers maker
@@ -283,6 +342,8 @@ function listFilter(query: ProductListQueryData): SQL | undefined {
         ilike(products.nameB2b, pattern),
         ilike(products.nameEdu, pattern),
         ilike(products.sku, pattern),
+        ilike(products.ean, pattern),
+        ilike(products.mpn, pattern),
       ),
     );
   }
@@ -331,6 +392,7 @@ function toListItem(row: ListRow): Omit<ProductListItem, 'thumbnailUrl'> {
     active: row.active,
     manufacturerId: row.manufacturerId,
     manufacturerName: row.manufacturerName,
+    inKontor: row.inKontor,
   };
 }
 
@@ -338,6 +400,27 @@ type ListRow = Pick<
   ProductRow,
   Exclude<keyof typeof listColumns, 'thumbnailKey' | 'manufacturerName'>
 > & { manufacturerName: string | null };
+
+/**
+ * Refuses (409) to edit a product from Kontor; locks the row otherwise.
+ * 404 when there is none.
+ */
+export async function assertNotFromKontor(tx: Tx, productId: string) {
+  const [row] = await tx
+    .select({ inKontor: products.inKontor })
+    .from(products)
+    .where(eq(products.id, productId))
+    .for('update');
+  if (!row) throw notFound();
+  if (row.inKontor !== null) throw fromKontor();
+}
+
+/** The answer to changing what Kontor owns. */
+export function fromKontor() {
+  return new ConflictException(
+    'This product comes from Kontor: change it there',
+  );
+}
 
 function notFound() {
   return new NotFoundException('Product not found');
@@ -389,6 +472,10 @@ function toColumns(input: ProductInputData) {
     stock: input.stock,
     active: input.active,
     manufacturerId: input.manufacturerId,
+    ean: input.ean,
+    mpn: input.mpn,
+    minQuantity: input.minQuantity,
+    quantityStep: input.quantityStep,
   };
 }
 
@@ -426,5 +513,11 @@ function toProduct(row: ProductRow, categoryIds: string[]): Product {
     active: row.active,
     categoryIds,
     manufacturerId: row.manufacturerId,
+    ean: row.ean,
+    mpn: row.mpn,
+    minQuantity: row.minQuantity,
+    quantityStep: row.quantityStep,
+    inKontor: row.inKontor,
+    kontorUpdatedAt: row.kontorUpdatedAt,
   };
 }

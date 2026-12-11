@@ -122,6 +122,22 @@ export async function saveProduct(
   return product;
 }
 
+/**
+ * A Kontor product's links to categories made here (Kontor's categories
+ * in `categoryIds` are left to the Kontor sync).
+ */
+export async function saveLocalCategories(
+  id: string,
+  categoryIds: string[],
+): Promise<Product> {
+  const product = await api<Product>(
+    `/products/${encodeURIComponent(id)}/local-categories`,
+    { method: 'PUT', body: { categoryIds } },
+  );
+  await productChanged(product);
+  return product;
+}
+
 // Keep the saved row, and refetch the lists that show it.
 async function shopChanged(shop: Shop) {
   queryClient.setQueryData(shopQuery(shop.id).queryKey, shop);

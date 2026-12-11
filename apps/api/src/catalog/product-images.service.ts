@@ -12,10 +12,11 @@ import {
   type ProductImage,
   type ProductImageType,
 } from '@ecomshop/shared';
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { productImages, products, type ProductImageRow } from '../db/schema.js';
-import { prepareImage } from './image-processing.js';
+import { prepareImage, type PreparedImage } from './image-processing.js';
+import { fromKontor } from './products.service.js';
 
 /** Keys are unique per upload, so their files never change. */
 const CACHE_FOREVER = 'public, max-age=31536000, immutable';
@@ -45,7 +46,7 @@ export class ProductImagesService {
   /** Adds an image at the end. Checks and stores the file first. */
   async add(productId: string, file: Buffer): Promise<ProductImage> {
     // Fail fast before the work; checked again under the lock below.
-    await this.assertProduct(this.db, productId);
+    await this.assertEditable(this.db, productId);
     await this.assertRoom(this.db, productId);
 
     const image = await prepareImage(file);
@@ -62,7 +63,7 @@ export class ProductImagesService {
         cacheControl: CACHE_FOREVER,
       });
       const [row] = await this.db.transaction(async (tx) => {
-        await this.lockProduct(tx, productId);
+        await this.lockProduct(tx, productId, true);
         const position = await this.assertRoom(tx, productId);
         return tx
           .insert(productImages)
@@ -91,6 +92,7 @@ export class ProductImagesService {
     imageId: string,
     alt: string,
   ): Promise<ProductImage> {
+    await this.assertEditable(this.db, productId);
     const [row] = await this.db
       .update(productImages)
       .set({ alt })
@@ -108,7 +110,7 @@ export class ProductImagesService {
   /** `ids` must name every image of the product once, in the new order. */
   async reorder(productId: string, ids: string[]): Promise<ProductImage[]> {
     return this.db.transaction(async (tx) => {
-      await this.lockProduct(tx, productId);
+      await this.lockProduct(tx, productId, true);
       const current = await tx
         .select({ id: productImages.id })
         .from(productImages)
@@ -136,7 +138,7 @@ export class ProductImagesService {
   /** Removes an image and its files; the ones after it move up. */
   async remove(productId: string, imageId: string): Promise<void> {
     const removed = await this.db.transaction(async (tx) => {
-      await this.lockProduct(tx, productId);
+      await this.lockProduct(tx, productId, true);
       const [row] = await tx
         .delete(productImages)
         .where(
@@ -171,6 +173,119 @@ export class ProductImagesService {
     return rows.map((row) => this.toImage(row));
   }
 
+  /**
+   * Makes a Kontor product's images Kontor's `files`, in that order (the
+   * first is the main one): fetches and stores the ones not here yet
+   * (`load` reads a file from Kontor), removes the others. A file that
+   * can't be read or isn't a picture we take is left out, as a problem.
+   * Only the Kontor product sync calls this.
+   */
+  async syncFromKontor(
+    productId: string,
+    files: string[],
+    load: (file: string) => Promise<Buffer>,
+  ): Promise<{ added: number; removed: number; problems: string[] }> {
+    const wanted = [...new Set(files)].slice(0, PRODUCT_IMAGE_MAX);
+    const current = await this.db
+      .select()
+      .from(productImages)
+      .where(eq(productImages.productId, productId))
+      .orderBy(asc(productImages.position));
+    const have = new Set(current.map((row) => row.kontorFile));
+    const problems: string[] = [];
+    const stored: Array<{
+      file: string;
+      id: string;
+      key: string;
+      thumbnailKey: string;
+      image: PreparedImage;
+    }> = [];
+    for (const file of wanted.filter((name) => !have.has(name))) {
+      try {
+        const image = await prepareImage(await load(file));
+        const id = crypto.randomUUID();
+        const key = `products/${productId}/${id}.${image.extension}`;
+        const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
+        await this.disk.put(key, image.original, {
+          contentType: image.contentType,
+          cacheControl: CACHE_FOREVER,
+        });
+        await this.disk.put(thumbnailKey, image.thumbnail, {
+          contentType: 'image/webp',
+          cacheControl: CACHE_FOREVER,
+        });
+        stored.push({ file, id, key, thumbnailKey, image });
+      } catch (error) {
+        problems.push(
+          `${file}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    const removed = current.filter(
+      (row) => row.kontorFile === null || !wanted.includes(row.kontorFile),
+    );
+    const order = wanted.filter(
+      (file) => have.has(file) || stored.some((each) => each.file === file),
+    );
+    const unchangedOrder =
+      stored.length === 0 &&
+      removed.length === 0 &&
+      current.every((row, index) => row.kontorFile === order[index]);
+    if (unchangedOrder) return { added: 0, removed: 0, problems };
+    try {
+      await this.db.transaction(async (tx) => {
+        await this.lockProduct(tx, productId, false);
+        if (removed.length > 0) {
+          await tx.delete(productImages).where(
+            inArray(
+              productImages.id,
+              removed.map((row) => row.id),
+            ),
+          );
+        }
+        if (stored.length > 0) {
+          await tx.insert(productImages).values(
+            stored.map(({ file, id, key, thumbnailKey, image }) => ({
+              id,
+              productId,
+              position: order.indexOf(file),
+              key,
+              thumbnailKey,
+              contentType: image.contentType,
+              width: image.width,
+              height: image.height,
+              size: image.original.length,
+              kontorFile: file,
+            })),
+          );
+        }
+        for (const row of current) {
+          if (row.kontorFile === null || !order.includes(row.kontorFile)) {
+            continue;
+          }
+          const position = order.indexOf(row.kontorFile);
+          if (position !== row.position) {
+            await tx
+              .update(productImages)
+              .set({ position })
+              .where(eq(productImages.id, row.id));
+          }
+        }
+      });
+    } catch (error) {
+      await this.deleteFiles(
+        stored.flatMap((each) => [each.key, each.thumbnailKey]),
+      );
+      throw error;
+    }
+    if (removed.length > 0) {
+      await this.deleteFiles(
+        removed.flatMap((row) => [row.key, row.thumbnailKey]),
+      );
+    }
+    return { added: stored.length, removed: removed.length, problems };
+  }
+
   private async assertProduct(db: Db | Tx, productId: string) {
     const [row] = await db
       .select({ id: products.id })
@@ -179,14 +294,28 @@ export class ProductImagesService {
     if (!row) throw new NotFoundException('Product not found');
   }
 
-  /** Waits for other image changes to the product, so positions stay unique. */
-  private async lockProduct(tx: Tx, productId: string) {
+  /** 404 without the product, 409 for one from Kontor (Kontor's images). */
+  private async assertEditable(db: Db | Tx, productId: string) {
+    const [row] = await db
+      .select({ inKontor: products.inKontor })
+      .from(products)
+      .where(eq(products.id, productId));
+    if (!row) throw new NotFoundException('Product not found');
+    if (row.inKontor !== null) throw fromKontor();
+  }
+
+  /**
+   * Waits for other image changes to the product, so positions stay
+   * unique. `editable`: refuse a product from Kontor (409).
+   */
+  private async lockProduct(tx: Tx, productId: string, editable: boolean) {
     const [row] = await tx
-      .select({ id: products.id })
+      .select({ inKontor: products.inKontor })
       .from(products)
       .where(eq(products.id, productId))
       .for('update');
     if (!row) throw new NotFoundException('Product not found');
+    if (editable && row.inKontor !== null) throw fromKontor();
   }
 
   /** The next position, or 409 when the product has the most images. */

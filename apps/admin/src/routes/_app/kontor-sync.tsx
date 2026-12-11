@@ -1,0 +1,430 @@
+import {
+  KONTOR_AUTO_SYNC_HOURS,
+  type KontorSyncCounts,
+  type KontorSyncKind,
+  type KontorSyncRun,
+} from '@ecomshop/shared';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { createFileRoute } from '@tanstack/react-router';
+import {
+  CloudDownloadIcon,
+  RefreshCwIcon,
+  SquareIcon,
+  TriangleAlertIcon,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { errorMessage } from '@/components/forms/save-error';
+import { PageHeader } from '@/components/layout/page-header';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { formatCount, formatDateTime } from '@/lib/format';
+import {
+  kontorSettingsQuery,
+  kontorSyncCurrentQuery,
+  kontorSyncEnded,
+  kontorSyncRunsQuery,
+  saveKontorSettings,
+  startKontorSync,
+  stopKontorSync,
+} from '@/lib/kontor-sync';
+import { queryClient } from '@/lib/query-client';
+
+export const Route = createFileRoute('/_app/kontor-sync')({
+  loader: () =>
+    Promise.all([
+      queryClient.ensureQueryData(kontorSyncRunsQuery()),
+      queryClient.ensureQueryData(kontorSyncCurrentQuery()),
+      queryClient.ensureQueryData(kontorSettingsQuery()),
+    ]),
+  staticData: { crumb: 'Kontor sync' },
+  component: KontorSyncPage,
+});
+
+/**
+ * Products from Kontor (the CRM): start a sync (it runs in the background,
+ * with its progress here), see what the last ones did, and set automatic
+ * syncs.
+ */
+function KontorSyncPage() {
+  const { data: runs } = useSuspenseQuery(kontorSyncRunsQuery());
+  const current = useQuery(kontorSyncCurrentQuery()).data ?? null;
+  useRunEnded(current);
+  const last = runs.find((run) => run.status !== 'running');
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
+        title="Kontor sync"
+        description="Products come from Kontor with their manufacturers, categories and images, and are read-only here."
+      />
+      <SyncCard current={current} />
+      {last && <Report run={last} />}
+      <Settings />
+      {/* The running one with its live numbers. */}
+      <Runs
+        runs={runs.map((run) => (run.id === current?.id ? current : run))}
+      />
+    </div>
+  );
+}
+
+/** Refetches everything a run changed once it ends, and says how it went. */
+function useRunEnded(current: KontorSyncRun | null) {
+  const running = useRef<string | null>(null);
+  useEffect(() => {
+    if (current) {
+      running.current = current.id;
+      return;
+    }
+    const ended = running.current;
+    if (!ended) return;
+    running.current = null;
+    void kontorSyncEnded().then(() => {
+      const run = queryClient
+        .getQueryData(kontorSyncRunsQuery().queryKey)
+        ?.find((each) => each.id === ended);
+      if (run?.status === 'done') toast.success('Kontor sync done');
+      else if (run?.status === 'stopped') toast('Kontor sync stopped');
+      else if (run) toast.error('Kontor sync failed');
+    });
+  }, [current]);
+}
+
+const PHASES: Record<KontorSyncRun['phase'], string> = {
+  manufacturers: 'Manufacturers',
+  products: 'Products',
+  images: 'Images',
+};
+
+function SyncCard({ current }: { current: KontorSyncRun | null }) {
+  const [busy, setBusy] = useState(false);
+
+  const start = (kind: KontorSyncKind) => {
+    setBusy(true);
+    startKontorSync(kind)
+      .catch((error: unknown) => toast.error(errorMessage(error)))
+      .finally(() => setBusy(false));
+  };
+  const stop = () => {
+    setBusy(true);
+    stopKontorSync()
+      .catch((error: unknown) => toast.error(errorMessage(error)))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Product sync</CardTitle>
+        <CardDescription>
+          Sync changes reads only the articles Kontor changed since the last
+          sync. A full sync reads every article, and also makes the products
+          Kontor no longer has inactive. Either can take a while; it goes on
+          when you leave this page.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {current ? (
+          <Progress run={current} onStop={stop} stopping={busy} />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => start('changes')}>
+              <RefreshCwIcon />
+              Sync changes
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => start('full')}
+            >
+              <CloudDownloadIcon />
+              Full sync
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Progress({
+  run,
+  onStop,
+  stopping,
+}: {
+  run: KontorSyncRun;
+  onStop: () => void;
+  stopping: boolean;
+}) {
+  const reading = run.phase === 'products' && run.total === 0;
+  const share = run.total > 0 ? Math.min(1, run.done / run.total) : null;
+  return (
+    <div className="space-y-3" aria-live="polite">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span>
+          <span className="font-medium">
+            {run.kind === 'full' ? 'Full sync' : 'Syncing changes'}
+          </span>{' '}
+          · {PHASES[run.phase]}
+          {reading
+            ? `: reading Kontor, ${formatCount(run.done)} rows so far`
+            : run.total > 0 &&
+              `: ${formatCount(run.done)} of ${formatCount(run.total)}`}
+          {run.phase === 'manufacturers' && ': reading Kontor'}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={stopping}
+          onClick={onStop}
+        >
+          <SquareIcon />
+          Stop
+        </Button>
+      </div>
+      {/* Without a total yet (reading Kontor), it shows no amount. */}
+      <progress
+        className="h-2 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+        aria-label="Progress"
+        max={1}
+        value={share ?? undefined}
+      />
+      <CountList counts={run.counts} />
+    </div>
+  );
+}
+
+const COUNT_LABELS: [keyof KontorSyncCounts, string][] = [
+  ['added', 'added'],
+  ['updated', 'updated'],
+  ['unchanged', 'unchanged'],
+  ['back', 'back in Kontor'],
+  ['madeInactive', 'made inactive'],
+  ['manufacturers', 'manufacturers changed'],
+  ['imagesAdded', 'images added'],
+  ['imagesRemoved', 'images removed'],
+  ['imageProblems', 'image problems'],
+];
+
+function CountList({ counts }: { counts: KontorSyncCounts }) {
+  const shown = COUNT_LABELS.filter(([key]) => (counts[key] ?? 0) > 0);
+  if (shown.length === 0) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {shown
+        .map(([key, label]) => `${formatCount(counts[key] ?? 0)} ${label}`)
+        .join(' · ')}
+    </p>
+  );
+}
+
+const STATUS: Record<
+  KontorSyncRun['status'],
+  {
+    label: string;
+    variant: 'default' | 'secondary' | 'destructive' | 'outline';
+  }
+> = {
+  running: { label: 'Running', variant: 'secondary' },
+  done: { label: 'Done', variant: 'default' },
+  failed: { label: 'Failed', variant: 'destructive' },
+  stopped: { label: 'Stopped', variant: 'outline' },
+  interrupted: { label: 'Interrupted', variant: 'outline' },
+};
+
+/** What the last finished run did, and its problems. */
+function Report({ run }: { run: KontorSyncRun }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          Last sync{' '}
+          <Badge variant={STATUS[run.status].variant}>
+            {STATUS[run.status].label}
+          </Badge>
+        </CardTitle>
+        <CardDescription>
+          {run.kind === 'full' ? 'Full sync' : 'Changes'},{' '}
+          {run.trigger === 'auto' ? 'automatic' : 'started here'},{' '}
+          {formatDateTime(run.startedAt)}
+          {run.finishedAt && ` (${duration(run.startedAt, run.finishedAt)})`}.
+          {run.status === 'interrupted' &&
+            ' The API stopped while it ran; sync again to finish.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {run.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {run.error}
+          </p>
+        )}
+        <CountList counts={run.counts} />
+        {run.problems.length > 0 && (
+          <details className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+            <summary className="flex cursor-pointer items-center gap-2 font-medium">
+              <TriangleAlertIcon className="size-4 shrink-0" />
+              {formatCount(run.problems.length)}{' '}
+              {run.problems.length === 1 ? 'problem' : 'problems'}
+            </summary>
+            <ul className="mt-2 max-h-80 list-disc space-y-1 overflow-y-auto pl-5">
+              {run.problems.map((problem, index) => (
+                <li key={index}>{problem}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const AUTO_ITEMS = [
+  { value: 'off', label: 'Off' },
+  ...KONTOR_AUTO_SYNC_HOURS.map((hours) => ({
+    value: String(hours),
+    label: hours === 1 ? 'Every hour' : `Every ${hours} hours`,
+  })),
+];
+
+function Settings() {
+  const { data: settings } = useSuspenseQuery(kontorSettingsQuery());
+  const [saving, setSaving] = useState(false);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Automatic sync</CardTitle>
+        <CardDescription>
+          Syncs changes on its own (a full sync is only ever started here).
+          {settings.nextAutoSync &&
+            ` Next: ${formatDateTime(settings.nextAutoSync)}.`}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Select
+          items={AUTO_ITEMS}
+          value={
+            settings.autoSyncHours ? String(settings.autoSyncHours) : 'off'
+          }
+          disabled={saving}
+          onValueChange={(value) => {
+            setSaving(true);
+            saveKontorSettings({
+              autoSyncHours: value === 'off' ? null : Number(value),
+            })
+              .then(() => toast.success('Automatic sync saved'))
+              .catch((error: unknown) => toast.error(errorMessage(error)))
+              .finally(() => setSaving(false));
+          }}
+        >
+          <SelectTrigger aria-label="Automatic sync" className="w-44!">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {AUTO_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Runs({ runs }: { runs: KontorSyncRun[] }) {
+  if (runs.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Recent syncs</CardTitle>
+      </CardHeader>
+      <CardContent className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Started</TableHead>
+              <TableHead>Kind</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Took</TableHead>
+              <TableHead className="text-right">Added</TableHead>
+              <TableHead className="text-right">Updated</TableHead>
+              <TableHead className="text-right">Problems</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {runs.map((run) => (
+              <TableRow key={run.id}>
+                <TableCell className="whitespace-nowrap">
+                  {formatDateTime(run.startedAt)}
+                </TableCell>
+                <TableCell>
+                  {run.kind === 'full' ? 'Full' : 'Changes'}
+                  {run.trigger === 'auto' && (
+                    <span className="text-muted-foreground"> · auto</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={STATUS[run.status].variant}>
+                    {STATUS[run.status].label}
+                  </Badge>
+                </TableCell>
+                <TableCell className="whitespace-nowrap tabular-nums">
+                  {run.finishedAt
+                    ? duration(run.startedAt, run.finishedAt)
+                    : '—'}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCount(run.counts.added ?? 0)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCount(
+                    (run.counts.updated ?? 0) + (run.counts.back ?? 0),
+                  )}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCount(run.problems.length)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** "45 s", "3 min 20 s", "1 h 05 min". */
+function duration(from: string, to: string): string {
+  const seconds = Math.max(
+    0,
+    Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000),
+  );
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ${seconds % 60} s`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}

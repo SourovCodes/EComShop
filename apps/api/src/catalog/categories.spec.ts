@@ -337,6 +337,10 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       active: false,
       categoryIds: [],
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     });
     productIds.push(product.id);
     await db.insert(productCategories).values([
@@ -365,6 +369,10 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       active: false,
       categoryIds: [],
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     });
     productIds.push(product.id);
     // Another connection links it but hasn't committed: the delete's check
@@ -510,6 +518,10 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       active: true,
       categoryIds,
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     });
     productIds.push(product.id);
     return product;

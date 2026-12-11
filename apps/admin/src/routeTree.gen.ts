@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCategoriesRouteImport } from './routes/_app/categories'
+import { Route as AppKontorSyncRouteImport } from './routes/_app/kontor-sync'
 import { Route as AppManufacturersRouteImport } from './routes/_app/manufacturers'
 import { Route as AppOrdersRouteImport } from './routes/_app/orders'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products.index'
@@ -39,6 +40,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppCategoriesRoute = AppCategoriesRouteImport.update({
   id: '/categories',
   path: '/categories',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppKontorSyncRoute = AppKontorSyncRouteImport.update({
+  id: '/kontor-sync',
+  path: '/kontor-sync',
   getParentRoute: () => AppRoute,
 } as any)
 const AppManufacturersRoute = AppManufacturersRouteImport.update({
@@ -86,6 +92,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
   '/categories': typeof AppCategoriesRoute
+  '/kontor-sync': typeof AppKontorSyncRoute
   '/manufacturers': typeof AppManufacturersRoute
   '/orders': typeof AppOrdersRoute
   '/products/$productId': typeof AppProductsProductIdRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/categories': typeof AppCategoriesRoute
+  '/kontor-sync': typeof AppKontorSyncRoute
   '/manufacturers': typeof AppManufacturersRoute
   '/orders': typeof AppOrdersRoute
   '/': typeof AppIndexRoute
@@ -113,6 +121,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
   '/_app/categories': typeof AppCategoriesRoute
+  '/_app/kontor-sync': typeof AppKontorSyncRoute
   '/_app/manufacturers': typeof AppManufacturersRoute
   '/_app/orders': typeof AppOrdersRoute
   '/_app/': typeof AppIndexRoute
@@ -129,6 +138,7 @@ export interface FileRouteTypes {
     | '/'
     | '/sign-in'
     | '/categories'
+    | '/kontor-sync'
     | '/manufacturers'
     | '/orders'
     | '/products/$productId'
@@ -141,6 +151,7 @@ export interface FileRouteTypes {
   to:
     | '/sign-in'
     | '/categories'
+    | '/kontor-sync'
     | '/manufacturers'
     | '/orders'
     | '/'
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/sign-in'
     | '/_app/categories'
+    | '/_app/kontor-sync'
     | '/_app/manufacturers'
     | '/_app/orders'
     | '/_app/'
@@ -199,6 +211,13 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/categories'
       preLoaderRoute: typeof AppCategoriesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/kontor-sync': {
+      id: '/_app/kontor-sync'
+      path: '/kontor-sync'
+      fullPath: '/kontor-sync'
+      preLoaderRoute: typeof AppKontorSyncRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/manufacturers': {
@@ -262,6 +281,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppCategoriesRoute: typeof AppCategoriesRoute
+  AppKontorSyncRoute: typeof AppKontorSyncRoute
   AppManufacturersRoute: typeof AppManufacturersRoute
   AppOrdersRoute: typeof AppOrdersRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -275,6 +295,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppCategoriesRoute: AppCategoriesRoute,
+  AppKontorSyncRoute: AppKontorSyncRoute,
   AppManufacturersRoute: AppManufacturersRoute,
   AppOrdersRoute: AppOrdersRoute,
   AppIndexRoute: AppIndexRoute,

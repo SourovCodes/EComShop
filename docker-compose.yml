@@ -41,6 +41,7 @@ services:
       # key the admin says Kontor isn't set up. Set it on FlyWP.
       KONTOR_API_KEY: ${KONTOR_API_KEY:-}
       KONTOR_API_URL: ${KONTOR_API_URL:-https://sp3api.kontor-crm.de/api/v1/kontor}
+      KONTOR_IMAGES_URL: ${KONTOR_IMAGES_URL:-https://daten.3ag.ch/images/}
     expose:
       - '4000'
     depends_on:

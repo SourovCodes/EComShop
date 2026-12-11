@@ -32,7 +32,8 @@
         "MEDIA_URL",
         "MEDIA_ROOT",
         "KONTOR_API_KEY",
-        "KONTOR_API_URL"
+        "KONTOR_API_URL",
+        "KONTOR_IMAGES_URL"
       ]
     },
     "test": {

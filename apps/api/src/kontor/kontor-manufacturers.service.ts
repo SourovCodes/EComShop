@@ -49,9 +49,12 @@ export class KontorManufacturersService {
    * at a time: adds, renames, takes back, deletes the unused ones Kontor no
    * longer has and marks the used ones as kept. `fingerprint` is the
    * preview's: when the plan differs from what the admin saw, nothing is
-   * done (409).
+   * done (409). null applies whatever the plan is now (the product sync
+   * does this first, so every product's manufacturer is here).
    */
-  async sync(fingerprint: string): Promise<KontorManufacturerSyncResult> {
+  async sync(
+    fingerprint: string | null,
+  ): Promise<KontorManufacturerSyncResult> {
     // Asked before the transaction: no lock is held while Kontor answers.
     const kontor = await this.kontor.manufacturers();
     try {
@@ -63,7 +66,11 @@ export class KontorManufacturersService {
           kontor,
           await listManufacturers(tx),
         );
-        if (manufacturerPlanFingerprint(plan) !== fingerprint) {
+        // null: the product sync, which applies what Kontor has now.
+        if (
+          fingerprint !== null &&
+          manufacturerPlanFingerprint(plan) !== fingerprint
+        ) {
           throw new ConflictException(
             'Kontor or the manufacturers here changed since the preview: look at the new one and sync again',
           );

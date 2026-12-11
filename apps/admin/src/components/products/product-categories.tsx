@@ -26,14 +26,18 @@ import { SHOP_TYPE_LABELS } from '@/lib/labels';
 
 /**
  * The product's categories: one picker per shop, from that shop's tree.
- * `value` holds ids from every shop; saved with the form.
+ * `value` holds ids from every shop; saved with the form. `kontorLocked`
+ * (a product from Kontor): Kontor's categories show but can't be added or
+ * removed here; the Kontor sync sets them.
  */
 export function ProductCategories({
   value,
   onChange,
+  kontorLocked = false,
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
+  kontorLocked?: boolean;
 }) {
   const { data: shops } = useSuspenseQuery(shopChoicesQuery());
   const lists = useSuspenseQueries({
@@ -67,6 +71,7 @@ export function ProductCategories({
           nodes={trees[index]}
           value={value}
           onChange={onChange}
+          kontorLocked={kontorLocked}
         />
       ))}
       {elsewhere > 0 && (
@@ -84,16 +89,24 @@ function ShopPicker({
   nodes,
   value,
   onChange,
+  kontorLocked,
 }: {
   shop: Shop;
   nodes: CategoryNode[];
   value: string[];
   onChange: (ids: string[]) => void;
+  kontorLocked: boolean;
 }) {
   const anchor = useComboboxAnchor();
   const id = `categories-${shop.id}`;
   const mine = new Set(nodes.map((node) => node.id));
   const selected = nodes.filter((node) => value.includes(node.id));
+  const locked = (node: CategoryNode) =>
+    kontorLocked && node.kontorCategoryId !== null;
+  // Kontor's categories it isn't in can't be picked.
+  const items = nodes.filter(
+    (node) => !locked(node) || value.includes(node.id),
+  );
 
   return (
     <Field>
@@ -119,7 +132,7 @@ function ShopPicker({
         <Combobox
           multiple
           autoHighlight
-          items={nodes}
+          items={items}
           value={selected}
           // Searching matches the whole trail, e.g. "mathe geo".
           itemToStringLabel={(node: CategoryNode) => node.trail}
@@ -128,9 +141,11 @@ function ShopPicker({
           }
           onValueChange={(next: CategoryNode[]) =>
             onChange([
-              // Other shops' categories stay, this shop's are replaced.
+              // Other shops' categories stay, this shop's are replaced;
+              // locked ones always stay.
               ...value.filter((each) => !mine.has(each)),
-              ...next.map((node) => node.id),
+              ...selected.filter(locked).map((node) => node.id),
+              ...next.filter((node) => !locked(node)).map((node) => node.id),
             ])
           }
         >
@@ -139,7 +154,15 @@ function ShopPicker({
               {(chosen: CategoryNode[]) => (
                 <Fragment>
                   {chosen.map((node) => (
-                    <ComboboxChip key={node.id} title={node.trail}>
+                    <ComboboxChip
+                      key={node.id}
+                      title={
+                        locked(node)
+                          ? `${node.trail} (from Kontor)`
+                          : node.trail
+                      }
+                      showRemove={!locked(node)}
+                    >
                       {node.trail}
                     </ComboboxChip>
                   ))}
@@ -160,7 +183,11 @@ function ShopPicker({
             <ComboboxEmpty>No category matches.</ComboboxEmpty>
             <ComboboxList>
               {(node: CategoryNode) => (
-                <ComboboxItem key={node.id} value={node}>
+                <ComboboxItem
+                  key={node.id}
+                  value={node}
+                  disabled={locked(node)}
+                >
                   <span
                     className="truncate"
                     style={{ paddingLeft: `${node.depth * 0.75}rem` }}

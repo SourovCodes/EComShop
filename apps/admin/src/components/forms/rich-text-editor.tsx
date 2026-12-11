@@ -50,6 +50,7 @@ export function RichTextEditor({
   invalid,
   labelId,
   size = 'large',
+  readOnly = false,
 }: {
   id: string;
   value: string;
@@ -60,9 +61,12 @@ export function RichTextEditor({
   labelId: string;
   /** The editing area's starting height. */
   size?: 'small' | 'large';
+  /** Shown, not edited (no toolbar). */
+  readOnly?: boolean;
 }) {
   const editor = useEditor({
     extensions,
+    editable: !readOnly,
     // A single-page app: render the editor straight away (no server render).
     immediatelyRender: true,
     content: value,
@@ -73,6 +77,7 @@ export function RichTextEditor({
         id,
         role: 'textbox',
         'aria-multiline': 'true',
+        'aria-readonly': String(readOnly),
         'aria-labelledby': labelId,
         class: cn(
           'rich-text px-3 py-2 outline-none',
@@ -90,7 +95,7 @@ export function RichTextEditor({
         'aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20',
       )}
     >
-      <Toolbar editor={editor} />
+      {!readOnly && <Toolbar editor={editor} />}
       <EditorContent editor={editor} />
     </div>
   );

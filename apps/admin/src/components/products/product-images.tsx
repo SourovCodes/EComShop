@@ -654,3 +654,51 @@ function ImageDetails({
     </>
   );
 }
+
+/**
+ * A Kontor product's images: they come from Kontor with the product (the
+ * Kontor sync sets them), so they are only shown here. A tile opens the
+ * full image in a new tab.
+ */
+export function KontorProductImages({ productId }: { productId: string }) {
+  const { data: images } = useSuspenseQuery(productImagesQuery(productId));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Images</CardTitle>
+        <CardDescription>
+          {images.length === 0
+            ? 'None in Kontor.'
+            : `${images.length} from Kontor; the first is the main image.`}{' '}
+          Change them in Kontor.
+        </CardDescription>
+      </CardHeader>
+      {images.length > 0 && (
+        <CardContent>
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            {images.map((image, index) => (
+              <a
+                key={image.id}
+                href={image.url}
+                target="_blank"
+                rel="noreferrer"
+                className="relative aspect-square overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                title="Open the full image"
+              >
+                <img
+                  src={image.thumbnailUrl}
+                  alt={image.alt}
+                  loading="lazy"
+                  className="size-full object-contain"
+                />
+                {index === 0 && (
+                  <Badge className="absolute top-1.5 left-1.5">Main</Badge>
+                )}
+              </a>
+            ))}
+          </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}

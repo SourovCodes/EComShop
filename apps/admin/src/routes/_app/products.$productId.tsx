@@ -3,7 +3,10 @@ import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
-import { ProductImages } from '@/components/products/product-images';
+import {
+  KontorProductImages,
+  ProductImages,
+} from '@/components/products/product-images';
 import {
   loadOrNotFound,
   productQuery,
@@ -63,7 +66,12 @@ function EditProductPage() {
       key={product.id}
       product={product}
       images={
-        <ProductImages key={`images-${product.id}`} productId={product.id} />
+        // A Kontor product's images come from Kontor: shown, not edited.
+        product.inKontor === null ? (
+          <ProductImages key={`images-${product.id}`} productId={product.id} />
+        ) : (
+          <KontorProductImages productId={product.id} />
+        )
       }
     />
   );

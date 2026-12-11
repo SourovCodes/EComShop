@@ -120,6 +120,13 @@
       "when": 1796973741278,
       "tag": "0016_manufacturers",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796977544696,
+      "tag": "0017_kontor_products",
+      "breakpoints": true
     }
   ]
 }

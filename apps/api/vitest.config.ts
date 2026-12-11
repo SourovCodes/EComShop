@@ -11,5 +11,8 @@ export default defineConfig({
     // Applies the migrations once, before any test file runs, when
     // DATABASE_URL points at a PostgreSQL for the database tests.
     globalSetup: ['./test/migrate-test-db.ts'],
+    // The database tests count rows across the whole database (e.g. the
+    // dashboard's stats), so files run one after another.
+    fileParallelism: false,
   },
 });
