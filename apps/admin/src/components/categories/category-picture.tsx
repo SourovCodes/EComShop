@@ -1,6 +1,7 @@
 import {
   PRODUCT_IMAGE_MAX_BYTES,
-  PRODUCT_IMAGE_TYPES,
+  PRODUCT_IMAGE_SVG_MAX_BYTES,
+  PRODUCT_IMAGE_UPLOAD_TYPES,
   type CategoryImage,
 } from '@ecomshop/shared';
 import { ImageIcon } from 'lucide-react';
@@ -150,7 +151,7 @@ export function CategoryPicture({
               ? `${change.file.name}, ${formatBytes(change.file.size)}: uploaded when you save.`
               : change.kind === 'remove'
                 ? 'Removed when you save.'
-                : `JPEG, PNG or WebP, up to ${MAX_MB} MB. Click or drop a file.`}
+                : `JPEG, PNG, WebP or SVG, up to ${MAX_MB} MB. Click or drop a file.`}
           </FieldDescription>
           {progress !== null && (
             <progress
@@ -166,7 +167,7 @@ export function CategoryPicture({
         ref={input}
         id="category-picture"
         type="file"
-        accept={PRODUCT_IMAGE_TYPES.join(',')}
+        accept={PRODUCT_IMAGE_UPLOAD_TYPES.join(',')}
         hidden
         onChange={(event) => {
           pick(event.target.files);
@@ -183,12 +184,18 @@ function refusal(file: File): string | undefined {
   // An empty type means the browser doesn't know it: the server decides.
   if (
     file.type &&
-    !(PRODUCT_IMAGE_TYPES as readonly string[]).includes(file.type)
+    !(PRODUCT_IMAGE_UPLOAD_TYPES as readonly string[]).includes(file.type)
   ) {
-    return 'Not a JPEG, PNG or WebP image';
+    return 'Not a JPEG, PNG, WebP or SVG image';
   }
   if (file.size > PRODUCT_IMAGE_MAX_BYTES) {
     return `Larger than ${MAX_MB} MB (${formatBytes(file.size)})`;
+  }
+  if (
+    file.type === 'image/svg+xml' &&
+    file.size > PRODUCT_IMAGE_SVG_MAX_BYTES
+  ) {
+    return `SVG larger than ${PRODUCT_IMAGE_SVG_MAX_BYTES / 1024 / 1024} MB (${formatBytes(file.size)})`;
   }
   return undefined;
 }

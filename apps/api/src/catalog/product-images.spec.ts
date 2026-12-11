@@ -7,8 +7,11 @@ import {
 } from '@nestjs/common';
 import { InMemoryDisk } from '@nestjs/storage';
 import {
+  PRODUCT_IMAGE_DECODE_MAX_PIXELS,
   PRODUCT_IMAGE_MAX,
   PRODUCT_IMAGE_MAX_PIXELS,
+  PRODUCT_IMAGE_SVG_MAX_BYTES,
+  PRODUCT_IMAGE_SVG_SIZE,
   productListQuerySchema,
   type ProductInputData,
 } from '@ecomshop/shared';
@@ -42,6 +45,7 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
   let images: ProductImagesService;
   let productsService: ProductsService;
   const disk = new InMemoryDisk({ publicUrl: 'https://media.test' });
+  const storedKey = (url: string) => url.replace('https://media.test/', '');
   const productIds: string[] = [];
   let count = 0;
 
@@ -100,7 +104,9 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
       new RegExp(`^https://media.test/products/${product.id}/.+\\.png$`),
     );
     const key = (u: string) => u.replace('https://media.test/', '');
-    expect(Buffer.compare(await disk.getBuffer(key(image.url)), file)).toBe(0);
+    expect(
+      Buffer.compare(await disk.getBuffer(storedKey(image.url)), file),
+    ).toBe(0);
     const thumb = await sharp(
       await disk.getBuffer(key(image.thumbnailUrl)),
     ).metadata();
@@ -135,23 +141,128 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
     expect(await images.list(product.id)).toEqual([]);
   });
 
-  it('refuses images with too many pixels, however small the file', async () => {
+  it('scales images with too many pixels down to just fit, same shape', async () => {
     const product = await newProduct();
-    // One colour compresses to almost nothing; decoded it would be huge.
+    // One colour compresses to almost nothing; decoded it's 120 MP.
     const file = await sharp({
       create: {
-        width: 10_000,
-        height: Math.floor(PRODUCT_IMAGE_MAX_PIXELS / 10_000) + 1,
+        width: 12_000,
+        height: 10_000,
         channels: 3,
         background: '#fff',
       },
     })
       .png({ compressionLevel: 9 })
       .toBuffer();
-    expect(file.length).toBeLessThan(1024 * 1024);
+    const image = await images.add(product.id, file);
+    expect(image.contentType).toBe('image/png');
+    expect(image.width * image.height).toBeLessThanOrEqual(
+      PRODUCT_IMAGE_MAX_PIXELS,
+    );
+    expect(image.width * image.height).toBeGreaterThan(
+      PRODUCT_IMAGE_MAX_PIXELS * 0.99,
+    );
+    expect(image.width / image.height).toBeCloseTo(1.2, 2);
+    const meta = await sharp(
+      await disk.getBuffer(storedKey(image.url)),
+    ).metadata();
+    expect([meta.width, meta.height]).toEqual([image.width, image.height]);
+  });
+
+  it('refuses images past the decoding ceiling, however small the file', async () => {
+    const product = await newProduct();
+    const file = await sharp({
+      create: {
+        width: 20_000,
+        height: Math.floor(PRODUCT_IMAGE_DECODE_MAX_PIXELS / 20_000) + 1,
+        channels: 3,
+        background: '#fff',
+      },
+      limitInputPixels: false,
+    })
+      .jpeg()
+      .toBuffer();
     await expect(images.add(product.id, file)).rejects.toThrow(
       PayloadTooLargeException,
     );
+  });
+
+  it('turns an SVG into a PNG, PRODUCT_IMAGE_SVG_SIZE on its longer side', async () => {
+    const product = await newProduct();
+    const svg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="10" fill="#c33"/></svg>',
+    );
+    const image = await images.add(product.id, svg);
+    expect(image).toMatchObject({
+      contentType: 'image/png',
+      width: PRODUCT_IMAGE_SVG_SIZE,
+      height: PRODUCT_IMAGE_SVG_SIZE / 2,
+    });
+    expect(image.url).toMatch(/\.png$/);
+    const stored = await sharp(
+      await disk.getBuffer(storedKey(image.url)),
+    ).metadata();
+    // Transparency kept: the lower half of the drawing is empty.
+    expect(stored).toMatchObject({ format: 'png', hasAlpha: true });
+  });
+
+  it('draws an SVG without its linked files or web addresses', async () => {
+    const product = await newProduct();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const svg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20">' +
+        '<image href="file:///etc/hosts" width="40" height="20"/>' +
+        '<image xlink:href="/etc/hosts" width="40" height="20"/>' +
+        '<image href="http://127.0.0.1:9/x.png" width="40" height="20"/></svg>',
+    );
+    const image = await images.add(product.id, svg);
+    const { data } = await sharp(await disk.getBuffer(storedKey(image.url)))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    // Nothing drawn: every pixel stays transparent.
+    expect(data.every((value, i) => i % 4 !== 3 || value === 0)).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+    // XML entities nested to a billion characters ("billion laughs"):
+    // libxml2 refuses the amplification.
+    const bomb = Buffer.from(
+      '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa">' +
+        '<!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;"><!ENTITY d "&c;&c;&c;&c;&c;&c;&c;&c;&c;&c;"><!ENTITY e "&d;&d;&d;&d;&d;&d;&d;&d;&d;&d;"><!ENTITY f "&e;&e;&e;&e;&e;&e;&e;&e;&e;&e;"><!ENTITY g "&f;&f;&f;&f;&f;&f;&f;&f;&f;&f;">]>' +
+        '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><text>&g;</text></svg>',
+    );
+    await expect(images.add(product.id, bomb)).rejects.toThrow(
+      UnsupportedMediaTypeException,
+    );
+  });
+
+  it('refuses SVGs over PRODUCT_IMAGE_SVG_MAX_BYTES', async () => {
+    const product = await newProduct();
+    const svg = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><!--${'x'.repeat(PRODUCT_IMAGE_SVG_MAX_BYTES)}--></svg>`,
+    );
+    await expect(images.add(product.id, svg)).rejects.toThrow(
+      PayloadTooLargeException,
+    );
+  });
+
+  it('keeps a scaled-down palette PNG a palette PNG', async () => {
+    const product = await newProduct();
+    const file = await sharp({
+      create: {
+        width: 12_000,
+        height: 10_000,
+        channels: 3,
+        background: '#39c',
+      },
+    })
+      .png({ palette: true, compressionLevel: 9 })
+      .toBuffer();
+    const image = await images.add(product.id, file);
+    const meta = await sharp(
+      await disk.getBuffer(storedKey(image.url)),
+    ).metadata();
+    expect(meta).toMatchObject({ format: 'png', isPalette: true });
+    expect(image.size).toBeLessThan(file.length * 4);
   });
 
   it('stores photos without their location data', async () => {

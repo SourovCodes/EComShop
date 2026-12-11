@@ -14,11 +14,34 @@ export const PRODUCT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
  * takes about 50 MB at its peak, a JPEG under 10.
  */
 export const PRODUCT_IMAGE_MAX_PIXELS = 100_000_000;
-/** What may be uploaded; anything else is refused. */
+/**
+ * The most pixels a file may have at all: up to this, one over
+ * PRODUCT_IMAGE_MAX_PIXELS is scaled down to fit; past it, it's refused,
+ * so a tiny file can't make the server decode billions of pixels.
+ */
+export const PRODUCT_IMAGE_DECODE_MAX_PIXELS = 500_000_000;
+/** An SVG is turned into a PNG this many pixels on its longer side. */
+export const PRODUCT_IMAGE_SVG_SIZE = 2000;
+/**
+ * The largest SVG, in bytes (2 MB): it's a drawing, and drawing a big one
+ * takes the server's memory and time however small the picture.
+ */
+export const PRODUCT_IMAGE_SVG_MAX_BYTES = 2 * 1024 * 1024;
+/** How long drawing an SVG may take, in seconds, before it's refused. */
+export const PRODUCT_IMAGE_SVG_TIMEOUT_SECONDS = 10;
+/** What is stored (an upload's own type; an SVG becomes a PNG). */
 export const PRODUCT_IMAGE_TYPES = [
   'image/jpeg',
   'image/png',
   'image/webp',
+] as const;
+/**
+ * What may be uploaded: the stored types, and SVG (turned into a PNG,
+ * PRODUCT_IMAGE_SVG_SIZE on its longer side).
+ */
+export const PRODUCT_IMAGE_UPLOAD_TYPES = [
+  ...PRODUCT_IMAGE_TYPES,
+  'image/svg+xml',
 ] as const;
 /** The thumbnail's longest side, in pixels. */
 export const PRODUCT_THUMBNAIL_SIZE = 320;
