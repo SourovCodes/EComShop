@@ -127,6 +127,13 @@
       "when": 1796977544696,
       "tag": "0017_kontor_products",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796988358220,
+      "tag": "0018_kontor_sync_progress",
+      "breakpoints": true
     }
   ]
 }

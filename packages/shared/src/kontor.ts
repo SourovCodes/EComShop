@@ -190,10 +190,20 @@ export type KontorSyncRun = {
   kind: KontorSyncKind;
   trigger: 'manual' | 'auto';
   status: 'running' | 'done' | 'failed' | 'stopped' | 'interrupted';
-  phase: 'manufacturers' | 'products' | 'images';
+  /**
+   * reading: Kontor's articles, one shop type after another (done of total
+   * is that type's rows); products: saving them here; images: products
+   * whose images are synced. (Runs before 2026-12 used `products` for both.)
+   */
+  phase: 'manufacturers' | 'reading' | 'products' | 'images';
   /** How far the phase is, as done of total (0 of 0 while it's counting). */
   done: number;
   total: number;
+  /** What within the phase, e.g. "B2B (2 of 3)". */
+  detail: string | null;
+  phaseStartedAt: string | null;
+  /** When the current step began, e.g. a request Kontor hasn't answered. */
+  stepStartedAt: string | null;
   counts: KontorSyncCounts;
   /** The first problems, as messages (at most KONTOR_SYNC_PROBLEMS_MAX). */
   problems: string[];

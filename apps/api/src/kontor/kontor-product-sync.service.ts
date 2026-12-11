@@ -56,8 +56,14 @@ type Db = NodePgDatabase;
 const PAGE_SIZE = 2000;
 /** Products written per transaction. */
 const BATCH = 200;
-/** Image downloads at once. */
-const IMAGE_CONCURRENCY = 4;
+/** Products whose images are synced at once. */
+const IMAGE_PRODUCTS_AT_ONCE = 8;
+/**
+ * Image downloads at once, over all products. Kontor's image server
+ * answers in about 0.15 s from the server; the wait per image is mostly
+ * network (download, two uploads to R2), so several overlap well.
+ */
+const IMAGE_DOWNLOADS_AT_ONCE = 8;
 // Kontor's image server can take half a minute for one file.
 const IMAGE_TIMEOUT_MS = 60_000;
 const DEFAULT_IMAGES_URL = 'https://daten.3ag.ch/images/';
@@ -108,6 +114,9 @@ type Progress = {
   phase: KontorSyncRun['phase'];
   done: number;
   total: number;
+  detail: string | null;
+  phaseStartedAt: Date;
+  stepStartedAt: Date | null;
   counts: KontorSyncCounts;
   problems: string[];
   writtenAt: number;
@@ -334,6 +343,9 @@ export class KontorProductSyncService
       phase: 'manufacturers',
       done: 0,
       total: 0,
+      detail: null,
+      phaseStartedAt: new Date(),
+      stepStartedAt: null,
       counts: {},
       problems: [],
       writtenAt: 0,
@@ -411,18 +423,25 @@ export class KontorProductSyncService
     progress: Progress,
     updateFrom: string | null,
   ): Promise<Map<string, KontorArticle>> {
-    progress.phase = 'products';
+    enterPhase(progress, 'reading');
     const articles = new Map<string, KontorArticle>();
-    let read = 0;
-    for (const shopType of SHOP_TYPES) {
+    for (const [index, shopType] of SHOP_TYPES.entries()) {
+      progress.detail = `${shopType} (${index + 1} of ${SHOP_TYPES.length})`;
+      progress.done = 0;
+      progress.total = 0;
       for (let skip = 0; ;) {
         this.checkStop();
+        // Kontor takes up to a minute a page: the admin counts the wait.
+        progress.stepStartedAt = new Date();
+        await this.save(progress, true);
         const page = await this.kontor.products({
           shopType,
           skip,
           take: PAGE_SIZE,
           updateFrom,
         });
+        progress.stepStartedAt = null;
+        if (page.totalCount !== null) progress.total = page.totalCount;
         if (page.rows === 0) break;
         skip += page.rows;
         for (const problem of page.problems) addProblem(progress, problem);
@@ -433,9 +452,9 @@ export class KontorProductSyncService
           if (!article[shopType]) article[shopType] = product;
           articles.set(key, article);
         }
-        read += page.rows;
-        progress.done = read;
-        await this.save(progress);
+        progress.done = skip;
+        progress.total = Math.max(progress.total, skip);
+        await this.save(progress, true);
         if (page.rows < PAGE_SIZE) break;
       }
     }
@@ -453,7 +472,7 @@ export class KontorProductSyncService
     articles: Map<string, KontorArticle>,
   ): Promise<Set<string>> {
     const dbKeys = new Set<string>();
-    progress.done = 0;
+    enterPhase(progress, 'products');
     progress.total = articles.size;
     await this.save(progress, true);
     const lookups = await this.lookups();
@@ -561,7 +580,7 @@ export class KontorProductSyncService
    * next sync.
    */
   private async syncImages(progress: Progress) {
-    progress.phase = 'images';
+    enterPhase(progress, 'images');
     // Its Kontor files but the ones that can never be taken, in order.
     const result = await this.db.execute<{
       id: string;
@@ -593,21 +612,23 @@ export class KontorProductSyncService
     await this.save(progress, true);
     let failuresInARow = 0;
     let serverDown = false;
-    const load = async (file: string) => {
-      if (serverDown)
-        throw new Error('not tried: the image server isn’t answering');
-      try {
-        const buffer = await this.loadImage(file);
-        failuresInARow = 0;
-        return buffer;
-      } catch (error) {
-        if (error instanceof Unreachable) {
-          failuresInARow++;
-          if (failuresInARow >= SERVER_DOWN_AFTER) serverDown = true;
+    const slots = limiter(IMAGE_DOWNLOADS_AT_ONCE);
+    const load = (file: string) =>
+      slots(async () => {
+        if (serverDown)
+          throw new Error('not tried: the image server isn’t answering');
+        try {
+          const buffer = await this.loadImage(file);
+          failuresInARow = 0;
+          return buffer;
+        } catch (error) {
+          if (error instanceof Unreachable) {
+            failuresInARow++;
+            if (failuresInARow >= SERVER_DOWN_AFTER) serverDown = true;
+          }
+          throw error;
         }
-        throw error;
-      }
-    };
+      });
     let next = 0;
     const worker = async () => {
       while (next < work.length && !serverDown) {
@@ -642,7 +663,7 @@ export class KontorProductSyncService
         await this.save(progress);
       }
     };
-    await Promise.all(Array.from({ length: IMAGE_CONCURRENCY }, worker));
+    await Promise.all(Array.from({ length: IMAGE_PRODUCTS_AT_ONCE }, worker));
     if (serverDown) {
       addProblem(
         progress,
@@ -798,8 +819,41 @@ function state(progress: Progress) {
     phase: progress.phase,
     done: progress.done,
     total: progress.total,
+    detail: progress.detail,
+    phaseStartedAt: progress.phaseStartedAt,
+    stepStartedAt: progress.stepStartedAt,
     counts: progress.counts as Record<string, number>,
     problems: progress.problems,
+  };
+}
+
+function enterPhase(progress: Progress, phase: KontorSyncRun['phase']) {
+  progress.phase = phase;
+  progress.done = 0;
+  progress.total = 0;
+  progress.detail = null;
+  progress.phaseStartedAt = new Date();
+  progress.stepStartedAt = null;
+}
+
+/** Runs at most `size` of the given tasks at once; the rest wait their turn. */
+function limiter(size: number) {
+  let active = 0;
+  const waiting: Array<() => void> = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    // A finished task hands its slot straight to the next one waiting.
+    if (active >= size) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    } else {
+      active++;
+    }
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
+    }
   };
 }
 
@@ -853,6 +907,9 @@ function toRun(row: KontorSyncRunRow): KontorSyncRun {
     phase: row.phase as KontorSyncRun['phase'],
     done: row.done,
     total: row.total,
+    detail: row.detail,
+    phaseStartedAt: row.phaseStartedAt?.toISOString() ?? null,
+    stepStartedAt: row.stepStartedAt?.toISOString() ?? null,
     counts: row.counts,
     problems: row.problems,
     error: row.error,

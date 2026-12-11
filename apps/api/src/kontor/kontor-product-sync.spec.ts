@@ -115,7 +115,12 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
           (each) =>
             !options.updateFrom || (each.updatedAt ?? '') >= options.updateFrom,
         );
-        return { products: rows, rows: rows.length, problems: [] };
+        return {
+          products: rows,
+          rows: rows.length,
+          totalCount: rows.length,
+          problems: [],
+        };
       },
     } as unknown as KontorClient;
     const noManufacturers = {

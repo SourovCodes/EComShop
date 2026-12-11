@@ -207,25 +207,41 @@ export class ProductImagesService {
       thumbnailKey: string;
       image: PreparedImage;
     }> = [];
-    for (const file of wanted.filter((name) => !have.has(name))) {
-      try {
-        const image = await prepareImage(await load(file));
-        const id = crypto.randomUUID();
-        const key = `products/${productId}/${id}.${image.extension}`;
-        const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
-        await this.disk.put(key, image.original, {
-          contentType: image.contentType,
-          cacheControl: CACHE_FOREVER,
-        });
-        await this.disk.put(thumbnailKey, image.thumbnail, {
-          contentType: 'image/webp',
-          cacheControl: CACHE_FOREVER,
-        });
-        stored.push({ file, id, key, thumbnailKey, image });
-      } catch (error) {
-        failed.push({ file, error });
+    // All at once (the caller's `load` limits the downloads); results are
+    // kept in Kontor's order.
+    const results = await Promise.all(
+      wanted
+        .filter((name) => !have.has(name))
+        .map(async (file) => {
+          try {
+            const image = await prepareImage(await load(file));
+            const id = crypto.randomUUID();
+            const key = `products/${productId}/${id}.${image.extension}`;
+            const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
+            await Promise.all([
+              this.disk.put(key, image.original, {
+                contentType: image.contentType,
+                cacheControl: CACHE_FOREVER,
+              }),
+              this.disk.put(thumbnailKey, image.thumbnail, {
+                contentType: 'image/webp',
+                cacheControl: CACHE_FOREVER,
+              }),
+            ]);
+            return { ok: true as const, file, id, key, thumbnailKey, image };
+          } catch (error) {
+            return { ok: false as const, file, error };
+          }
+        }),
+    );
+    for (const result of results) {
+      if (result.ok) {
+        const { ok: _, ...each } = result;
+        stored.push(each);
+      } else {
+        failed.push({ file: result.file, error: result.error });
         problems.push(
-          `${file}: ${error instanceof Error ? error.message : String(error)}`,
+          `${result.file}: ${result.error instanceof Error ? result.error.message : String(result.error)}`,
         );
       }
     }

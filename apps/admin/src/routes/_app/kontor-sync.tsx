@@ -7,6 +7,7 @@ import {
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import {
+  CheckIcon,
   CloudDownloadIcon,
   RefreshCwIcon,
   SquareIcon,
@@ -17,6 +18,7 @@ import { toast } from 'sonner';
 import { errorMessage } from '@/components/forms/save-error';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -115,9 +117,16 @@ function useRunEnded(current: KontorSyncRun | null) {
 
 const PHASES: Record<KontorSyncRun['phase'], string> = {
   manufacturers: 'Manufacturers',
-  products: 'Products',
+  reading: 'Read Kontor',
+  products: 'Save products',
   images: 'Images',
 };
+const PHASE_ORDER: KontorSyncRun['phase'][] = [
+  'manufacturers',
+  'reading',
+  'products',
+  'images',
+];
 
 function SyncCard({ current }: { current: KontorSyncRun | null }) {
   const [busy, setBusy] = useState(false);
@@ -188,21 +197,17 @@ function Progress({
   onStop: () => void;
   stopping: boolean;
 }) {
-  const reading = run.phase === 'products' && run.total === 0;
+  const now = useNow();
   const share = run.total > 0 ? Math.min(1, run.done / run.total) : null;
+  const waiting = run.stepStartedAt
+    ? `waiting for Kontor, ${duration(run.stepStartedAt, now)}`
+    : null;
   return (
     <div className="space-y-3" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span>
-          <span className="font-medium">
-            {run.kind === 'full' ? 'Full sync' : 'Syncing changes'}
-          </span>{' '}
-          · {PHASES[run.phase]}
-          {reading
-            ? `: reading Kontor, ${formatCount(run.done)} rows so far`
-            : run.total > 0 &&
-              `: ${formatCount(run.done)} of ${formatCount(run.total)}`}
-          {run.phase === 'manufacturers' && ': reading Kontor'}
+        <span className="font-medium">
+          {run.kind === 'full' ? 'Full sync' : 'Syncing changes'}, running{' '}
+          {duration(run.startedAt, now)}
         </span>
         <Button
           variant="outline"
@@ -214,16 +219,99 @@ function Progress({
           Stop
         </Button>
       </div>
-      {/* Without a total yet (reading Kontor), it shows no amount. */}
+      <Steps phase={run.phase} />
+      <p className="text-sm">
+        {PHASES[run.phase]}
+        {run.detail && `: ${run.detail}`}
+        {run.total > 0 &&
+          ` · ${formatCount(run.done)} of ${formatCount(run.total)}`}
+        {run.phase === 'images' && run.total > 0 && ' products'}
+        {waiting && ` · ${waiting}`}
+        {run.phase === 'manufacturers' && ' · reading Kontor'}
+      </p>
+      <Bar share={share} />
+      {run.phase === 'images' && <ImageRate run={run} now={now} />}
+      <CountList counts={run.counts} />
+    </div>
+  );
+}
+
+/** The run's steps, the current one marked. */
+function Steps({ phase }: { phase: KontorSyncRun['phase'] }) {
+  const at = PHASE_ORDER.indexOf(phase);
+  return (
+    <ol className="flex flex-wrap items-center gap-x-1 gap-y-2 text-xs">
+      {PHASE_ORDER.map((step, index) => (
+        <li key={step} className="flex items-center gap-1">
+          {index > 0 && <span className="text-muted-foreground">→</span>}
+          <span
+            aria-current={index === at ? 'step' : undefined}
+            className={cn(
+              'flex items-center gap-1 rounded-full border px-2 py-0.5',
+              index < at && 'text-muted-foreground',
+              index === at &&
+                'border-primary bg-primary text-primary-foreground',
+              index > at && 'border-dashed text-muted-foreground',
+            )}
+          >
+            {index < at && <CheckIcon className="size-3" />}
+            {PHASES[step]}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** How far the phase is; without a total, a moving bar shows it's working. */
+function Bar({ share }: { share: number | null }) {
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
       <progress
-        className="h-2 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+        className="sr-only"
         aria-label="Progress"
         max={1}
         value={share ?? undefined}
       />
-      <CountList counts={run.counts} />
+      <div
+        aria-hidden
+        className={cn(
+          'h-full rounded-full bg-primary transition-[width] duration-700',
+          share === null && 'w-full animate-pulse opacity-40',
+        )}
+        style={share === null ? undefined : { width: `${share * 100}%` }}
+      />
     </div>
   );
+}
+
+/** Products a second and the time left, once there is enough to tell. */
+function ImageRate({ run, now }: { run: KontorSyncRun; now: string }) {
+  if (!run.phaseStartedAt || run.done < 5) return null;
+  const seconds =
+    (new Date(now).getTime() - new Date(run.phaseStartedAt).getTime()) / 1000;
+  if (seconds < 10) return null;
+  const rate = run.done / seconds;
+  const images = (run.counts.imagesAdded ?? 0) / seconds;
+  const left = new Date(
+    new Date(now).getTime() + ((run.total - run.done) / rate) * 1000,
+  ).toISOString();
+  return (
+    <p className="text-sm text-muted-foreground">
+      {rate.toFixed(1)} products ({images.toFixed(1)} images) a second · about{' '}
+      {duration(now, left)} left
+    </p>
+  );
+}
+
+/** The time now, as text, renewed every second. */
+function useNow(): string {
+  const [now, setNow] = useState(() => new Date().toISOString());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date().toISOString()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
 
 const COUNT_LABELS: [keyof KontorSyncCounts, string][] = [
