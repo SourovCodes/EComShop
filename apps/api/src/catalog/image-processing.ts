@@ -7,8 +7,41 @@ import {
   PRODUCT_THUMBNAIL_SIZE,
   type ProductImageType,
 } from '@ecomshop/shared';
+import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import sharp, { type Metadata } from 'sharp';
+import { limiter } from './limiter.js';
 import { stripMetadata } from './strip-metadata.js';
+
+/**
+ * CPUs a container's limit allows (cgroup v2 `cpu.max`, e.g. "100000
+ * 100000" for one), rounded, at least 1; null without a limit.
+ */
+export function cpusFromCgroup(cpuMax: string): number | null {
+  const [quota, period] = cpuMax.trim().split(/\s+/);
+  const cpus = Number(quota) / Number(period);
+  if (quota === 'max' || !Number.isFinite(cpus) || cpus <= 0) return null;
+  return Math.max(1, Math.round(cpus));
+}
+
+/** CPUs this process may use: its container's limit, else the machine's. */
+function availableCpus(): number {
+  try {
+    const cpus = cpusFromCgroup(readFileSync('/sys/fs/cgroup/cpu.max', 'utf8'));
+    if (cpus) return cpus;
+  } catch {
+    // Not in a container with a limit (e.g. on a Mac).
+  }
+  return availableParallelism();
+}
+
+// One thread per image, and a few images at once: by default libvips
+// starts a thread per core of the machine (12 on the server), which a
+// container limited to one core only makes slower (measured: 82 ms of CPU
+// an image, against 40 ms like this, 2 at once on one core). Node's thread
+// pool (4) runs sharp's work, so more than 4 at once only wait.
+sharp.concurrency(1);
+const processing = limiter(Math.min(4, 2 * availableCpus()));
 
 const FORMATS = {
   jpeg: { contentType: 'image/jpeg', extension: 'jpg' },
@@ -34,9 +67,14 @@ export type PreparedImage = {
 /**
  * Reads an upload and makes its thumbnail. The type comes from the file's
  * contents, not from its name or the browser's word, and a file that doesn't
- * decode as a JPEG, PNG or WebP image is refused (415).
+ * decode as a JPEG, PNG or WebP image is refused (415). Waits its turn
+ * when as many as the CPUs allow are being processed.
  */
-export async function prepareImage(file: Buffer): Promise<PreparedImage> {
+export function prepareImage(file: Buffer): Promise<PreparedImage> {
+  return processing(() => prepare(file));
+}
+
+async function prepare(file: Buffer): Promise<PreparedImage> {
   const refuse = () =>
     new UnsupportedMediaTypeException('Upload a JPEG, PNG or WebP image');
   let metadata: Metadata;
@@ -72,7 +110,7 @@ export async function prepareImage(file: Buffer): Promise<PreparedImage> {
         fit: 'inside',
         withoutEnlargement: true,
       })
-      .webp({ quality: 80 })
+      .webp({ quality: 80, effort: 2 })
       .toBuffer();
   } catch {
     // The header was fine but the picture itself is broken.

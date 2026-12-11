@@ -49,7 +49,7 @@ import {
   type KontorArticle,
 } from './kontor-product-plan.js';
 import { KontorClient, type KontorShopType } from './kontor.client.js';
-import { limiter } from './limiter.js';
+import { limiter } from '../catalog/limiter.js';
 
 type Db = NodePgDatabase;
 
@@ -385,7 +385,7 @@ export class KontorProductSyncService
     } catch (error) {
       if (error instanceof Lost) {
         this.logger.warn(
-          'A Kontor sync stopped: its run was closed meanwhile (the API paused for too long)',
+          'A Kontor sync stopped: its run was closed meanwhile (stopped by hand, or found unstamped after the API paused too long)',
         );
         return;
       }
