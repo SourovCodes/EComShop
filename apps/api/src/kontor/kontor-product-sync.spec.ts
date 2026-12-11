@@ -52,6 +52,8 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
   const imagesAsked: string[] = [];
   /** Image files the stand-in image server doesn't answer for. */
   let unreachable = new Set<string>();
+  /** Image files the stand-in image server answers 404 for. */
+  let missing = new Set<string>();
 
   const article = (n: number, over: Partial<KontorProduct> = {}) => ({
     sku: sku(n),
@@ -149,9 +151,9 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       'fetch',
       vi.fn(async (input: string) => {
         imagesAsked.push(String(input));
-        if (unreachable.has(String(input).split('/').pop()!)) {
-          throw new TypeError('fetch failed');
-        }
+        const file = decodeURIComponent(String(input).split('/').pop()!);
+        if (unreachable.has(file)) throw new TypeError('fetch failed');
+        if (missing.has(file)) return new Response(null, { status: 404 });
         return new Response(new Uint8Array(png), {
           headers: { 'content-type': 'image/png' },
         });
@@ -373,5 +375,96 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       `${sku(3)}_001.jpg`,
       `${sku(3)}_002.jpg`,
     ]);
+  });
+
+  it('leaves the rest for the next sync when the image server stops answering', async (context) => {
+    if (realKontorProducts > 0) context.skip();
+    const numbers = Array.from({ length: 30 }, (_, i) => 100 + i);
+    kontor = {
+      B2C: numbers.map((n) => article(n, { updatedAt: '2099-01-04T00:00:00' })),
+    };
+    unreachable = new Set(numbers.map((n) => `${sku(n)}_001.jpg`));
+    const asked = imagesAsked.length;
+    try {
+      const result = await syncNow('changes');
+      expect(result.status).toBe('done');
+      // Given up after 20 in a row (a few more were already under way).
+      expect(imagesAsked.length - asked).toBeLessThan(25);
+      expect(result.problems.some((p) => p.includes('stopped answering'))).toBe(
+        true,
+      );
+    } finally {
+      unreachable = new Set();
+    }
+    // Next time they are fetched.
+    kontor = {};
+    const next = await syncNow('changes');
+    expect(next.counts.imagesAdded).toBeGreaterThanOrEqual(30);
+  });
+
+  it('skips images that can never be taken until Kontor’s list changes', async (context) => {
+    if (realKontorProducts > 0) context.skip();
+    const svg = `${sku(5)}_002.svg`;
+    const gone = `${sku(5)}_003.jpg`;
+    kontor = {
+      B2C: [
+        article(5, {
+          images: [`${sku(5)}_001.jpg`, svg, gone],
+          updatedAt: '2099-01-05T00:00:00',
+        }),
+      ],
+    };
+    missing = new Set([gone]);
+    try {
+      const first = await syncNow('changes');
+      expect(first.counts.imageProblems).toBe(2);
+      // Kontor unchanged: neither is fetched or reported again.
+      kontor = {};
+      const asked = imagesAsked.length;
+      const second = await syncNow('changes');
+      expect(second.counts.imageProblems ?? 0).toBe(0);
+      expect(imagesAsked.slice(asked).some((url) => url.includes(gone))).toBe(
+        false,
+      );
+      // Kontor's list changes: every file is tried again.
+      missing = new Set();
+      kontor = {
+        B2C: [
+          article(5, {
+            images: [`${sku(5)}_001.jpg`, gone, svg],
+            updatedAt: '2099-01-06T00:00:00',
+          }),
+        ],
+      };
+      const third = await syncNow('changes');
+      expect(third.counts).toMatchObject({ imagesAdded: 1, imageProblems: 1 });
+    } finally {
+      missing = new Set();
+    }
+  });
+
+  it('a run whose row was closed meanwhile stops without writing over it', async (context) => {
+    if (realKontorProducts > 0) context.skip();
+    delay = 300;
+    kontor = { B2C: [article(6, { updatedAt: '2099-01-07T00:00:00' })] };
+    const started = await service.start('changes', 'manual');
+    try {
+      // This process's run, even once its row is closed: one at a time.
+      await db
+        .update(kontorSyncRuns)
+        .set({ status: 'interrupted' })
+        .where(eq(kontorSyncRuns.id, started.id));
+      await expect(service.start('changes', 'manual')).rejects.toThrow(
+        ConflictException,
+      );
+      await service.idle();
+    } finally {
+      delay = 0;
+    }
+    const [row] = await db
+      .select()
+      .from(kontorSyncRuns)
+      .where(eq(kontorSyncRuns.id, started.id));
+    expect(row.status).toBe('interrupted');
   });
 });

@@ -184,7 +184,13 @@ export class ProductImagesService {
     productId: string,
     files: string[],
     load: (file: string) => Promise<Buffer>,
-  ): Promise<{ added: number; removed: number; problems: string[] }> {
+  ): Promise<{
+    added: number;
+    removed: number;
+    problems: string[];
+    /** The files that couldn't be taken, with why. */
+    failed: Array<{ file: string; error: unknown }>;
+  }> {
     const wanted = [...new Set(files)].slice(0, PRODUCT_IMAGE_MAX);
     const current = await this.db
       .select()
@@ -193,6 +199,7 @@ export class ProductImagesService {
       .orderBy(asc(productImages.position));
     const have = new Set(current.map((row) => row.kontorFile));
     const problems: string[] = [];
+    const failed: Array<{ file: string; error: unknown }> = [];
     const stored: Array<{
       file: string;
       id: string;
@@ -216,6 +223,7 @@ export class ProductImagesService {
         });
         stored.push({ file, id, key, thumbnailKey, image });
       } catch (error) {
+        failed.push({ file, error });
         problems.push(
           `${file}: ${error instanceof Error ? error.message : String(error)}`,
         );
@@ -231,7 +239,7 @@ export class ProductImagesService {
       stored.length === 0 &&
       removed.length === 0 &&
       current.every((row, index) => row.kontorFile === order[index]);
-    if (unchangedOrder) return { added: 0, removed: 0, problems };
+    if (unchangedOrder) return { added: 0, removed: 0, problems, failed };
     try {
       await this.db.transaction(async (tx) => {
         await this.lockProduct(tx, productId, false);
@@ -283,7 +291,12 @@ export class ProductImagesService {
         removed.flatMap((row) => [row.key, row.thumbnailKey]),
       );
     }
-    return { added: stored.length, removed: removed.length, problems };
+    return {
+      added: stored.length,
+      removed: removed.length,
+      problems,
+      failed,
+    };
   }
 
   private async assertProduct(db: Db | Tx, productId: string) {

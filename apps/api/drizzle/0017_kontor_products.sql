@@ -30,6 +30,7 @@ ALTER TABLE "products" ADD COLUMN "quantity_step" integer;--> statement-breakpoi
 ALTER TABLE "products" ADD COLUMN "in_kontor" boolean;--> statement-breakpoint
 ALTER TABLE "products" ADD COLUMN "kontor_updated_at" text;--> statement-breakpoint
 ALTER TABLE "products" ADD COLUMN "kontor_images" text[];--> statement-breakpoint
+ALTER TABLE "products" ADD COLUMN "kontor_image_skips" text[];--> statement-breakpoint
 CREATE UNIQUE INDEX "kontor_sync_runs_one_running" ON "kontor_sync_runs" USING btree ("status") WHERE "kontor_sync_runs"."status" = 'running';--> statement-breakpoint
 CREATE INDEX "kontor_sync_runs_started_idx" ON "kontor_sync_runs" USING btree ("started_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "products_sku_lower_key" ON "products" USING btree (lower("sku"));

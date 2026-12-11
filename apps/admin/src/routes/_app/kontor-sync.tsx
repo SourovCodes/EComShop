@@ -121,19 +121,23 @@ const PHASES: Record<KontorSyncRun['phase'], string> = {
 
 function SyncCard({ current }: { current: KontorSyncRun | null }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const start = (kind: KontorSyncKind) => {
+  const act = (action: () => Promise<unknown>) => {
     setBusy(true);
-    startKontorSync(kind)
-      .catch((error: unknown) => toast.error(errorMessage(error)))
+    setError(null);
+    action()
+      .catch((failure: unknown) => {
+        setError(errorMessage(failure));
+        // E.g. one started meanwhile (409): show it.
+        void queryClient.invalidateQueries({
+          queryKey: kontorSyncCurrentQuery().queryKey,
+        });
+      })
       .finally(() => setBusy(false));
   };
-  const stop = () => {
-    setBusy(true);
-    stopKontorSync()
-      .catch((error: unknown) => toast.error(errorMessage(error)))
-      .finally(() => setBusy(false));
-  };
+  const start = (kind: KontorSyncKind) => act(() => startKontorSync(kind));
+  const stop = () => act(stopKontorSync);
 
   return (
     <Card>
@@ -164,6 +168,11 @@ function SyncCard({ current }: { current: KontorSyncRun | null }) {
               Full sync
             </Button>
           </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
         )}
       </CardContent>
     </Card>
@@ -312,6 +321,7 @@ const AUTO_ITEMS = [
 function Settings() {
   const { data: settings } = useSuspenseQuery(kontorSettingsQuery());
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   return (
     <Card>
       <CardHeader>
@@ -331,11 +341,12 @@ function Settings() {
           disabled={saving}
           onValueChange={(value) => {
             setSaving(true);
+            setError(null);
             saveKontorSettings({
               autoSyncHours: value === 'off' ? null : Number(value),
             })
               .then(() => toast.success('Automatic sync saved'))
-              .catch((error: unknown) => toast.error(errorMessage(error)))
+              .catch((failure: unknown) => setError(errorMessage(failure)))
               .finally(() => setSaving(false));
           }}
         >
@@ -350,6 +361,11 @@ function Settings() {
             ))}
           </SelectContent>
         </Select>
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

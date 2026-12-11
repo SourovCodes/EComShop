@@ -189,6 +189,12 @@ export const products = pgTable(
      * differ, so files that failed once are tried again next time.
      */
     kontorImages: text('kontor_images').array(),
+    /**
+     * Its Kontor files that can never be taken (an SVG, too large, gone
+     * from Kontor's server, not a picture): left out until Kontor's list
+     * changes, so they aren't fetched and reported on every sync.
+     */
+    kontorImageSkips: text('kontor_image_skips').array(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -4,6 +4,8 @@ import {
   Logger,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
+  PayloadTooLargeException,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
@@ -23,6 +25,7 @@ import {
   inArray,
   isNotNull,
   lt,
+  ne,
   notInArray,
   sql,
 } from 'drizzle-orm';
@@ -76,8 +79,28 @@ const SHOP_TYPES: KontorShopType[] = ['B2C', 'B2B', 'EDU'];
 
 /** Thrown inside a run when the admin pressed Stop. */
 class Stopped extends Error {}
+/**
+ * Thrown inside a run whose row is no longer running (another process
+ * found it unstamped and closed it): it stops without writing.
+ */
+class Lost extends Error {}
 /** An image download that got no answer from the server. */
 class Unreachable extends Error {}
+/** A Kontor image file that can never be taken as it is. */
+class Unusable extends Error {}
+
+/**
+ * Whether a file failed for good: one we refuse, or one that isn't a
+ * picture we take (image processing answers 413 or 415). Anything else
+ * (no answer, a server error, storage failing) is tried again next sync.
+ */
+function isUnusable(error: unknown): boolean {
+  return (
+    error instanceof Unusable ||
+    error instanceof UnsupportedMediaTypeException ||
+    error instanceof PayloadTooLargeException
+  );
+}
 
 /** A running sync's state, kept in memory and written to its row. */
 type Progress = {
@@ -106,6 +129,10 @@ export class KontorProductSyncService
   private readonly logger = new Logger(KontorProductSyncService.name);
   private stopRequested = false;
   private running: Promise<void> | null = null;
+  /** The run this process is doing; never closed as abandoned here. */
+  private runId: string | null = null;
+  /** Its row was closed meanwhile (see Lost). */
+  private lost = false;
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
@@ -144,6 +171,9 @@ export class KontorProductSyncService
               kontorSyncRuns.heartbeatAt,
               new Date(Date.now() - ABANDONED_AFTER_MS),
             ),
+            // After a pause (a laptop asleep) this process's own run looks
+            // unstamped too, but it is still going.
+            this.runId ? ne(kontorSyncRuns.id, this.runId) : undefined,
           ),
         );
     } catch (error) {
@@ -162,6 +192,8 @@ export class KontorProductSyncService
     kind: KontorSyncKind,
     trigger: 'manual' | 'auto',
   ): Promise<KontorSyncRun> {
+    // This process's own run, even if its row was closed meanwhile.
+    if (this.running) throw alreadyRunning(false);
     await this.closeAbandoned();
     let row: KontorSyncRunRow;
     try {
@@ -171,11 +203,13 @@ export class KontorProductSyncService
         .returning();
     } catch (error) {
       if (pgErrorCode(error) === UNIQUE_VIOLATION) {
-        throw new ConflictException('A Kontor sync is already running');
+        throw alreadyRunning(await this.runningLooksCutOff());
       }
       throw error;
     }
     this.stopRequested = false;
+    this.lost = false;
+    this.runId = row.id;
     const id = row.id;
     const heartbeat = setInterval(() => {
       this.db
@@ -184,6 +218,10 @@ export class KontorProductSyncService
         .where(
           and(eq(kontorSyncRuns.id, id), eq(kontorSyncRuns.status, 'running')),
         )
+        .returning({ id: kontorSyncRuns.id })
+        .then((rows) => {
+          if (rows.length === 0) this.lost = true;
+        })
         .catch((error: unknown) =>
           this.logger.warn(`Kontor sync heartbeat failed: ${message(error)}`),
         );
@@ -192,8 +230,18 @@ export class KontorProductSyncService
     this.running = this.execute(row).finally(() => {
       clearInterval(heartbeat);
       this.running = null;
+      this.runId = null;
     });
     return toRun(row);
+  }
+
+  /** Whether the running run hasn't been stamped lately (an API restart). */
+  private async runningLooksCutOff(): Promise<boolean> {
+    const [row] = await this.db
+      .select({ heartbeatAt: kontorSyncRuns.heartbeatAt })
+      .from(kontorSyncRuns)
+      .where(eq(kontorSyncRuns.status, 'running'));
+    return !!row && Date.now() - row.heartbeatAt.getTime() > 2 * HEARTBEAT_MS;
   }
 
   /** Asks the running sync to stop (it does between steps). */
@@ -299,11 +347,11 @@ export class KontorProductSyncService
       this.checkStop();
 
       const articles = await this.read(progress, cursor);
-      await this.writeProducts(progress, articles);
+      const keys = await this.writeProducts(progress, articles);
       // A full read with nothing at all is more likely a Kontor problem
       // than every product gone: nothing is made inactive then.
       if (run.kind === 'full' && articles.size > 0) {
-        await this.markRemoved(progress, new Set(articles.keys()));
+        await this.markRemoved(progress, keys);
       }
       await this.syncImages(progress);
 
@@ -315,8 +363,14 @@ export class KontorProductSyncService
           cursor: highestUpdate(articles) ?? cursor,
           ...state(progress),
         })
-        .where(eq(kontorSyncRuns.id, run.id));
+        .where(stillRunning(run.id));
     } catch (error) {
+      if (error instanceof Lost) {
+        this.logger.warn(
+          'A Kontor sync stopped: its run was closed meanwhile (the API paused for too long)',
+        );
+        return;
+      }
       const stopped = error instanceof Stopped;
       if (!stopped) {
         this.logger.error(`Kontor product sync failed: ${message(error)}`);
@@ -329,7 +383,7 @@ export class KontorProductSyncService
           finishedAt: new Date(),
           ...state(progress),
         })
-        .where(eq(kontorSyncRuns.id, run.id))
+        .where(stillRunning(run.id))
         .catch((writeError: unknown) =>
           this.logger.error(`Could not end the sync: ${message(writeError)}`),
         );
@@ -391,12 +445,14 @@ export class KontorProductSyncService
   /**
    * Adds or updates every article's product, its manufacturer and its
    * links to Kontor's categories (links to categories made here stay).
-   * Answers the products with Kontor's image files, for the image step.
+   * Answers the article numbers as the database lowers them (as its unique
+   * index does; JavaScript's lowering differs for a few letters).
    */
   private async writeProducts(
     progress: Progress,
     articles: Map<string, KontorArticle>,
-  ): Promise<void> {
+  ): Promise<Set<string>> {
+    const dbKeys = new Set<string>();
     progress.done = 0;
     progress.total = articles.size;
     await this.save(progress, true);
@@ -408,20 +464,26 @@ export class KontorProductSyncService
       this.checkStop();
       const batch = keys.slice(i, i + BATCH);
       await this.db.transaction(async (tx) => {
+        const lowered = await tx.execute<{ key: string; db: string }>(sql`
+          select t.key, lower(t.sku) as db
+          from (values ${sql.join(
+            batch.map((key) => sql`(${key}, ${skuOf(articles.get(key)!)})`),
+            sql`, `,
+          )}) as t(key, sku)`);
+        const dbKey = new Map(lowered.rows.map((row) => [row.key, row.db]));
+        for (const key of dbKey.values()) dbKeys.add(key);
         const current = await tx
-          .select()
+          .select({ row: products, key: sql<string>`lower(${products.sku})` })
           .from(products)
-          .where(inArray(sql`lower(${products.sku})`, batch))
+          .where(inArray(sql`lower(${products.sku})`, [...dbKey.values()]))
           .for('update');
-        const byKey = new Map(
-          current.map((row) => [row.sku.toLowerCase(), row]),
-        );
+        const byKey = new Map(current.map(({ row, key }) => [key, row]));
         const links = await this.kontorLinks(
           tx,
-          current.map((row) => row.id),
+          current.map(({ row }) => row.id),
         );
         for (const key of batch) {
-          const here = byKey.get(key);
+          const here = byKey.get(dbKey.get(key)!);
           const plan = planKontorProduct(articles.get(key)!, lookups, here);
           if (plan.unknownManufacturer) {
             unknownManufacturers.add(plan.unknownManufacturer);
@@ -444,7 +506,13 @@ export class KontorProductSyncService
             else {
               await tx
                 .update(products)
-                .set(plan.columns)
+                .set({
+                  ...plan.columns,
+                  // Kontor changed its images: try every file again.
+                  ...(sameFiles(here.kontorImages, plan.columns.kontorImages)
+                    ? {}
+                    : { kontorImageSkips: null }),
+                })
                 .where(eq(products.id, id));
               count(progress, here.inKontor === false ? 'back' : 'updated');
             }
@@ -467,6 +535,7 @@ export class KontorProductSyncService
         `${unknownCategories.size} Kontor categories aren't here (in no shop, or the shop's categories aren't synced yet); products are left out of them.`,
       );
     }
+    return dbKeys;
   }
 
   /** Makes the Kontor products Kontor no longer has inactive. */
@@ -485,7 +554,6 @@ export class KontorProductSyncService
     await this.save(progress, true);
   }
 
-  /** Brings each product's images in line with Kontor's files. */
   /**
    * Every Kontor product whose images here differ from its Kontor files
    * (changed in Kontor, or failed before) gets them. When downloads keep
@@ -494,21 +562,31 @@ export class KontorProductSyncService
    */
   private async syncImages(progress: Progress) {
     progress.phase = 'images';
+    // Its Kontor files but the ones that can never be taken, in order.
     const result = await this.db.execute<{
       id: string;
       sku: string;
       files: string[];
     }>(sql`
-      select p.id, p.sku, p.kontor_images as files
-      from ${products} p
+      with wanted as (
+        select p.id, p.sku, array(
+          select f.file
+          from unnest(p.kontor_images) with ordinality as f(file, n)
+          where not (f.file = any(coalesce(p.kontor_image_skips, '{}')))
+          order by f.n
+        ) as files
+        from ${products} p
+        where p.kontor_images is not null
+      )
+      select w.id, w.sku, w.files
+      from wanted w
       left join lateral (
         select array_agg(i.kontor_file order by i.position) as files
         from ${productImages} i
-        where i.product_id = p.id
+        where i.product_id = w.id
       ) here on true
-      where p.kontor_images is not null
-        and p.kontor_images is distinct from coalesce(here.files, '{}')
-      order by p.sku`);
+      where w.files is distinct from coalesce(here.files, '{}')
+      order by w.sku`);
     const work = result.rows;
     progress.done = 0;
     progress.total = work.length;
@@ -543,8 +621,20 @@ export class KontorProductSyncService
             count(progress, 'imageProblems');
             addProblem(progress, `${sku}: ${problem}`);
           }
+          // Reported this once; not fetched again until Kontor's list changes.
+          const unusable = result.failed
+            .filter((each) => isUnusable(each.error))
+            .map((each) => each.file);
+          if (unusable.length > 0) {
+            await this.db
+              .update(products)
+              .set({
+                kontorImageSkips: sql`coalesce(${products.kontorImageSkips}, '{}') || ${sql.param(unusable, products.kontorImageSkips)}`,
+              })
+              .where(eq(products.id, id));
+          }
         } catch (error) {
-          if (error instanceof Stopped) throw error;
+          if (error instanceof Stopped || error instanceof Lost) throw error;
           count(progress, 'imageProblems');
           addProblem(progress, `${sku}: ${message(error)}`);
         }
@@ -564,7 +654,7 @@ export class KontorProductSyncService
   /** Reads one of Kontor's image files. */
   private async loadImage(file: string): Promise<Buffer> {
     if (/\.svg$/i.test(file)) {
-      throw new Error('SVG files aren’t taken (JPEG, PNG or WebP only)');
+      throw new Unusable('SVG files aren’t taken (JPEG, PNG or WebP only)');
     }
     const base =
       this.config.get<string>('KONTOR_IMAGES_URL') || DEFAULT_IMAGES_URL;
@@ -578,14 +668,19 @@ export class KontorProductSyncService
       // No answer at all (a refused connection, a timeout).
       throw new Unreachable(message(error));
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      // Not on the server (lasting) or a passing failure (tried again).
+      const gone = [403, 404, 410].includes(response.status);
+      throw new (gone ? Unusable : Error)(`HTTP ${response.status}`);
+    }
     const size = Number(response.headers.get('content-length'));
     if (size > PRODUCT_IMAGE_MAX_BYTES) {
-      throw new Error('larger than 10 MB');
+      await response.body?.cancel();
+      throw new Unusable('larger than 10 MB');
     }
     const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length > PRODUCT_IMAGE_MAX_BYTES) {
-      throw new Error('larger than 10 MB');
+      throw new Unusable('larger than 10 MB');
     }
     return buffer;
   }
@@ -639,6 +734,7 @@ export class KontorProductSyncService
   }
 
   private checkStop() {
+    if (this.lost) throw new Lost();
     if (this.stopRequested) throw new Stopped();
   }
 
@@ -646,10 +742,12 @@ export class KontorProductSyncService
   private async save(progress: Progress, now = false) {
     if (!now && Date.now() - progress.writtenAt < PROGRESS_EVERY_MS) return;
     progress.writtenAt = Date.now();
-    await this.db
+    const written = await this.db
       .update(kontorSyncRuns)
       .set(state(progress))
-      .where(eq(kontorSyncRuns.id, progress.id));
+      .where(stillRunning(progress.id))
+      .returning({ id: kontorSyncRuns.id });
+    if (written.length === 0) this.lost = true;
   }
 }
 
@@ -682,6 +780,19 @@ async function setKontorLinks(
   }
 }
 
+/** The run's row while it is still running (not closed meanwhile). */
+function stillRunning(id: string) {
+  return and(eq(kontorSyncRuns.id, id), eq(kontorSyncRuns.status, 'running'));
+}
+
+function alreadyRunning(maybeCutOff: boolean) {
+  return new ConflictException(
+    maybeCutOff
+      ? 'A Kontor sync is marked running but hasn’t moved lately (the API may have restarted): it is closed within two minutes, then you can start one'
+      : 'A Kontor sync is already running',
+  );
+}
+
 function state(progress: Progress) {
   return {
     phase: progress.phase,
@@ -700,6 +811,16 @@ function addProblem(progress: Progress, problem: string) {
   if (progress.problems.length < KONTOR_SYNC_PROBLEMS_MAX) {
     progress.problems.push(problem);
   }
+}
+
+/** An article's number as Kontor sends it (from any of its rows). */
+function skuOf(article: KontorArticle): string {
+  return (article.B2C ?? article.B2B ?? article.EDU)!.sku;
+}
+
+function sameFiles(a: string[] | null, b: string[] | null): boolean {
+  if (!a || !b) return a === b;
+  return a.length === b.length && a.every((file, i) => file === b[i]);
 }
 
 function sameIds(a: string[], b: string[]): boolean {

@@ -842,6 +842,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "kontor_image_skips": {
+          "name": "kontor_image_skips",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",

@@ -18,7 +18,10 @@ export const kontorSyncRunsQuery = () =>
     staleTime: 0,
   });
 
-/** The running sync (null when none), read every 2 s while one runs. */
+/**
+ * The running sync (null when none): read every 2 s while one runs, and
+ * every 30 s otherwise, so an automatic one shows up.
+ */
 export const kontorSyncCurrentQuery = () =>
   queryOptions({
     queryKey: ['kontor-sync', 'current'],
@@ -29,7 +32,7 @@ export const kontorSyncCurrentQuery = () =>
         )
       ).run,
     staleTime: 0,
-    refetchInterval: (query) => (query.state.data ? 2000 : false),
+    refetchInterval: (query) => (query.state.data ? 2000 : 30_000),
   });
 
 export const kontorSettingsQuery = () =>
