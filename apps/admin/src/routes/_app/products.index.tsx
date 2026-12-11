@@ -32,6 +32,7 @@ import {
   useState,
 } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
+import { ManufacturerPicker } from '@/components/manufacturers/manufacturer-picker';
 import { TINTED_PAGE } from '@/components/layout/tinted-page';
 import {
   type ListSearch,
@@ -160,7 +161,9 @@ function ProductsPage() {
   }, []);
   const items = uniqueById(list.data?.pages.flatMap((page) => page.items));
   const total = list.data?.pages[0]?.total ?? 0;
-  const filtered = Boolean(search.q?.trim() || search.status || search.issue);
+  const filtered = Boolean(
+    search.q?.trim() || search.status || search.issue || search.manufacturer,
+  );
   // The old search's rows and totals: while the typed text waits for the
   // pause, and while the new search loads.
   const stale =
@@ -232,7 +235,9 @@ function ProductsPage() {
                 )}
               >
                 {item.label}
-                {stats && (
+                {/* All products' counts: left out while a manufacturer
+                    filter narrows the list, where they'd mislead. */}
+                {stats && !search.manufacturer && (
                   <span
                     className={cn(
                       'rounded-full px-1.5 text-xs tabular-nums',
@@ -290,12 +295,32 @@ function ProductsPage() {
                 </kbd>
               )}
             </label>
-            {filtered && !view && (
+            <ManufacturerPicker
+              className="h-9 w-56"
+              ariaLabel="Filter by manufacturer"
+              placeholder="All manufacturers"
+              value={search.manufacturer ?? null}
+              extra={[{ id: 'none', name: 'No manufacturer' }]}
+              onChange={(manufacturer) =>
+                update({ manufacturer: manufacturer ?? undefined })
+              }
+            />
+            {filtered && (!view || search.manufacturer) && (
               <Button
                 variant="ghost"
                 size="sm"
+                // In a view, only what narrows it goes; the view stays.
                 onClick={() =>
-                  update({ q: undefined, status: undefined, issue: undefined })
+                  update(
+                    view
+                      ? { q: undefined, manufacturer: undefined }
+                      : {
+                          q: undefined,
+                          status: undefined,
+                          issue: undefined,
+                          manufacturer: undefined,
+                        },
+                  )
                 }
               >
                 Clear filters
@@ -317,7 +342,7 @@ function ProductsPage() {
 
           {/* Scrolls sideways on narrow screens instead of pushing the page wider. */}
           <div className="overflow-x-auto">
-            <Table className="min-w-[44rem]">
+            <Table className="min-w-[52rem]">
               <TableHeader className="bg-muted/50">
                 <TableRow className="hover:bg-transparent">
                   <SortableHead
@@ -328,6 +353,7 @@ function ProductsPage() {
                   >
                     Product
                   </SortableHead>
+                  <TableHead>Manufacturer</TableHead>
                   {SHOP_TYPES.map((type) => (
                     <SortableHead
                       key={type}
@@ -492,7 +518,7 @@ function ProductRows({
       <TableBody ref={bodyRef}>
         <TableRow>
           <TableCell
-            colSpan={6}
+            colSpan={7}
             className="h-24 text-center text-muted-foreground"
           >
             {empty}
@@ -594,6 +620,14 @@ function ProductRow({
             </div>
           </div>
         </div>
+      </TableCell>
+      <TableCell
+        className="max-w-40 truncate"
+        title={product.manufacturerName ?? undefined}
+      >
+        {product.manufacturerName ?? (
+          <span className="text-muted-foreground">—</span>
+        )}
       </TableCell>
       {SHOP_TYPES.map((type) => (
         <TableCell

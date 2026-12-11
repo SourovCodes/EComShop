@@ -2,6 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { listQueryString, listTitle, parseListSearch } from './product-list';
 
 describe('parseListSearch', () => {
+  it('keeps a manufacturer id (lower case) or "none", and drops others', () => {
+    const id = '0B6F3C1E-5A2D-4E8B-9C41-6D2F7A8E1B01';
+    expect(parseListSearch({ manufacturer: id })).toEqual({
+      manufacturer: id.toLowerCase(),
+    });
+    expect(parseListSearch({ manufacturer: 'none' })).toEqual({
+      manufacturer: 'none',
+    });
+    expect(parseListSearch({ manufacturer: 'acme' })).toEqual({});
+    // Not a UUID the API takes (version and variant bits).
+    expect(
+      parseListSearch({
+        manufacturer: '00000000-0000-0000-0000-000000000001',
+      }),
+    ).toEqual({});
+  });
+
   it('keeps known values and drops defaults and junk', () => {
     expect(
       parseListSearch({
@@ -34,6 +51,12 @@ describe('parseListSearch', () => {
 });
 
 describe('listQueryString', () => {
+  it('sends the manufacturer filter', () => {
+    expect(listQueryString({ manufacturer: 'none' }, 0)).toBe(
+      'manufacturer=none',
+    );
+  });
+
   it('sends only what is set, with the text trimmed', () => {
     expect(listQueryString({}, 0)).toBe('');
     expect(listQueryString({ q: '  ' }, 0)).toBe('');

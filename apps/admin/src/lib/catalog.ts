@@ -161,6 +161,8 @@ async function productChanged(product: Product) {
     }),
     // Its categories may have changed: the trees' counts and their lists.
     queryClient.invalidateQueries({ queryKey: ['categories'] }),
+    // So may its manufacturer: their product counts.
+    queryClient.invalidateQueries({ queryKey: ['manufacturers'] }),
   ]);
 }
 

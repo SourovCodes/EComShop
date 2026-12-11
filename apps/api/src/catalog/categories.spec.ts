@@ -336,6 +336,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       stock: 0,
       active: false,
       categoryIds: [],
+      manufacturerId: null,
     });
     productIds.push(product.id);
     await db.insert(productCategories).values([
@@ -363,6 +364,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       stock: 0,
       active: false,
       categoryIds: [],
+      manufacturerId: null,
     });
     productIds.push(product.id);
     // Another connection links it but hasn't committed: the delete's check
@@ -507,6 +509,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       stock: 0,
       active: true,
       categoryIds,
+      manufacturerId: null,
     });
     productIds.push(product.id);
     return product;
@@ -530,6 +533,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     await productsService.update(product.id, {
       ...fields,
       categoryIds: [a.id, c.id],
+      manufacturerId: null,
     });
     expect((await productsService.get(product.id)).categoryIds).toEqual(
       [a.id, c.id].toSorted(),
@@ -541,6 +545,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       productsService.update(product.id, {
         ...fields,
         categoryIds: ['00000000-0000-4000-8000-000000000000'],
+        manufacturerId: null,
       }),
     ).rejects.toThrow(BadRequestException);
     expect((await productsService.get(product.id)).categoryIds).toEqual(

@@ -43,6 +43,10 @@ export const productListQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   status: z.enum(PRODUCT_STATUSES).default('all'),
   issue: z.enum(PRODUCT_ISSUES).default('none'),
+  /** A manufacturer's id, or "none" for products without one. */
+  manufacturer: z
+    .union([z.literal('none'), z.uuid().transform((id) => id.toLowerCase())])
+    .optional(),
   sort: z.enum(PRODUCT_SORTS).default('name'),
   dir: z.enum(['asc', 'desc']).default('asc'),
   offset: z.coerce.number().int().min(0).default(0),
@@ -62,7 +66,11 @@ export type ProductListQueryData = z.output<typeof productListQuerySchema>;
  */
 export const productListItemSchema = productSchema
   .omit({ shortDescription: true, longDescription: true, categoryIds: true })
-  .extend({ thumbnailUrl: z.url().nullable() });
+  .extend({
+    thumbnailUrl: z.url().nullable(),
+    /** Its manufacturer's name (null without one). */
+    manufacturerName: z.string().nullable(),
+  });
 export type ProductListItem = z.infer<typeof productListItemSchema>;
 
 export type ProductPage = {

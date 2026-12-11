@@ -87,3 +87,62 @@ export type KontorShop = { id: string; name: string };
  * again.
  */
 export type KontorShopList = { shops: KontorShop[]; fetchedAt: string };
+
+/** A Kontor manufacturer, and what a sync would do with it here. */
+export type KontorManufacturerPreview = {
+  kontorId: string;
+  /** Kontor's name, decoded and trimmed. */
+  name: string;
+  /** The manufacturer here with this Kontor id; null if it would be new. */
+  manufacturerId: string | null;
+  /** The name here, when Kontor's differs (it would be renamed). */
+  renamedFrom: string | null;
+  /** It was kept here after Kontor dropped it, and Kontor has it again. */
+  returned: boolean;
+};
+
+/** A manufacturer here whose Kontor id Kontor no longer has. */
+export type KontorRemovedManufacturer = {
+  manufacturerId: string;
+  name: string;
+  kontorId: string;
+  /** Products that have it: deleted by a sync only when none. */
+  productCount: number;
+  deletable: boolean;
+  /**
+   * Already marked not in Kontor here (kept by an earlier sync): keeping
+   * it again changes nothing.
+   */
+  alreadyKept: boolean;
+};
+
+/** What a manufacturer sync would change. */
+export type KontorManufacturerPlan = {
+  /** Kontor's manufacturers, by name. */
+  manufacturers: KontorManufacturerPreview[];
+  removed: KontorRemovedManufacturer[];
+  counts: {
+    new: number;
+    renamed: number;
+    returned: number;
+    unchanged: number;
+    /** Removed in Kontor and unused here: a sync deletes them. */
+    deleted: number;
+    /** Removed in Kontor but still used here: kept. */
+    kept: number;
+  };
+  /** Problems in Kontor's data, e.g. an id sent twice. */
+  warnings: string[];
+};
+
+/** GET /kontor/manufacturers: the plan and its fingerprint. */
+export type KontorManufacturerPreviewAnswer = KontorManufacturerPlan & {
+  /** POST …/sync sends it back, so a sync does exactly what was shown. */
+  fingerprint: string;
+};
+
+/** POST /kontor/manufacturers/sync: what it did. */
+export type KontorManufacturerSyncResult = {
+  counts: KontorManufacturerPlan['counts'];
+  warnings: string[];
+};

@@ -10,6 +10,7 @@ import {
   type ProductListItem,
   type ProductSort,
   type ProductStatus,
+  productListQuerySchema,
 } from '@ecomshop/shared';
 
 export type Status = ProductStatus;
@@ -22,7 +23,15 @@ export type ListSearch = {
   issue?: Issue;
   sort?: Sort;
   dir?: 'asc' | 'desc';
+  /** A manufacturer's id, or "none" for products without one. */
+  manufacturer?: string;
 };
+
+/** The API's own check, so a filter it would refuse (400) is dropped. */
+function manufacturerFilter(value: unknown): string | undefined {
+  const parsed = productListQuerySchema.shape.manufacturer.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
 
 let lastSearch: ListSearch = {};
 
@@ -61,6 +70,9 @@ export function parseListSearch(search: Record<string, unknown>): ListSearch {
     ...(issue && issue !== 'none' ? { issue } : {}),
     ...(sort && sort !== 'name' ? { sort } : {}),
     ...(search.dir === 'desc' ? { dir: 'desc' as const } : {}),
+    ...(manufacturerFilter(search.manufacturer)
+      ? { manufacturer: manufacturerFilter(search.manufacturer) }
+      : {}),
   };
 }
 
@@ -73,6 +85,7 @@ export function listQueryString(search: ListSearch, offset: number): string {
   if (search.issue) params.set('issue', search.issue);
   if (search.sort) params.set('sort', search.sort);
   if (search.dir) params.set('dir', search.dir);
+  if (search.manufacturer) params.set('manufacturer', search.manufacturer);
   if (offset > 0) params.set('offset', String(offset));
   return params.toString();
 }

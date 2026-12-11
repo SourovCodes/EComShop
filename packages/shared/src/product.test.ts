@@ -44,7 +44,25 @@ describe('productInputSchema', () => {
   });
 
   it('accepts a valid product with only the B2C title', () => {
-    expect(productInputSchema.parse(valid)).toEqual(valid);
+    expect(productInputSchema.parse(valid)).toEqual({
+      ...valid,
+      manufacturerId: null,
+    });
+  });
+
+  it('takes a manufacturer id in lower case, or null', () => {
+    const id = '0B6F3C1E-5A2D-4E8B-9C41-6D2F7A8E1B01';
+    expect(
+      productInputSchema.parse({ ...valid, manufacturerId: id }).manufacturerId,
+    ).toBe(id.toLowerCase());
+    expect(
+      productInputSchema.parse({ ...valid, manufacturerId: null })
+        .manufacturerId,
+    ).toBeNull();
+    expect(
+      productInputSchema.safeParse({ ...valid, manufacturerId: 'acme' })
+        .success,
+    ).toBe(false);
   });
 
   it.each([
