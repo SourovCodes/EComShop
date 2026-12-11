@@ -92,7 +92,7 @@ export class CategoriesController {
 
   /**
    * Sets or replaces its picture: multipart/form-data with one `file`
-   * (JPEG, PNG or WebP, up to 10 MB, as for product images).
+   * (JPEG, PNG or WebP, up to 20 MB, as for product images).
    */
   @Put(':id/image')
   @UseInterceptors(

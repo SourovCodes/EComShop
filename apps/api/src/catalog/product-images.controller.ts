@@ -42,7 +42,7 @@ export class ProductImagesController {
     return this.images.list(productId);
   }
 
-  /** multipart/form-data with one `file`: JPEG, PNG or WebP, up to 10 MB. */
+  /** multipart/form-data with one `file`: JPEG, PNG or WebP, up to 20 MB. */
   @Post()
   @UseInterceptors(
     FileInterceptor('file', {

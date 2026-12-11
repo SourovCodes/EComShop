@@ -12,6 +12,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import {
   KONTOR_SYNC_PROBLEMS_MAX,
   PRODUCT_IMAGE_MAX_BYTES,
+  type KontorImageLeftOut,
+  type KontorImageSkip,
   type KontorSettings,
   type KontorSettingsAnswer,
   type KontorSyncCounts,
@@ -281,6 +283,22 @@ export class KontorProductSyncService
       .from(kontorSyncRuns)
       .where(eq(kontorSyncRuns.status, 'running'));
     return row ? toRun(row) : null;
+  }
+
+  /**
+   * Kontor images left out until they're fixed in Kontor (each product's
+   * `kontor_image_skips`), by SKU, then in the order they were found.
+   */
+  async imagesLeftOut(): Promise<KontorImageLeftOut[]> {
+    const result = await this.db.execute<KontorImageLeftOut>(sql`
+      select p.id as "productId", p.sku,
+        coalesce(nullif(p.name_b2c, ''), nullif(p.name_b2b, ''), p.name_edu) as name,
+        s->>'file' as file, s->>'reason' as reason
+      from ${products} p,
+        jsonb_array_elements(p.kontor_image_skips) with ordinality as x(s, n)
+      where p.kontor_image_skips is not null
+      order by p.sku collate "natural_de", p.id, x.n`);
+    return result.rows;
   }
 
   /** The latest runs, newest first. */
@@ -599,7 +617,10 @@ export class KontorProductSyncService
         select p.id, p.sku, array(
           select f.file
           from unnest(p.kontor_images) with ordinality as f(file, n)
-          where not (f.file = any(coalesce(p.kontor_image_skips, '{}')))
+          where not exists (
+            select from jsonb_array_elements(coalesce(p.kontor_image_skips, '[]')) s
+            where s->>'file' = f.file
+          )
           order by f.n
         ) as files
         from ${products} p
@@ -664,15 +685,16 @@ export class KontorProductSyncService
             count(progress, 'imageProblems');
             addProblem(progress, `${sku}: ${problem}`);
           }
-          // Reported this once; not fetched again until Kontor's list changes.
-          const unusable = result.failed
+          // Not fetched again until Kontor's list changes; the admin lists
+          // them (with why) until then.
+          const unusable: KontorImageSkip[] = result.failed
             .filter((each) => isUnusable(each.error))
-            .map((each) => each.file);
+            .map((each) => ({ file: each.file, reason: message(each.error) }));
           if (unusable.length > 0) {
             await this.db
               .update(products)
               .set({
-                kontorImageSkips: sql`coalesce(${products.kontorImageSkips}, '{}') || ${sql.param(unusable, products.kontorImageSkips)}`,
+                kontorImageSkips: sql`coalesce(${products.kontorImageSkips}, '[]'::jsonb) || ${JSON.stringify(unusable)}::jsonb`,
               })
               .where(eq(products.id, id));
           }
@@ -715,16 +737,26 @@ export class KontorProductSyncService
       await response.body?.cancel();
       // Not on the server (lasting), or the server refusing (tried again).
       const gone = [403, 404, 410].includes(response.status);
-      throw new (gone ? Unusable : Unreachable)(`HTTP ${response.status}`);
+      throw gone
+        ? new Unusable(
+            response.status === 403
+              ? 'Kontor’s image server refuses this file (HTTP 403)'
+              : `not on Kontor’s image server (HTTP ${response.status})`,
+          )
+        : new Unreachable(`HTTP ${response.status}`);
     }
     const size = Number(response.headers.get('content-length'));
     if (size > PRODUCT_IMAGE_MAX_BYTES) {
       await response.body?.cancel();
-      throw new Unusable('larger than 10 MB');
+      throw new Unusable(
+        `larger than ${PRODUCT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+      );
     }
     const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length > PRODUCT_IMAGE_MAX_BYTES) {
-      throw new Unusable('larger than 10 MB');
+      throw new Unusable(
+        `larger than ${PRODUCT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+      );
     }
     return buffer;
   }

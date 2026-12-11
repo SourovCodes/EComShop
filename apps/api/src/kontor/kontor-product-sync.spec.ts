@@ -465,6 +465,20 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
     try {
       const first = await syncNow('changes');
       expect(first.counts.imageProblems).toBe(2);
+      // Listed, with why, until Kontor fixes them.
+      const leftOut = (await service.imagesLeftOut()).filter(
+        (each) => each.sku === sku(5),
+      );
+      expect(leftOut).toEqual([
+        expect.objectContaining({
+          file: svg,
+          reason: expect.stringContaining('SVG'),
+        }),
+        expect.objectContaining({
+          file: gone,
+          reason: 'not on Kontor’s image server (HTTP 404)',
+        }),
+      ]);
       // Kontor unchanged: neither is fetched or reported again.
       kontor = {};
       const asked = imagesAsked.length;
@@ -485,6 +499,11 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       };
       const third = await syncNow('changes');
       expect(third.counts).toMatchObject({ imagesAdded: 1, imageProblems: 1 });
+      expect(
+        (await service.imagesLeftOut())
+          .filter((each) => each.sku === sku(5))
+          .map((each) => each.file),
+      ).toEqual([svg]);
     } finally {
       missing = new Set();
     }

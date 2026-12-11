@@ -3,6 +3,7 @@
 // ./drizzle (commit it), and `pnpm db:migrate` applies it locally.
 import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { PaymentMethod } from '@ecomshop/shared/constants';
+import type { KontorImageSkip } from '@ecomshop/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -191,10 +192,11 @@ export const products = pgTable(
     kontorImages: text('kontor_images').array(),
     /**
      * Its Kontor files that can never be taken (an SVG, too large, gone
-     * from Kontor's server, not a picture): left out until Kontor's list
-     * changes, so they aren't fetched and reported on every sync.
+     * from Kontor's server, not a picture), each with why: left out until
+     * Kontor's list changes, so they aren't fetched on every sync, and
+     * listed in the admin until then (migration 0019).
      */
-    kontorImageSkips: text('kontor_image_skips').array(),
+    kontorImageSkips: jsonb('kontor_image_skips').$type<KontorImageSkip[]>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

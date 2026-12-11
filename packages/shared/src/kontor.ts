@@ -225,3 +225,17 @@ export const KONTOR_SYNC_PROBLEMS_MAX = 200;
 export type KontorSettingsAnswer = KontorSettings & {
   nextAutoSync: string | null;
 };
+
+/** A Kontor image file a sync can never take as it is, and why. */
+export type KontorImageSkip = { file: string; reason: string };
+
+/**
+ * A Kontor image left out of a product until it's fixed in Kontor (`GET
+ * /kontor/products/images-left-out`, by SKU, then Kontor's order).
+ */
+export type KontorImageLeftOut = KontorImageSkip & {
+  productId: string;
+  sku: string;
+  /** The product's title (the first filled version: B2C, B2B, Edu). */
+  name: string;
+};

@@ -5,13 +5,15 @@ import { z } from 'zod';
 // thumbnail for the admin; the storefront resizes the original as needed.
 
 export const PRODUCT_IMAGE_MAX = 10;
-/** The largest upload, in bytes (10 MB). */
-export const PRODUCT_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+/** The largest upload, in bytes (20 MB). */
+export const PRODUCT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 /**
- * The most pixels an upload may have (width × height): room for 8000 × 6000
- * photos, while keeping a tiny file from decoding to gigabytes.
+ * The most pixels an upload may have (width × height): room for 12,000 ×
+ * 8,000 photos, while keeping a tiny file from decoding to gigabytes. Only
+ * the thumbnail decodes it, shrinking as it reads: measured, a 100 MP PNG
+ * takes about 50 MB at its peak, a JPEG under 10.
  */
-export const PRODUCT_IMAGE_MAX_PIXELS = 50_000_000;
+export const PRODUCT_IMAGE_MAX_PIXELS = 100_000_000;
 /** What may be uploaded; anything else is refused. */
 export const PRODUCT_IMAGE_TYPES = [
   'image/jpeg',

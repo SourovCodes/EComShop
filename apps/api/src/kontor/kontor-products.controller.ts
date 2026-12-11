@@ -10,6 +10,7 @@ import {
 import {
   kontorSettingsSchema,
   kontorSyncStartSchema,
+  type KontorImageLeftOut,
   type KontorSettings,
   type KontorSettingsAnswer,
   type KontorSyncKind,
@@ -39,6 +40,12 @@ export class KontorProductsController {
   @Get('products/runs')
   runs(): Promise<KontorSyncRun[]> {
     return this.sync.runs();
+  }
+
+  /** Kontor images left out until they're fixed in Kontor, and why. */
+  @Get('products/images-left-out')
+  imagesLeftOut(): Promise<KontorImageLeftOut[]> {
+    return this.sync.imagesLeftOut();
   }
 
   /**
