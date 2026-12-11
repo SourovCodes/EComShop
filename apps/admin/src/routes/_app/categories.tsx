@@ -1,6 +1,6 @@
 import type { Shop } from '@ecomshop/shared';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
-import { Link, createFileRoute } from '@tanstack/react-router';
+import { Link, createFileRoute, redirect } from '@tanstack/react-router';
 import { CloudDownloadIcon, FolderTreeIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,9 +12,11 @@ import {
   arrange,
   buildTree,
   findNode,
+  lastCategoryShop,
   moveCategory,
   parseCategorySearch,
   placementOf,
+  rememberCategoryShop,
 } from '@/components/categories/category-tree';
 import { CategoryTreeView } from '@/components/categories/category-tree-view';
 import { KontorPreview } from '@/components/categories/kontor-preview';
@@ -37,6 +39,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { ApiError } from '@/lib/api';
 import { loadOrNotFound, shopQuery } from '@/lib/catalog';
 import {
   categoriesQuery,
@@ -48,11 +51,34 @@ import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/categories')({
-  // The shop shown: ?shop=<id>, else the first by name.
+  // The shop shown: ?shop=<id>, else the last one shown (localStorage), else
+  // the first by name.
   validateSearch: parseCategorySearch,
   loaderDeps: ({ search }) => ({ shop: search.shop }),
   loader: async ({ deps }) => {
     const shops = await queryClient.ensureQueryData(shopChoicesQuery());
+    const last = deps.shop ? undefined : lastCategoryShop();
+    if (last) {
+      // 'gone' only on a 404; other failures (API down, session expired)
+      // keep it for next time and show the first shop now.
+      const found = shops.items.some((each) => each.id === last)
+        ? 'found'
+        : await queryClient.ensureQueryData(shopQuery(last)).then(
+            () => 'found' as const,
+            (error: unknown) =>
+              error instanceof ApiError && error.status === 404
+                ? ('gone' as const)
+                : ('unknown' as const),
+          );
+      if (found === 'found') {
+        throw redirect({
+          to: '/categories',
+          search: { shop: last },
+          replace: true,
+        });
+      }
+      if (found === 'gone') rememberCategoryShop(undefined);
+    }
     let shop = deps.shop
       ? shops.items.find((each) => each.id === deps.shop)
       : shops.items[0];
@@ -91,6 +117,10 @@ function CategoriesPage() {
     enabled: search.shop !== undefined && listed === undefined,
   });
   const shop = listed ?? other;
+  const shownId = shop?.id;
+  useEffect(() => {
+    if (shownId) rememberCategoryShop(shownId);
+  }, [shownId]);
 
   if (!shop) {
     return (

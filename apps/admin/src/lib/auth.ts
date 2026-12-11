@@ -1,6 +1,7 @@
 import type { Admin, SignInData } from '@ecomshop/shared';
 import { api, ApiError } from './api';
 import { queryClient } from './query-client';
+import { rememberCategoryShop } from '@/components/categories/category-tree';
 import { rememberListSearch } from '@/components/products/product-list';
 
 // The signed-in admin, asked from the API once and then kept until sign-in,
@@ -25,6 +26,7 @@ export async function signIn(input: SignInData): Promise<Admin> {
   current = Promise.resolve(admin);
   queryClient.clear(); // nothing cached from a previous admin
   rememberListSearch({});
+  rememberCategoryShop(undefined); // kept in localStorage, so per browser
   return admin;
 }
 
@@ -33,6 +35,7 @@ export async function signOut(): Promise<void> {
   current = Promise.resolve(null);
   queryClient.clear(); // shops and products stay out of a signed-out tab
   rememberListSearch({});
+  rememberCategoryShop(undefined); // kept in localStorage, so per browser
 }
 
 /** Forget the admin (the API said the session is gone). */
