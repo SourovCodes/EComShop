@@ -48,6 +48,30 @@ describe('KontorClient.categories', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each(['my\u00a0key', 'fäke', 'two words'])(
+    'refuses a key Kontor can’t read (%j), without calling it',
+    async (key) => {
+      const fetch = vi.fn<Fetch>();
+      vi.stubGlobal('fetch', fetch);
+      await expect(
+        client({ KONTOR_API_KEY: key }).categories('s'),
+      ).rejects.toThrow('doesn’t belong in a key');
+      expect(fetch).not.toHaveBeenCalled();
+    },
+  );
+
+  it('trims the key and shows what Kontor said', async () => {
+    const fetch = vi.fn<Fetch>(
+      async () => new Response('<h1>Bad   Request</h1>', { status: 400 }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      client({ KONTOR_API_KEY: ' key \n' }).categories('s'),
+    ).rejects.toThrow('unexpected shape (HTTP 400): Bad Request');
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toMatchObject({ 'x-api-key': 'key' });
+  });
+
   it.each([
     [
       answer(401, { success: false, message: 'Ungültiger API-Key' }),

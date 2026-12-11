@@ -78,10 +78,17 @@ export class KontorClient {
   }
 
   private async search(body: unknown): Promise<unknown[]> {
-    const key = this.config.get<string>('KONTOR_API_KEY');
+    const key = this.config.get<string>('KONTOR_API_KEY')?.trim();
     if (!key) {
       throw new ServiceUnavailableException(
         'Kontor isn’t set up: the API has no KONTOR_API_KEY',
+      );
+    }
+    // Kontor answers an empty 400 for these (e.g. a non-breaking space
+    // copied along with the key), which says nothing; say it here.
+    if (!/^[\x21-\x7e]+$/.test(key)) {
+      throw new ServiceUnavailableException(
+        'KONTOR_API_KEY has a character that doesn’t belong in a key (a space, or one that isn’t plain ASCII, e.g. a non-breaking space copied with it). Type it again.',
       );
     }
     const url = this.config.get<string>('KONTOR_API_URL') || DEFAULT_URL;
@@ -101,16 +108,25 @@ export class KontorClient {
     if (response.status === 401 || response.status === 403) {
       throw new BadGatewayException('Kontor refused the API key');
     }
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (error) {
+      throw new BadGatewayException(
+        isTimeout(error) ? TIMED_OUT : 'Couldn’t read Kontor’s answer',
+      );
+    }
     let answer: unknown;
     try {
-      answer = await response.json();
-    } catch (error) {
-      if (isTimeout(error)) throw new BadGatewayException(TIMED_OUT);
+      answer = JSON.parse(text);
+    } catch {
       answer = undefined;
     }
     if (!isSearchAnswer(answer)) {
+      // Kontor's own words help most: its message, or the start of the text.
+      const said = describe(answer) ?? excerpt(text);
       throw new BadGatewayException(
-        `Kontor answered in an unexpected shape (HTTP ${response.status})`,
+        `Kontor answered in an unexpected shape (HTTP ${response.status})${said ? `: ${said}` : ''}`,
       );
     }
     if (!response.ok || !answer.success) {
@@ -126,6 +142,26 @@ export class KontorClient {
     }
     return answer.data;
   }
+}
+
+/** A JSON error's own explanation: message, title, detail or error. */
+function describe(answer: unknown): string | null {
+  if (typeof answer !== 'object' || answer === null) return null;
+  const fields = answer as Record<string, unknown>;
+  for (const name of ['message', 'title', 'detail', 'error', 'errorCode']) {
+    const value = fields[name];
+    if (typeof value === 'string' && value.trim()) return excerpt(value);
+  }
+  return excerpt(JSON.stringify(answer));
+}
+
+/** At most 200 characters of text, without HTML tags or extra spaces. */
+function excerpt(text: string): string {
+  const plain = text
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length > 200 ? `${plain.slice(0, 200)}…` : plain;
 }
 
 /** What fetch throws when AbortSignal.timeout fires. */
