@@ -77,55 +77,25 @@ export class KontorClient {
     });
   }
 
-  /**
-   * The key: KONTOR_API_KEY_BASE64 decoded (UTF-8) when set, so keys with
-   * special characters survive .env files and settings pages, else
-   * KONTOR_API_KEY. Refused, with what to fix, when it can't be sent.
-   */
-  private apiKey(): string {
-    const encoded = this.config.get<string>('KONTOR_API_KEY_BASE64')?.trim();
-    const name = encoded ? 'KONTOR_API_KEY_BASE64' : 'KONTOR_API_KEY';
-    let key: string | undefined;
-    if (encoded) {
-      if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded)) {
-        throw new ServiceUnavailableException(
-          "KONTOR_API_KEY_BASE64 isn’t base64: encode the key again (printf %s '…' | base64).",
-        );
-      }
-      try {
-        key = new TextDecoder('utf-8', { fatal: true })
-          .decode(Buffer.from(encoded, 'base64'))
-          .trim();
-      } catch {
-        throw new ServiceUnavailableException(
-          'KONTOR_API_KEY_BASE64 doesn’t decode to UTF-8 text: encode the key again from UTF-8.',
-        );
-      }
-    } else {
-      key = this.config.get<string>('KONTOR_API_KEY')?.trim();
-    }
+  private async search(body: unknown): Promise<unknown[]> {
+    const key = this.config.get<string>('KONTOR_API_KEY')?.trim();
     if (!key) {
       throw new ServiceUnavailableException(
-        'Kontor isn’t set up: the API has no KONTOR_API_KEY (or KONTOR_API_KEY_BASE64)',
+        'Kontor isn’t set up: the API has no KONTOR_API_KEY',
       );
     }
     // What a file not saved as UTF-8 turns a special character into.
     if (key.includes('\uFFFD')) {
       throw new ServiceUnavailableException(
-        `${name} has a character that didn’t read as UTF-8: save the .env file (or the setting) as UTF-8 and enter the key again, or use KONTOR_API_KEY_BASE64.`,
+        'KONTOR_API_KEY has a character that didn’t read as UTF-8: save the .env file (or the setting) as UTF-8 and type the key again.',
       );
     }
     // Spaces and control characters inside can't be sent in a header.
     if (hasSpaceOrControl(key)) {
       throw new ServiceUnavailableException(
-        `${name} has a space or a control character in it. Enter the key again.`,
+        'KONTOR_API_KEY has a space or a control character in it. Type it again.',
       );
     }
-    return key;
-  }
-
-  private async search(body: unknown): Promise<unknown[]> {
-    const key = this.apiKey();
     const url = this.config.get<string>('KONTOR_API_URL') || DEFAULT_URL;
     let response: Response;
     try {
