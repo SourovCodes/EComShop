@@ -37,10 +37,10 @@ import {
   saveCategory,
   uploadCategoryImage,
 } from '@/lib/categories';
-import { formatQuantity } from '@/lib/format';
 import { CategoryPicture, type PictureChange } from './category-picture';
 import {
   type CategoryNode,
+  deleteEffects,
   findNode,
   flatten,
   selfAndBelow,
@@ -454,29 +454,4 @@ export function CategoryForm({
 /** A message as a sentence: ends with a full stop if it has none. */
 function sentence(message: string): string {
   return /[.!?]$/.test(message) ? message : `${message}.`;
-}
-
-/**
- * What else a delete does: the categories under it go too, and products
- * stay, only taken out of them.
- */
-function deleteEffects(tree: CategoryNode[], category: CategoryNode): string[] {
-  const node = findNode(tree, category.id);
-  const branch = node ? flatten([node]) : [];
-  const below = branch.length - 1;
-  const products = branch.some((each) => each.productCount > 0);
-  const lines: string[] = [];
-  if (below > 0) {
-    lines.push(
-      `${formatQuantity(below, 'subcategory', 'subcategories')} under it ${below === 1 ? 'is' : 'are'} deleted too.`,
-    );
-  }
-  if (products) {
-    lines.push(
-      below > 0
-        ? 'Their products stay, only taken out of these categories.'
-        : `Its ${formatQuantity(category.productCount, 'product')} ${category.productCount === 1 ? 'stays' : 'stay'}, only taken out of it.`,
-    );
-  }
-  return lines;
 }

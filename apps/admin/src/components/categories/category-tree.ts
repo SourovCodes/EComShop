@@ -1,6 +1,7 @@
 // A shop's categories, as the API lists them (flat), arranged as a tree.
 // Tested in category-tree.test.ts.
 import type { Category } from '@ecomshop/shared';
+import { formatQuantity } from '@/lib/format';
 
 export type CategoryNode = Category & {
   children: CategoryNode[];
@@ -194,4 +195,32 @@ export function parseCategorySearch(
   return typeof search.shop === 'string' && UUID.test(search.shop)
     ? { shop: search.shop }
     : {};
+}
+
+/**
+ * What else a delete does: the categories under it go too, and products
+ * stay, only taken out of them.
+ */
+export function deleteEffects(
+  tree: readonly CategoryNode[],
+  category: CategoryNode,
+): string[] {
+  const node = findNode(tree, category.id);
+  const branch = node ? flatten([node]) : [];
+  const below = branch.length - 1;
+  const products = branch.some((each) => each.productCount > 0);
+  const lines: string[] = [];
+  if (below > 0) {
+    lines.push(
+      `${formatQuantity(below, 'subcategory', 'subcategories')} under it ${below === 1 ? 'is' : 'are'} deleted too.`,
+    );
+  }
+  if (products) {
+    lines.push(
+      below > 0
+        ? 'Their products stay, only taken out of these categories.'
+        : `Its ${formatQuantity(category.productCount, 'product')} ${category.productCount === 1 ? 'stays' : 'stay'}, only taken out of it.`,
+    );
+  }
+  return lines;
 }

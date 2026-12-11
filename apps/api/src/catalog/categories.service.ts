@@ -349,7 +349,6 @@ export class CategoriesService {
     });
   }
 
-  /** Only an empty category: no subcategories and no products in it. */
   /**
    * Deletes the category with every category under it. Their products
    * stay; they're only taken out of these categories.
@@ -394,7 +393,13 @@ export class CategoriesService {
       await this.closeGap(tx, current);
       return deleted;
     });
-    for (const row of removed) await this.deleteImageFiles(row);
+    // Every picture's files in one request.
+    const keys = removed.flatMap((row) =>
+      [row.imageKey, row.imageThumbnailKey].filter(
+        (key): key is string => key !== null,
+      ),
+    );
+    if (keys.length > 0) await this.deleteFiles(keys);
   }
 
   private async all(db: Db | Tx, shopId: string): Promise<Category[]> {

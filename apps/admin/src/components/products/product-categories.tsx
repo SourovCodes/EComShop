@@ -41,8 +41,11 @@ export function ProductCategories({
   });
   const trees = lists.map((list) => flatten(buildTree(list.data)));
   // Ids in no tree shown here (a shop past the first 100): kept as they are.
+  // With every shop shown, such an id is a category deleted since the
+  // product was read, so there is nothing elsewhere to mention.
   const shown = new Set(trees.flat().map((node) => node.id));
-  const elsewhere = value.filter((id) => !shown.has(id)).length;
+  const everyShop = shops.total <= shops.items.length;
+  const elsewhere = everyShop ? 0 : value.filter((id) => !shown.has(id)).length;
 
   if (shops.items.length === 0) {
     return (
