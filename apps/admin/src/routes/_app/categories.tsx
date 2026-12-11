@@ -141,6 +141,8 @@ function ShopCategories({
   );
   const [panel, setPanel] = useState<Panel | null>(null);
   const [kontorOpen, setKontorOpen] = useState(false);
+  // A Kontor sync is running: the tree is locked until it ends.
+  const [syncing, setSyncing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // The open form's unsaved changes, for closing the panel or leaving.
@@ -221,7 +223,7 @@ function ShopCategories({
               </Button>
             )}
             <Button
-              disabled={draft !== null}
+              disabled={draft !== null || syncing}
               onClick={() => setPanel({ kind: 'new', parentId: null })}
             >
               <PlusIcon />
@@ -235,7 +237,7 @@ function ShopCategories({
         <Select
           items={shopItems}
           value={shop.id}
-          disabled={draft !== null}
+          disabled={draft !== null || syncing}
           onValueChange={(value) => {
             if (value) void navigate({ search: { shop: String(value) } });
           }}
@@ -271,8 +273,8 @@ function ShopCategories({
         <div className="max-w-3xl">
           <CategoryTreeView
             tree={tree}
-            canMove={!saving}
-            canEdit={draft === null}
+            canMove={!saving && !syncing}
+            canEdit={draft === null && !syncing}
             onMove={move}
             onEdit={(node: CategoryNode) =>
               setPanel({ kind: 'edit', id: node.id, node })
@@ -368,11 +370,18 @@ function ShopCategories({
           <SheetHeader>
             <SheetTitle>Categories in Kontor</SheetTitle>
             <SheetDescription>
-              What syncing {shop.name} from Kontor would change. Nothing is
-              changed yet.
+              What syncing {shop.name} from Kontor would change. Nothing changes
+              until you press Sync.
             </SheetDescription>
           </SheetHeader>
-          {kontorOpen && <KontorPreview shopId={shop.id} />}
+          {kontorOpen && (
+            <KontorPreview
+              shopId={shop.id}
+              shopName={shop.name}
+              locked={draft !== null}
+              onSyncingChange={setSyncing}
+            />
+          )}
         </SheetContent>
       </Sheet>
     </div>

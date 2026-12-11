@@ -1,3 +1,4 @@
+import { CATEGORY_MAX } from '@ecomshop/shared';
 import { describe, expect, it } from 'vitest';
 import {
   type LocalCategory,
@@ -221,9 +222,22 @@ describe('planKontorCategories: slugs', () => {
         here('b', 'Bären', 'B'),
       ],
     );
-    expect(plan.warnings).toEqual([
+    expect(plan.warnings).toEqual([]);
+    expect(plan.blockers).toEqual([
       expect.stringContaining('same slug (bären)'),
     ]);
+  });
+});
+
+describe('planKontorCategories: blockers', () => {
+  it('blocks a sync past the category limit', () => {
+    const many = Array.from({ length: CATEGORY_MAX }, (_, i) =>
+      k(`K${i}`, `Category ${i}`),
+    );
+    expect(planKontorCategories(many, []).blockers).toEqual([]);
+    expect(
+      planKontorCategories(many, [here('m', 'Mine', null)]).blockers,
+    ).toEqual([expect.stringContaining(`at most ${CATEGORY_MAX}`)]);
   });
 });
 

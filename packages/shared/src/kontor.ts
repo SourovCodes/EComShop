@@ -1,5 +1,6 @@
 // Syncing a shop's categories from Kontor (the CRM): what a sync would
 // change, as GET /shops/:shopId/kontor/categories shows it.
+import { z } from 'zod';
 
 /** A Kontor category, and what a sync would do with it here. */
 export type KontorCategoryPreview = {
@@ -55,8 +56,24 @@ export type KontorCategoryPlan = {
   };
   /** Things in Kontor's data a sync can't follow, said plainly. */
   warnings: string[];
+  /** What stops a sync until it is fixed here; empty when it can run. */
+  blockers: string[];
+};
+
+/** What POST /shops/:shopId/kontor/categories/sync did. */
+export type KontorCategorySyncResult = {
+  counts: KontorCategoryPlan['counts'];
+  warnings: string[];
 };
 
 export type KontorCategoryPreviewAnswer = KontorCategoryPlan & {
   kontorShopId: string;
+  /** What the plan would do, hashed: send it back to sync exactly that. */
+  fingerprint: string;
 };
+
+/** POST …/kontor/categories/sync: the preview's fingerprint. */
+export const kontorSyncInputSchema = z.object({
+  fingerprint: z.string().min(1).max(200),
+});
+export type KontorSyncInput = z.infer<typeof kontorSyncInputSchema>;
