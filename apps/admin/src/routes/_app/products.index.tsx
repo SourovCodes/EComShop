@@ -235,7 +235,9 @@ function ProductsPage() {
                 )}
               >
                 {item.label}
-                {stats && (
+                {/* All products' counts: left out while a manufacturer
+                    filter narrows the list, where they'd mislead. */}
+                {stats && !search.manufacturer && (
                   <span
                     className={cn(
                       'rounded-full px-1.5 text-xs tabular-nums',
@@ -307,13 +309,18 @@ function ProductsPage() {
               <Button
                 variant="ghost"
                 size="sm"
+                // In a view, only what narrows it goes; the view stays.
                 onClick={() =>
-                  update({
-                    q: undefined,
-                    status: undefined,
-                    issue: undefined,
-                    manufacturer: undefined,
-                  })
+                  update(
+                    view
+                      ? { q: undefined, manufacturer: undefined }
+                      : {
+                          q: undefined,
+                          status: undefined,
+                          issue: undefined,
+                          manufacturer: undefined,
+                        },
+                  )
                 }
               >
                 Clear filters

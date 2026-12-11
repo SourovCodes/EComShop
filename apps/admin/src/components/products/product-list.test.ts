@@ -11,6 +11,12 @@ describe('parseListSearch', () => {
       manufacturer: 'none',
     });
     expect(parseListSearch({ manufacturer: 'acme' })).toEqual({});
+    // Not a UUID the API takes (version and variant bits).
+    expect(
+      parseListSearch({
+        manufacturer: '00000000-0000-0000-0000-000000000001',
+      }),
+    ).toEqual({});
   });
 
   it('keeps known values and drops defaults and junk', () => {

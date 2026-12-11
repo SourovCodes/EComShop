@@ -93,6 +93,18 @@ describe('planKontorManufacturers', () => {
     expect(plan.counts).toMatchObject({ returned: 1, unchanged: 0, kept: 1 });
   });
 
+  it('counts one back under a new name once, as back', () => {
+    const plan = planKontorManufacturers(
+      [{ id: '5', name: 'New name' }],
+      [here('m1', '5', 'Old name', 1, false)],
+    );
+    expect(plan.manufacturers[0]).toMatchObject({
+      renamedFrom: 'Old name',
+      returned: true,
+    });
+    expect(plan.counts).toMatchObject({ returned: 1, renamed: 0 });
+  });
+
   it('warns about repeated ids, empty and long names', () => {
     const plan = planKontorManufacturers(
       [

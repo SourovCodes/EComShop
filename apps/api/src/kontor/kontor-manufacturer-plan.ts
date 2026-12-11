@@ -88,7 +88,11 @@ export function planKontorManufacturers(
 
   const counts = {
     new: manufacturers.filter((each) => !each.manufacturerId).length,
-    renamed: manufacturers.filter((each) => each.renamedFrom !== null).length,
+    // One back in Kontor under a new name counts once, as back (its row
+    // still shows the old name).
+    renamed: manufacturers.filter(
+      (each) => each.renamedFrom !== null && !each.returned,
+    ).length,
     returned: manufacturers.filter((each) => each.returned).length,
     unchanged: manufacturers.filter(
       (each) => each.manufacturerId && !each.renamedFrom && !each.returned,

@@ -11,8 +11,9 @@ import type { KontorClient, KontorManufacturer } from './kontor.client.js';
 
 // Needs a real PostgreSQL, like catalog.spec.ts; Kontor is a stand-in.
 // Manufacturers are one list for all, and this database may hold real ones
-// (the local dev database): the stand-in always sends those as they are,
-// so a sync only touches this file's own. Everything that writes
+// (the local dev database): the stand-in always sends every one of those,
+// so a sync never deletes them; the ones marked not in Kontor come back
+// that way, so they're marked again afterwards. Everything that writes
 // manufacturers is in this one file, so no other file races with it.
 const url = process.env.DATABASE_URL;
 const run = Math.random().toString(36).slice(2, 8);
@@ -25,6 +26,8 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
   let service: KontorManufacturersService;
   /** The real ones already here, sent by the stand-in as they are. */
   let existing: KontorManufacturer[] = [];
+  /** Real ones marked not in Kontor, to mark again afterwards. */
+  let realKept: string[] = [];
   let mine: KontorManufacturer[] = [];
   const productIds: string[] = [];
 
@@ -42,9 +45,11 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
       manufacturers: async () => [...existing, anchor, ...mine],
     } as unknown as KontorClient;
     service = new KontorManufacturersService(db, kontor);
-    existing = (await listManufacturers(db))
-      .filter((m) => m.inKontor && !m.kontorId.startsWith('test-'))
-      .map((m) => ({ id: m.kontorId, name: m.name }));
+    const real = (await listManufacturers(db)).filter(
+      (m) => !m.kontorId.startsWith('test-'),
+    );
+    existing = real.map((m) => ({ id: m.kontorId, name: m.name }));
+    realKept = real.filter((m) => !m.inKontor).map((m) => m.id);
   });
 
   afterAll(async () => {
@@ -54,6 +59,12 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
     await db
       .delete(manufacturers)
       .where(like(manufacturers.kontorId, `test-${run}-%`));
+    if (realKept.length) {
+      await db
+        .update(manufacturers)
+        .set({ inKontor: false })
+        .where(inArray(manufacturers.id, realKept));
+    }
     await pool.end();
   });
 
@@ -134,7 +145,7 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
     // Kontor has it again, renamed.
     mine = [{ id: kontorId(1), name: 'Test Alpha 2' }];
     const back = await sync();
-    expect(back.result.counts).toMatchObject({ returned: 1, renamed: 1 });
+    expect(back.result.counts).toMatchObject({ returned: 1, renamed: 0 });
     expect((await mineHere())[0]).toEqual({
       ...alpha,
       name: 'Test Alpha 2',

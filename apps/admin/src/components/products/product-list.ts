@@ -10,6 +10,7 @@ import {
   type ProductListItem,
   type ProductSort,
   type ProductStatus,
+  productListQuerySchema,
 } from '@ecomshop/shared';
 
 export type Status = ProductStatus;
@@ -26,7 +27,11 @@ export type ListSearch = {
   manufacturer?: string;
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The API's own check, so a filter it would refuse (400) is dropped. */
+function manufacturerFilter(value: unknown): string | undefined {
+  const parsed = productListQuerySchema.shape.manufacturer.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
 
 let lastSearch: ListSearch = {};
 
@@ -65,9 +70,8 @@ export function parseListSearch(search: Record<string, unknown>): ListSearch {
     ...(issue && issue !== 'none' ? { issue } : {}),
     ...(sort && sort !== 'name' ? { sort } : {}),
     ...(search.dir === 'desc' ? { dir: 'desc' as const } : {}),
-    ...(search.manufacturer === 'none' ||
-    (typeof search.manufacturer === 'string' && UUID.test(search.manufacturer))
-      ? { manufacturer: (search.manufacturer as string).toLowerCase() }
+    ...(manufacturerFilter(search.manufacturer)
+      ? { manufacturer: manufacturerFilter(search.manufacturer) }
       : {}),
   };
 }
