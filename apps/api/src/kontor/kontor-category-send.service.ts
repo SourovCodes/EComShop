@@ -66,7 +66,7 @@ export class KontorCategorySendService {
   async send(shopId: string, fingerprint: string): Promise<KontorSendResult> {
     if (!this.kontor.canWrite()) {
       throw new ForbiddenException(
-        'Writing to Kontor is turned off here: only the live API (production) may',
+        'Writing to Kontor is turned off here: only the live API may (NODE_ENV=production and KONTOR_WRITES=on)',
       );
     }
     const shop = await this.shop(this.db, shopId);

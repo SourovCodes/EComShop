@@ -180,8 +180,8 @@ function Plan({
 
       {!plan.canSend && (
         <p className="text-sm text-muted-foreground">
-          Sending is turned off here: only the live admin writes to Kontor. This
-          preview reads Kontor as it is.
+          Sending is turned off here: only the live admin writes to Kontor (with
+          KONTOR_WRITES=on). This preview reads Kontor as it is.
         </p>
       )}
       {locked && changes > 0 && (

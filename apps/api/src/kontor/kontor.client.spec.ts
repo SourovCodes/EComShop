@@ -245,7 +245,11 @@ describe('KontorClient.products', () => {
 
 describe('KontorClient.replaceCategories', () => {
   const tree = [{ katid: 'K1', katidparent: '', katname: 'Top' }];
-  const live = { KONTOR_API_KEY: 'key', NODE_ENV: 'production' };
+  const live = {
+    KONTOR_API_KEY: 'key',
+    NODE_ENV: 'production',
+    KONTOR_WRITES: 'on',
+  };
 
   it('replaces the shop’s tree through the upsert API', async () => {
     const fetch = answer(200, {
@@ -263,12 +267,18 @@ describe('KontorClient.replaceCategories', () => {
     });
   });
 
-  it('never writes outside production', async () => {
+  it('never writes without production and KONTOR_WRITES=on', async () => {
     const fetch = vi.fn<Fetch>();
     vi.stubGlobal('fetch', fetch);
-    for (const NODE_ENV of [undefined, 'development', 'test']) {
-      const env: Record<string, string> = { KONTOR_API_KEY: 'key' };
-      if (NODE_ENV) env.NODE_ENV = NODE_ENV;
+    const envs: Record<string, string>[] = [
+      { KONTOR_API_KEY: 'key' },
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'development', KONTOR_WRITES: 'on' },
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'test', KONTOR_WRITES: 'on' },
+      // A local Docker run: production, but the switch isn't set.
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'production' },
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'production', KONTOR_WRITES: 'yes' },
+    ];
+    for (const env of envs) {
       expect(client(env).canWrite()).toBe(false);
       await expect(
         client(env).replaceCategories('shop-1', tree),

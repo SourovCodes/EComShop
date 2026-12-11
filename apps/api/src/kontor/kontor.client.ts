@@ -165,15 +165,22 @@ export class KontorClient {
     });
   }
 
-  /** Whether this API may write to Kontor: only in production. */
+  /**
+   * Whether this API may write to Kontor: only in production, and only
+   * with KONTOR_WRITES=on, which only the live server sets (FlyWP's
+   * Environment page), so a local Docker run with the real key can't.
+   */
   canWrite(): boolean {
-    return this.config.get<string>('NODE_ENV') === 'production';
+    return (
+      this.config.get<string>('NODE_ENV') === 'production' &&
+      this.config.get<string>('KONTOR_WRITES') === 'on'
+    );
   }
 
   /**
    * Replaces a Kontor shop's whole category tree with `tree`
    * (`overwrite_all`): every category not in it is deleted in Kontor.
-   * Refused outside production (403), and for an empty tree (it would
+   * Refused unless `canWrite()` (403), and for an empty tree (it would
    * delete them all), before Kontor is called.
    */
   async replaceCategories(
@@ -182,7 +189,7 @@ export class KontorClient {
   ): Promise<void> {
     if (!this.canWrite()) {
       throw new ForbiddenException(
-        'Writing to Kontor is turned off here: only the live API (production) may',
+        'Writing to Kontor is turned off here: only the live API may (NODE_ENV=production and KONTOR_WRITES=on)',
       );
     }
     if (tree.length === 0) {

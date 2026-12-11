@@ -44,6 +44,9 @@ services:
       KONTOR_IMAGES_URL: ${KONTOR_IMAGES_URL:-https://daten.3ag.ch/images/}
       # Sent as Kontor's meta.userId when writing (required, not checked).
       KONTOR_USER_ID: ${KONTOR_USER_ID:-ecomshop}
+      # 'on' lets Send to Kontor write to Kontor. Set it only on FlyWP's
+      # Environment page; no default, so a local Docker run can't write.
+      KONTOR_WRITES: ${KONTOR_WRITES:-}
     expose:
       - '4000'
     depends_on:
