@@ -133,9 +133,10 @@ export class KontorClient {
 
 /**
  * The key as its UTF-8 bytes, one character per byte. Kontor's keys may
- * have characters that aren't ASCII ("ß"); fetch sends each character as
- * one byte (Latin-1), which Kontor answers with an empty 400, while curl
- * sends UTF-8. This makes fetch send the UTF-8 bytes too.
+ * have characters that aren't ASCII ("ß"). fetch sends a character up to
+ * U+00FF as one byte (Latin-1), which Kontor answers with an empty 400,
+ * and throws on any character above it (e.g. "€"); curl sends UTF-8.
+ * This makes fetch send the UTF-8 bytes too, for both.
  */
 export function asUtf8Bytes(text: string): string {
   return Buffer.from(text, 'utf8').toString('latin1');

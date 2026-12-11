@@ -42,11 +42,12 @@ describe('KontorClient.categories', () => {
   it('sends a key with characters that aren’t ASCII as UTF-8, like curl', async () => {
     const fetch = answer(200, { success: true, data: [] });
     vi.stubGlobal('fetch', fetch);
-    await client({ KONTOR_API_KEY: 'k!ß=?%5a' }).categories('s');
+    // ß: once sent as one wrong byte; €: once made fetch throw.
+    await client({ KONTOR_API_KEY: 'k!ß=?%5a€' }).categories('s');
     const [, init] = fetch.mock.calls[0] as [string, RequestInit];
     const sent = (init.headers as Record<string, string>)['x-api-key'];
     expect(Buffer.from(sent, 'latin1')).toEqual(
-      Buffer.from('k!ß=?%5a', 'utf8'),
+      Buffer.from('k!ß=?%5a€', 'utf8'),
     );
   });
 
