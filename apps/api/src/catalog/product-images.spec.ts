@@ -17,6 +17,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import sharp from 'sharp';
 import { productImages, products } from '../db/schema.js';
+import { limiter } from './limiter.js';
 import { ProductImagesService } from './product-images.service.js';
 import { ProductsService } from './products.service.js';
 
@@ -244,6 +245,54 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
     const byId = new Map(page.items.map((item) => [item.id, item]));
     expect(byId.get(product.id)?.thumbnailUrl).toBe(first.thumbnailUrl);
     expect(byId.get(bare.id)?.thumbnailUrl).toBeNull();
+  });
+
+  it('Kontor images: each step has its own limit, and a waiting upload holds up no download', async () => {
+    const product = await newProduct();
+    const file = await picture(40, 40, 'jpeg');
+    let loading = 0;
+    let mostLoading = 0;
+    let loaded = 0;
+    let uploading = 0;
+    let mostUploading = 0;
+    let allLoaded!: () => void;
+    const everyDownloadDone = new Promise<void>((resolve) => {
+      allLoaded = resolve;
+    });
+    const put = disk.put.bind(disk);
+    // Uploads wait until every file is downloaded: if an upload kept its
+    // download's place, the downloads after it could never start.
+    const spy = vi.spyOn(disk, 'put').mockImplementation(async (...args) => {
+      uploading++;
+      mostUploading = Math.max(mostUploading, uploading);
+      try {
+        await everyDownloadDone;
+        return await put(...args);
+      } finally {
+        uploading--;
+      }
+    });
+    try {
+      const result = await images.syncFromKontor(
+        product.id,
+        ['a.jpg', 'b.jpg', 'c.jpg'],
+        async () => {
+          loading++;
+          mostLoading = Math.max(mostLoading, loading);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          loading--;
+          if (++loaded === 3) allLoaded();
+          return file;
+        },
+        { image: limiter(3), download: limiter(1), upload: limiter(1) },
+      );
+      expect(result.added).toBe(3);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(mostLoading).toBe(1);
+    // One image's upload at a time: its original and thumbnail together.
+    expect(mostUploading).toBe(2);
   });
 
   it('Kontor images: a failed upload leaves no half-stored files', async () => {

@@ -18,7 +18,7 @@ import {
 } from '../db/schema.js';
 import type { KontorManufacturersService } from './kontor-manufacturers.service.js';
 import {
-  IMAGES_AT_ONCE,
+  DOWNLOADS_AT_ONCE,
   KontorProductSyncService,
   SERVER_DOWN_AFTER,
 } from './kontor-product-sync.service.js';
@@ -435,7 +435,7 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       expect(result.status).toBe('done');
       // Given up after 20 in a row; the others already under way finish.
       expect(imagesAsked.length - asked).toBeLessThanOrEqual(
-        SERVER_DOWN_AFTER + IMAGES_AT_ONCE - 1,
+        SERVER_DOWN_AFTER + DOWNLOADS_AT_ONCE - 1,
       );
       expect(
         result.problems.some((p) => p.includes('stopped serving images')),
@@ -526,7 +526,7 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
     try {
       const result = await syncNow('changes');
       expect(imagesAsked.length - asked).toBeLessThanOrEqual(
-        SERVER_DOWN_AFTER + IMAGES_AT_ONCE - 1,
+        SERVER_DOWN_AFTER + DOWNLOADS_AT_ONCE - 1,
       );
       expect(
         result.problems.some(

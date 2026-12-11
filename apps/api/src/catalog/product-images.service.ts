@@ -16,6 +16,7 @@ import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { productImages, products, type ProductImageRow } from '../db/schema.js';
 import { prepareImage, type PreparedImage } from './image-processing.js';
+import { unlimited, type Slot } from './limiter.js';
 import { fromKontor } from './products.service.js';
 
 /** Keys are unique per upload, so their files never change. */
@@ -213,10 +214,14 @@ export class ProductImagesService {
     files: string[],
     load: (file: string) => Promise<Buffer>,
     /**
-     * Runs one file's whole download, processing and upload: the caller
-     * limits how many are in flight (and so in memory) at once.
+     * How many at once, over every product the caller syncs: `image` runs
+     * one file's whole download, processing and upload (and so bounds how
+     * many are in memory), `download` its download, `upload` its two
+     * uploads. Processing has its own limit (`prepareImage`'s background
+     * queue). Each step frees its place as soon as it's done, so a slow
+     * upload doesn't hold up downloads.
      */
-    slot: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
+    limits: Partial<Record<'image' | 'download' | 'upload', Slot>> = {},
   ): Promise<{
     added: number;
     removed: number;
@@ -224,6 +229,11 @@ export class ProductImagesService {
     /** The files that couldn't be taken, with why. */
     failed: Array<{ file: string; error: unknown }>;
   }> {
+    const {
+      image = unlimited,
+      download = unlimited,
+      upload = unlimited,
+    } = limits;
     const wanted = [...new Set(files)].slice(0, PRODUCT_IMAGE_MAX);
     const current = await this.db
       .select()
@@ -240,21 +250,22 @@ export class ProductImagesService {
       thumbnailKey: string;
       image: PreparedImage;
     }> = [];
-    // Each in its own `slot` (as many at once as the caller allows);
+    // Each as the caller's `limits` allow;
     // results are kept in Kontor's order.
     const results = await Promise.all(
       wanted
         .filter((name) => !have.has(name))
         .map((file) =>
-          slot(async () => {
+          image(async () => {
             try {
-              const image = await prepareImage(await load(file), {
-                background: true,
-              });
+              const image = await prepareImage(
+                await download(() => load(file)),
+                { background: true },
+              );
               const id = crypto.randomUUID();
               const key = `products/${productId}/${id}.${image.extension}`;
               const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
-              await this.putBoth(key, thumbnailKey, image);
+              await upload(() => this.putBoth(key, thumbnailKey, image));
               return { ok: true as const, file, id, key, thumbnailKey, image };
             } catch (error) {
               return { ok: false as const, file, error };
