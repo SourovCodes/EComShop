@@ -49,6 +49,7 @@ import {
   kontorSyncEnded,
   kontorSyncRunsQuery,
   saveKontorSettings,
+  serverNow,
   startKontorSync,
   stopKontorSync,
 } from '@/lib/kontor-sync';
@@ -197,7 +198,7 @@ function Progress({
   onStop: () => void;
   stopping: boolean;
 }) {
-  const now = useNow();
+  const now = useServerNow();
   const share = run.total > 0 ? Math.min(1, run.done / run.total) : null;
   const waiting = run.stepStartedAt
     ? `waiting for Kontor, ${duration(run.stepStartedAt, now)}`
@@ -304,11 +305,11 @@ function ImageRate({ run, now }: { run: KontorSyncRun; now: string }) {
   );
 }
 
-/** The time now, as text, renewed every second. */
-function useNow(): string {
-  const [now, setNow] = useState(() => new Date().toISOString());
+/** The API's time now, as text, renewed every second. */
+function useServerNow(): string {
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date().toISOString()), 1000);
+    const timer = setInterval(() => setNow(serverNow()), 1000);
     return () => clearInterval(timer);
   }, []);
   return now;

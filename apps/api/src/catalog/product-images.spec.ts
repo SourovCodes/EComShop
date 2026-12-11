@@ -245,4 +245,38 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
     expect(byId.get(product.id)?.thumbnailUrl).toBe(first.thumbnailUrl);
     expect(byId.get(bare.id)?.thumbnailUrl).toBeNull();
   });
+
+  it('Kontor images: a failed upload leaves no half-stored files', async () => {
+    const product = await newProduct();
+    const file = await picture(40, 40, 'jpeg');
+    const put = disk.put.bind(disk);
+    const spy = vi
+      .spyOn(disk, 'put')
+      .mockImplementation((key, ...rest) =>
+        key.endsWith('-thumb.webp')
+          ? Promise.reject(new Error('storage down'))
+          : put(key, ...rest),
+      );
+    try {
+      const result = await images.syncFromKontor(
+        product.id,
+        ['a.jpg', 'b.jpg'],
+        async () => file,
+      );
+      expect(result.added).toBe(0);
+      expect(result.failed.map((each) => each.file)).toEqual([
+        'a.jpg',
+        'b.jpg',
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+    const left = [];
+    for await (const entry of disk.listAll({
+      prefix: `products/${product.id}/`,
+    })) {
+      left.push(entry);
+    }
+    expect(left).toEqual([]);
+  });
 });

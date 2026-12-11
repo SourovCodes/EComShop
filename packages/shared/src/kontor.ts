@@ -209,6 +209,11 @@ export type KontorSyncRun = {
   problems: string[];
   /** Why it failed. */
   error: string | null;
+  /**
+   * The API's clock when it sent this: the admin counts times from the
+   * server's clock, not the browser's, which may differ.
+   */
+  serverTime: string;
   startedAt: string;
   finishedAt: string | null;
 };

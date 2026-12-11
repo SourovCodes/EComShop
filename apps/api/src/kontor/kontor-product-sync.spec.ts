@@ -17,7 +17,11 @@ import {
   shops,
 } from '../db/schema.js';
 import type { KontorManufacturersService } from './kontor-manufacturers.service.js';
-import { KontorProductSyncService } from './kontor-product-sync.service.js';
+import {
+  IMAGES_AT_ONCE,
+  KontorProductSyncService,
+  SERVER_DOWN_AFTER,
+} from './kontor-product-sync.service.js';
 import type {
   KontorClient,
   KontorProduct,
@@ -54,6 +58,8 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
   let unreachable = new Set<string>();
   /** Image files the stand-in image server answers 404 for. */
   let missing = new Set<string>();
+  /** When set, the stand-in image server refuses every file with 415. */
+  let refusing = false;
 
   const article = (n: number, over: Partial<KontorProduct> = {}) => ({
     sku: sku(n),
@@ -158,6 +164,7 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
         imagesAsked.push(String(input));
         const file = decodeURIComponent(String(input).split('/').pop()!);
         if (unreachable.has(file)) throw new TypeError('fetch failed');
+        if (refusing) return new Response('blocked', { status: 415 });
         if (missing.has(file)) return new Response(null, { status: 404 });
         return new Response(new Uint8Array(png), {
           headers: { 'content-type': 'image/png' },
@@ -292,6 +299,39 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
     ]);
   });
 
+  it('shows which shop type it reads, and that it waits for Kontor', async (context) => {
+    if (realKontorProducts > 0) context.skip();
+    delay = 300;
+    kontor = { B2C: [article(7, { updatedAt: '2099-01-08T00:00:00' })] };
+    const started = await service.start('changes', 'manual');
+    try {
+      // Kontor's first page is being awaited.
+      let run = await service.current();
+      for (let i = 0; i < 50 && run?.phase !== 'reading'; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        run = await service.current();
+      }
+      expect(run).toMatchObject({
+        phase: 'reading',
+        detail: 'B2C (1 of 3)',
+        done: 0,
+      });
+      expect(run!.stepStartedAt).not.toBeNull();
+      expect(run!.phaseStartedAt).not.toBeNull();
+      // Its page arrived: done of Kontor's total, then the next type.
+      for (let i = 0; i < 50 && run?.detail !== 'B2B (2 of 3)'; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        run = await service.current();
+      }
+      expect(run).toMatchObject({ detail: 'B2B (2 of 3)', done: 0, total: 0 });
+    } finally {
+      await service.stop();
+      await service.idle();
+      delay = 0;
+      await db.delete(kontorSyncRuns).where(eq(kontorSyncRuns.id, started.id));
+    }
+  });
+
   it('runs one sync at a time, and stops when asked', async (context) => {
     if (realKontorProducts > 0) context.skip();
     delay = 300;
@@ -393,11 +433,13 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
     try {
       const result = await syncNow('changes');
       expect(result.status).toBe('done');
-      // Given up after 20 in a row (a few more were already under way).
-      expect(imagesAsked.length - asked).toBeLessThan(25);
-      expect(result.problems.some((p) => p.includes('stopped answering'))).toBe(
-        true,
+      // Given up after 20 in a row; the others already under way finish.
+      expect(imagesAsked.length - asked).toBeLessThanOrEqual(
+        SERVER_DOWN_AFTER + IMAGES_AT_ONCE - 1,
       );
+      expect(
+        result.problems.some((p) => p.includes('stopped serving images')),
+      ).toBe(true);
     } finally {
       unreachable = new Set();
     }
@@ -471,5 +513,32 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       .from(kontorSyncRuns)
       .where(eq(kontorSyncRuns.id, started.id));
     expect(row.status).toBe('interrupted');
+  });
+
+  it('stops the image step when the image server refuses every file', async (context) => {
+    if (realKontorProducts > 0) context.skip();
+    const numbers = Array.from({ length: 30 }, (_, i) => 200 + i);
+    kontor = {
+      B2C: numbers.map((n) => article(n, { updatedAt: '2099-01-09T00:00:00' })),
+    };
+    refusing = true;
+    const asked = imagesAsked.length;
+    try {
+      const result = await syncNow('changes');
+      expect(imagesAsked.length - asked).toBeLessThanOrEqual(
+        SERVER_DOWN_AFTER + IMAGES_AT_ONCE - 1,
+      );
+      expect(
+        result.problems.some(
+          (p) => p.includes('stopped serving images') && p.includes('HTTP 415'),
+        ),
+      ).toBe(true);
+    } finally {
+      refusing = false;
+    }
+    // Not skipped for good: fetched once the server serves again.
+    kontor = {};
+    const next = await syncNow('changes');
+    expect(next.counts.imagesAdded).toBeGreaterThanOrEqual(30);
   });
 });
