@@ -32,6 +32,7 @@
         "MEDIA_URL",
         "MEDIA_ROOT",
         "KONTOR_API_KEY",
+        "KONTOR_API_KEY_BASE64",
         "KONTOR_API_URL"
       ]
     },

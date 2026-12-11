@@ -48,6 +48,30 @@ describe('KontorClient.categories', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('decodes KONTOR_API_KEY_BASE64, which wins over KONTOR_API_KEY', async () => {
+    const fetch = answer(200, { success: true, data: [] });
+    vi.stubGlobal('fetch', fetch);
+    await client({
+      KONTOR_API_KEY: 'plain',
+      KONTOR_API_KEY_BASE64: Buffer.from('k!ß=?%5a', 'utf8').toString('base64'),
+    }).categories('s');
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    const sent = (init.headers as Record<string, string>)['x-api-key'];
+    expect(Buffer.from(sent, 'latin1').toString('utf8')).toBe('k!ß=?%5a');
+  });
+
+  it.each([
+    ['not base64!', 'isn’t base64'],
+    [Buffer.from([0xff, 0xfe, 0x41]).toString('base64'), 'doesn’t decode'],
+  ])('refuses a bad KONTOR_API_KEY_BASE64 (%s)', async (encoded, message) => {
+    const fetch = vi.fn<Fetch>();
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      client({ KONTOR_API_KEY_BASE64: encoded }).categories('s'),
+    ).rejects.toThrow(message);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('says when the key didn’t read as UTF-8', async () => {
     const fetch = vi.fn<Fetch>();
     vi.stubGlobal('fetch', fetch);
