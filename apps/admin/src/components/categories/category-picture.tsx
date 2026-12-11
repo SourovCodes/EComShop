@@ -1,5 +1,6 @@
 import {
   PRODUCT_IMAGE_MAX_BYTES,
+  PRODUCT_IMAGE_SVG_MAX_BYTES,
   PRODUCT_IMAGE_UPLOAD_TYPES,
   type CategoryImage,
 } from '@ecomshop/shared';
@@ -189,6 +190,12 @@ function refusal(file: File): string | undefined {
   }
   if (file.size > PRODUCT_IMAGE_MAX_BYTES) {
     return `Larger than ${MAX_MB} MB (${formatBytes(file.size)})`;
+  }
+  if (
+    file.type === 'image/svg+xml' &&
+    file.size > PRODUCT_IMAGE_SVG_MAX_BYTES
+  ) {
+    return `SVG larger than ${PRODUCT_IMAGE_SVG_MAX_BYTES / 1024 / 1024} MB (${formatBytes(file.size)})`;
   }
   return undefined;
 }

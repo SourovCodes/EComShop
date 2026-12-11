@@ -22,6 +22,13 @@ export const PRODUCT_IMAGE_MAX_PIXELS = 100_000_000;
 export const PRODUCT_IMAGE_DECODE_MAX_PIXELS = 500_000_000;
 /** An SVG is turned into a PNG this many pixels on its longer side. */
 export const PRODUCT_IMAGE_SVG_SIZE = 2000;
+/**
+ * The largest SVG, in bytes (2 MB): it's a drawing, and drawing a big one
+ * takes the server's memory and time however small the picture.
+ */
+export const PRODUCT_IMAGE_SVG_MAX_BYTES = 2 * 1024 * 1024;
+/** How long drawing an SVG may take, in seconds, before it's refused. */
+export const PRODUCT_IMAGE_SVG_TIMEOUT_SECONDS = 10;
 /** What is stored (an upload's own type; an SVG becomes a PNG). */
 export const PRODUCT_IMAGE_TYPES = [
   'image/jpeg',

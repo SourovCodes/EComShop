@@ -5,8 +5,11 @@ import {
 } from '@nestjs/common';
 import {
   PRODUCT_IMAGE_DECODE_MAX_PIXELS,
+  PRODUCT_IMAGE_MAX_BYTES,
   PRODUCT_IMAGE_MAX_PIXELS,
+  PRODUCT_IMAGE_SVG_MAX_BYTES,
   PRODUCT_IMAGE_SVG_SIZE,
+  PRODUCT_IMAGE_SVG_TIMEOUT_SECONDS,
   PRODUCT_THUMBNAIL_SIZE,
   type ProductImageType,
 } from '@ecomshop/shared';
@@ -179,9 +182,13 @@ async function thumbnail(file: Buffer, refuse: () => Error): Promise<Buffer> {
 /**
  * Scales an image with more than PRODUCT_IMAGE_MAX_PIXELS down to just
  * fit, same shape, turned as the photo says, saved again in its own format
- * at high quality. Its colour profile stays; other metadata goes, as with
- * every upload. libvips shrinks while it reads (a JPEG even while it
- * decodes), so this stays small in memory.
+ * at high quality: a palette PNG stays a palette PNG, a JPEG or WebP over
+ * PRODUCT_IMAGE_MAX_BYTES is saved again at a lower quality, and one still
+ * over is refused (413). Its colour profile stays (CMYK is turned into
+ * sRGB, which browsers show right); other metadata goes, as with every
+ * upload. libvips shrinks while it reads (a JPEG even while it decodes),
+ * and turns the photo after shrinking: measured on 400 MP JPEGs, 24 to 56
+ * MB at its peak whatever the orientation, about 3 s.
  */
 async function shrink(
   file: Buffer,
@@ -191,8 +198,7 @@ async function shrink(
   const format = metadata.format as keyof typeof FORMATS;
   const { width, height } = metadata.autoOrient;
   const scale = Math.sqrt(PRODUCT_IMAGE_MAX_PIXELS / (width * height));
-  let output: { data: Buffer; info: OutputInfo };
-  try {
+  const resize = () => {
     const resized = sharp(file, {
       limitInputPixels: PRODUCT_IMAGE_DECODE_MAX_PIXELS,
       sequentialRead: true,
@@ -200,17 +206,32 @@ async function shrink(
       .rotate()
       .resize(Math.floor(width * scale), Math.floor(height * scale), {
         fit: 'inside',
-      })
-      .keepIccProfile();
-    output = await (
-      format === 'jpeg'
-        ? resized.jpeg({ quality: 90 })
-        : format === 'png'
-          ? resized.png()
-          : resized.webp({ quality: 90 })
-    ).toBuffer({ resolveWithObject: true });
+      });
+    return metadata.space === 'cmyk'
+      ? resized.toColourspace('srgb')
+      : resized.keepIccProfile();
+  };
+  const save = (quality: number) => {
+    if (format === 'png') {
+      return resize().png({ palette: metadata.isPalette === true });
+    }
+    return format === 'jpeg'
+      ? resize().jpeg({ quality })
+      : resize().webp({ quality });
+  };
+  let output: { data: Buffer; info: OutputInfo } | undefined;
+  try {
+    for (const quality of format === 'png' ? [100] : [90, 75]) {
+      output = await save(quality).toBuffer({ resolveWithObject: true });
+      if (output.data.length <= PRODUCT_IMAGE_MAX_BYTES) break;
+    }
   } catch {
     throw refuse();
+  }
+  if (!output || output.data.length > PRODUCT_IMAGE_MAX_BYTES) {
+    throw new PayloadTooLargeException(
+      `Scaled down to ${PRODUCT_IMAGE_MAX_PIXELS / 1_000_000} million pixels, it's still over ${PRODUCT_IMAGE_MAX_BYTES / 1024 / 1024} MB`,
+    );
   }
   return {
     ...FORMATS[format],
@@ -224,13 +245,21 @@ async function shrink(
 /**
  * Renders an SVG as a PNG, PRODUCT_IMAGE_SVG_SIZE pixels on its longer
  * side (transparency kept). librsvg reads nothing outside the file: an
- * SVG from a buffer has no folder to load linked files from.
+ * SVG from a buffer has no folder to load linked files from, and it never
+ * fetches web addresses (tested). A drawing costs what it draws, not what
+ * it shows, so SVGs over PRODUCT_IMAGE_SVG_MAX_BYTES are refused (413) and
+ * one taking over PRODUCT_IMAGE_SVG_TIMEOUT_SECONDS to draw too (415).
  */
 async function fromSvg(
   file: Buffer,
   metadata: Metadata,
   refuse: () => Error,
 ): Promise<PreparedImage> {
+  if (file.length > PRODUCT_IMAGE_SVG_MAX_BYTES) {
+    throw new PayloadTooLargeException(
+      `SVG images can be up to ${PRODUCT_IMAGE_SVG_MAX_BYTES / 1024 / 1024} MB`,
+    );
+  }
   // sharp sizes an SVG at 72 dpi: render at the density that makes the
   // longer side the size wanted, so it's drawn sharp, not scaled up.
   const longer = Math.max(metadata.width || 1, metadata.height || 1);
@@ -246,8 +275,14 @@ async function fromSvg(
     })
       .resize(PRODUCT_IMAGE_SVG_SIZE, PRODUCT_IMAGE_SVG_SIZE, { fit: 'inside' })
       .png()
+      .timeout({ seconds: PRODUCT_IMAGE_SVG_TIMEOUT_SECONDS })
       .toBuffer({ resolveWithObject: true });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && /timeout/i.test(error.message)) {
+      throw new UnsupportedMediaTypeException(
+        `This SVG takes over ${PRODUCT_IMAGE_SVG_TIMEOUT_SECONDS} s to draw`,
+      );
+    }
     throw refuse();
   }
   return {

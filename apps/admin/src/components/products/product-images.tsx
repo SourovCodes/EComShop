@@ -20,6 +20,7 @@ import {
   PRODUCT_IMAGE_ALT_MAX,
   PRODUCT_IMAGE_MAX,
   PRODUCT_IMAGE_MAX_BYTES,
+  PRODUCT_IMAGE_SVG_MAX_BYTES,
   PRODUCT_IMAGE_UPLOAD_TYPES,
   type ProductImage,
 } from '@ecomshop/shared';
@@ -364,6 +365,12 @@ function refusal(file: File, room: number): string | undefined {
   }
   if (file.size > PRODUCT_IMAGE_MAX_BYTES) {
     return `Larger than ${MAX_MB} MB (${formatBytes(file.size)})`;
+  }
+  if (
+    file.type === 'image/svg+xml' &&
+    file.size > PRODUCT_IMAGE_SVG_MAX_BYTES
+  ) {
+    return `SVG larger than ${PRODUCT_IMAGE_SVG_MAX_BYTES / 1024 / 1024} MB (${formatBytes(file.size)})`;
   }
   if (room <= 0) return `A product can have up to ${PRODUCT_IMAGE_MAX} images`;
   return undefined;
