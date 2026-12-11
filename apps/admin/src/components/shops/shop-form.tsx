@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { KontorShopPicker } from '@/components/shops/kontor-shop-picker';
 import { lastShopListSearch } from '@/components/shops/shop-list';
 import { saveShop } from '@/lib/catalog';
 import {
@@ -216,25 +217,20 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 return (
                   <Field data-invalid={errors.length > 0}>
                     <FieldLabel htmlFor={field.name}>
-                      Kontor shop ID{' '}
+                      Kontor shop{' '}
                       <span className="font-normal text-muted-foreground">
                         (optional)
                       </span>
                     </FieldLabel>
-                    <Input
+                    <KontorShopPicker
                       id={field.name}
-                      className="font-mono"
-                      autoComplete="off"
-                      spellCheck={false}
                       value={field.state.value ?? ''}
-                      onChange={(event) =>
-                        field.handleChange(event.target.value)
-                      }
+                      onChange={(next) => field.handleChange(next)}
                       onBlur={field.handleBlur}
-                      aria-invalid={errors.length > 0}
+                      invalid={errors.length > 0}
                     />
                     <FieldDescription>
-                      The shop’s ID in Kontor, to sync its categories from.
+                      The shop in Kontor (the CRM), to sync its categories from.
                       Leave it empty if the shop isn’t in Kontor.
                     </FieldDescription>
                     <FieldError errors={errors} />

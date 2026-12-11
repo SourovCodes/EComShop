@@ -15,6 +15,7 @@ import { errorMessage } from '@/components/forms/save-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { KontorShopName } from '@/components/shops/kontor-shop-name';
 import { kontorPreviewQuery, syncFromKontor } from '@/lib/categories';
 import { formatQuantity } from '@/lib/format';
 
@@ -140,8 +141,7 @@ function Plan({
         <div className="text-sm">
           <p>
             {formatQuantity(plan.categories.length, 'category', 'categories')}{' '}
-            in Kontor (shop{' '}
-            <span className="font-mono text-xs">{plan.kontorShopId}</span>).
+            in Kontor shop <KontorShopName id={plan.kontorShopId} />.
           </p>
           <p className="text-muted-foreground">
             {changes === 0

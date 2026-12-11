@@ -77,3 +77,13 @@ export const kontorSyncInputSchema = z.object({
   fingerprint: z.string().min(1).max(200),
 });
 export type KontorSyncInput = z.infer<typeof kontorSyncInputSchema>;
+
+/** A shop in Kontor: its ID (a shop's `kontorShopId`) and name. */
+export type KontorShop = { id: string; name: string };
+
+/**
+ * GET /kontor/shops: Kontor's shops by name. The API keeps the list for an
+ * hour (`fetchedAt`: when it was read from Kontor); `?refresh=true` reads it
+ * again.
+ */
+export type KontorShopList = { shops: KontorShop[]; fetchedAt: string };
