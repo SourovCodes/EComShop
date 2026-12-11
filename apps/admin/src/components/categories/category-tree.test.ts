@@ -7,7 +7,9 @@ import {
   findNode,
   flatten,
   moveCategory,
+  lastCategoryShop,
   parseCategorySearch,
+  rememberCategoryShop,
   placementOf,
   projectDrop,
   selfAndBelow,
@@ -83,6 +85,45 @@ describe('parseCategorySearch', () => {
     expect(parseCategorySearch({ shop: shopId })).toEqual({ shop: shopId });
     expect(parseCategorySearch({ shop: 'nope' })).toEqual({});
     expect(parseCategorySearch({ shop: 3 })).toEqual({});
+  });
+});
+
+describe('the last shop shown', () => {
+  function memoryStorage(): Storage {
+    const items = new Map<string, string>();
+    return {
+      get length() {
+        return items.size;
+      },
+      clear: () => items.clear(),
+      getItem: (key) => items.get(key) ?? null,
+      key: (index) => [...items.keys()][index] ?? null,
+      removeItem: (key) => void items.delete(key),
+      setItem: (key, value) => void items.set(key, value),
+    };
+  }
+
+  it('remembers a shop and forgets it', () => {
+    const storage = memoryStorage();
+    expect(lastCategoryShop(storage)).toBeUndefined();
+    rememberCategoryShop(shopId, storage);
+    expect(lastCategoryShop(storage)).toBe(shopId);
+    rememberCategoryShop(undefined, storage);
+    expect(lastCategoryShop(storage)).toBeUndefined();
+  });
+
+  it('ignores a stored value that is not a shop id', () => {
+    const storage = memoryStorage();
+    storage.setItem('ecomshop.categories.shop', 'nope');
+    expect(lastCategoryShop(storage)).toBeUndefined();
+  });
+
+  it('copes with storage that refuses writes', () => {
+    const storage = memoryStorage();
+    storage.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    expect(() => rememberCategoryShop(shopId, storage)).not.toThrow();
   });
 });
 

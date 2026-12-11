@@ -197,6 +197,39 @@ export function parseCategorySearch(
     : {};
 }
 
+const LAST_SHOP_KEY = 'ecomshop.categories.shop';
+
+/**
+ * The shop last shown on the categories page, kept in localStorage so the
+ * page opens on it again (also after the browser restarts). Undefined when
+ * none is kept, the value isn't a shop id or storage can't be read.
+ */
+export function lastCategoryShop(storage = safeStorage()): string | undefined {
+  const id = storage?.getItem(LAST_SHOP_KEY);
+  return id && UUID.test(id) ? id : undefined;
+}
+
+/** Keeps the shop shown; undefined forgets it (e.g. it no longer exists). */
+export function rememberCategoryShop(
+  id: string | undefined,
+  storage = safeStorage(),
+): void {
+  try {
+    if (id) storage?.setItem(LAST_SHOP_KEY, id);
+    else storage?.removeItem(LAST_SHOP_KEY);
+  } catch {
+    // Full or blocked storage: the page just opens on the first shop.
+  }
+}
+
+function safeStorage(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * What else a delete does: the categories under it go too, and products
  * stay, only taken out of them.
