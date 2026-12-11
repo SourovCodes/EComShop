@@ -349,52 +349,57 @@ export class CategoriesService {
     });
   }
 
-  /** Only an empty category: no subcategories and no products in it. */
+  /**
+   * Deletes the category with every category under it. Their products
+   * stay; they're only taken out of these categories.
+   */
   async remove(shopId: string, id: string): Promise<void> {
     try {
-      await this.removeEmpty(shopId, id);
+      await this.removeBranch(shopId, id);
     } catch (error) {
-      // A product put in it after the check below (linking doesn't wait
-      // for the shop's lock): the same answer as the check gives.
+      // A product put in one of them after the links were taken away
+      // (linking doesn't wait for the shop's lock).
       if (pgErrorCode(error) === FOREIGN_KEY_VIOLATION) {
-        throw new ConflictException('It has products in it now');
+        throw new ConflictException('A product was just put in it: try again');
       }
       throw error;
     }
   }
 
-  private async removeEmpty(shopId: string, id: string): Promise<void> {
+  private async removeBranch(shopId: string, id: string): Promise<void> {
     const removed = await this.db.transaction(async (tx) => {
       await this.lockShop(tx, shopId);
       const current = await this.findIn(tx, shopId, id, categoryNotFound);
-      const [{ children }] = await tx
-        .select({ children: count() })
-        .from(categories)
-        .where(eq(categories.parentId, id));
-      if (children > 0) {
-        throw new ConflictException(
-          `It has ${children} ${children === 1 ? 'subcategory' : 'subcategories'}: move or delete ${children === 1 ? 'it' : 'them'} first`,
-        );
-      }
-      const [{ linked }] = await tx
-        .select({ linked: count() })
-        .from(productCategories)
-        .where(eq(productCategories.categoryId, id));
-      if (linked > 0) {
-        throw new ConflictException(
-          `It has ${linked} ${linked === 1 ? 'product' : 'products'} in it`,
-        );
-      }
-      // The row as deleted: its picture may have changed since it was read
-      // (picture changes lock the row, not the shop).
-      const [deleted] = await tx
+      // The category and everything under it (the shop's lock keeps the
+      // tree still meanwhile).
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        with recursive branch(id) as (
+          select ${id}::uuid
+          union all
+          select c.id from ${categories} c join branch b on c.parent_id = b.id
+        )
+        select id from branch`);
+      const ids = rows.map((row) => row.id);
+      await tx
+        .delete(productCategories)
+        .where(inArray(productCategories.categoryId, ids));
+      // The rows as deleted: a picture may have changed since the tree was
+      // read (picture changes lock the row, not the shop). Parent links
+      // are checked at the end of the statement.
+      const deleted = await tx
         .delete(categories)
-        .where(eq(categories.id, id))
+        .where(inArray(categories.id, ids))
         .returning();
       await this.closeGap(tx, current);
       return deleted;
     });
-    await this.deleteImageFiles(removed);
+    // Every picture's files in one request.
+    const keys = removed.flatMap((row) =>
+      [row.imageKey, row.imageThumbnailKey].filter(
+        (key): key is string => key !== null,
+      ),
+    );
+    if (keys.length > 0) await this.deleteFiles(keys);
   }
 
   private async all(db: Db | Tx, shopId: string): Promise<Category[]> {

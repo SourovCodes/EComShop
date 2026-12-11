@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   arrange,
   buildTree,
+  deleteEffects,
   findNode,
   flatten,
   moveCategory,
@@ -217,5 +218,46 @@ describe('dragging in the tree', () => {
         'B',
       ]);
     });
+  });
+});
+
+describe('deleteEffects', () => {
+  const tree = (list: Category[]) => buildTree(list);
+  const withProducts = (each: Category, productCount: number): Category => ({
+    ...each,
+    productCount,
+  });
+
+  it('says nothing more for an empty category', () => {
+    const lone = category('Lone', null, 0);
+    const nodes = tree([lone]);
+    expect(deleteEffects(nodes, findNode(nodes, lone.id)!)).toEqual([]);
+  });
+
+  it('names its products for a category with none under it', () => {
+    const one = withProducts(category('One', null, 0), 1);
+    const many = withProducts(category('Many', null, 1), 3);
+    const nodes = tree([one, many]);
+    expect(deleteEffects(nodes, findNode(nodes, one.id)!)).toEqual([
+      'Its 1 product stays, only taken out of it.',
+    ]);
+    expect(deleteEffects(nodes, findNode(nodes, many.id)!)).toEqual([
+      'Its 3 products stay, only taken out of it.',
+    ]);
+  });
+
+  it('counts every category under it, and products anywhere in them', () => {
+    const top = category('Top', null, 0);
+    const child = category('Child', top.id, 0);
+    const grandchild = withProducts(category('Grandchild', child.id, 0), 2);
+    let nodes = tree([top, child]);
+    expect(deleteEffects(nodes, findNode(nodes, top.id)!)).toEqual([
+      '1 subcategory under it is deleted too.',
+    ]);
+    nodes = tree([top, child, grandchild]);
+    expect(deleteEffects(nodes, findNode(nodes, top.id)!)).toEqual([
+      '2 subcategories under it are deleted too.',
+      'Their products stay, only taken out of these categories.',
+    ]);
   });
 });

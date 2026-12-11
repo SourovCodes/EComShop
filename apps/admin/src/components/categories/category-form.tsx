@@ -37,10 +37,10 @@ import {
   saveCategory,
   uploadCategoryImage,
 } from '@/lib/categories';
-import { formatQuantity } from '@/lib/format';
 import { CategoryPicture, type PictureChange } from './category-picture';
 import {
   type CategoryNode,
+  deleteEffects,
   findNode,
   flatten,
   selfAndBelow,
@@ -408,24 +408,7 @@ export function CategoryForm({
 
       {category && (
         <div className="space-y-2 border-t pt-4">
-          {category.childCount > 0 || category.productCount > 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Only an empty category can be deleted. This one has{' '}
-              {[
-                category.childCount > 0 &&
-                  formatQuantity(
-                    category.childCount,
-                    'subcategory',
-                    'subcategories',
-                  ),
-                category.productCount > 0 &&
-                  formatQuantity(category.productCount, 'product'),
-              ]
-                .filter(Boolean)
-                .join(' and ')}
-              .
-            </p>
-          ) : !confirmDelete ? (
+          {!confirmDelete ? (
             <Button
               type="button"
               variant="destructive"
@@ -439,6 +422,9 @@ export function CategoryForm({
               className="space-y-2 rounded-lg border border-destructive/50 p-3 text-sm"
             >
               <p>Delete “{category.name}”? This can't be undone.</p>
+              {deleteEffects(tree, category).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
               <div className="flex gap-2">
                 <Button
                   type="button"
