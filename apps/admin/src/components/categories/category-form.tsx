@@ -408,24 +408,7 @@ export function CategoryForm({
 
       {category && (
         <div className="space-y-2 border-t pt-4">
-          {category.childCount > 0 || category.productCount > 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Only an empty category can be deleted. This one has{' '}
-              {[
-                category.childCount > 0 &&
-                  formatQuantity(
-                    category.childCount,
-                    'subcategory',
-                    'subcategories',
-                  ),
-                category.productCount > 0 &&
-                  formatQuantity(category.productCount, 'product'),
-              ]
-                .filter(Boolean)
-                .join(' and ')}
-              .
-            </p>
-          ) : !confirmDelete ? (
+          {!confirmDelete ? (
             <Button
               type="button"
               variant="destructive"
@@ -439,6 +422,9 @@ export function CategoryForm({
               className="space-y-2 rounded-lg border border-destructive/50 p-3 text-sm"
             >
               <p>Delete “{category.name}”? This can't be undone.</p>
+              {deleteEffects(tree, category).map((line) => (
+                <p key={line}>{line}</p>
+              ))}
               <div className="flex gap-2">
                 <Button
                   type="button"
@@ -468,4 +454,29 @@ export function CategoryForm({
 /** A message as a sentence: ends with a full stop if it has none. */
 function sentence(message: string): string {
   return /[.!?]$/.test(message) ? message : `${message}.`;
+}
+
+/**
+ * What else a delete does: the categories under it go too, and products
+ * stay, only taken out of them.
+ */
+function deleteEffects(tree: CategoryNode[], category: CategoryNode): string[] {
+  const node = findNode(tree, category.id);
+  const branch = node ? flatten([node]) : [];
+  const below = branch.length - 1;
+  const products = branch.some((each) => each.productCount > 0);
+  const lines: string[] = [];
+  if (below > 0) {
+    lines.push(
+      `${formatQuantity(below, 'subcategory', 'subcategories')} under it ${below === 1 ? 'is' : 'are'} deleted too.`,
+    );
+  }
+  if (products) {
+    lines.push(
+      below > 0
+        ? 'Their products stay, only taken out of these categories.'
+        : `Its ${formatQuantity(category.productCount, 'product')} ${category.productCount === 1 ? 'stays' : 'stay'}, only taken out of it.`,
+    );
+  }
+  return lines;
 }

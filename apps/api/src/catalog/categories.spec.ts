@@ -319,17 +319,13 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     );
   });
 
-  it('deletes only empty categories', async () => {
+  it('deletes a category with everything under it, keeping its products', async () => {
     const shopId = await newShop();
-    const [a, b, c] = [
-      await service.create(shopId, input('A')),
-      await service.create(shopId, input('B')),
-      await service.create(shopId, input('C')),
-    ];
+    const a = await service.create(shopId, input('A'));
+    await service.create(shopId, input('B'));
+    const c = await service.create(shopId, input('C'));
     const child = await service.create(shopId, input('A1', a.id));
-    await expect(service.remove(shopId, a.id)).rejects.toThrow(
-      'It has 1 subcategory',
-    );
+    const grandchild = await service.create(shopId, input('A11', child.id));
 
     const product = await productsService.create({
       sku: `CAT-${run}`.toUpperCase(),
@@ -342,18 +338,17 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       categoryIds: [],
     });
     productIds.push(product.id);
-    await db
-      .insert(productCategories)
-      .values({ productId: product.id, categoryId: b.id });
-    expect((await service.get(shopId, b.id)).productCount).toBe(1);
-    await expect(service.remove(shopId, b.id)).rejects.toThrow(
-      'It has 1 product in it',
-    );
+    await db.insert(productCategories).values([
+      { productId: product.id, categoryId: a.id },
+      { productId: product.id, categoryId: grandchild.id },
+      { productId: product.id, categoryId: c.id },
+    ]);
 
-    await service.remove(shopId, child.id);
     await service.remove(shopId, a.id);
     expect(names(await service.list(shopId), null)).toEqual(['0:B', '1:C']);
     expect((await service.get(shopId, c.id)).position).toBe(1);
+    // The product stays, in the categories that are left.
+    expect((await productsService.get(product.id)).categoryIds).toEqual([c.id]);
   });
 
   it('answers 409, not 500, when a product is put in during the delete', async () => {
@@ -382,7 +377,9 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       const removing = service.remove(shopId, category.id);
       await new Promise((resolve) => setTimeout(resolve, 300));
       await other.query('commit');
-      await expect(removing).rejects.toThrow('It has products in it now');
+      await expect(removing).rejects.toThrow(
+        'A product was just put in it: try again',
+      );
     } finally {
       other.release();
     }
@@ -423,6 +420,22 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     expect(await disk.exists(key(second.image!.url))).toBe(false);
     // Again: nothing to do.
     await service.removeImage(shopId, category.id);
+  });
+
+  it('deletes the pictures of the categories under a deleted one', async () => {
+    const shopId = await newShop();
+    const parent = await service.create(shopId, input('Parent'));
+    const child = await service.create(shopId, input('Child', parent.id));
+    const withPicture = await service.setImage(
+      shopId,
+      child.id,
+      await picture(200, 200),
+    );
+    const keys = [withPicture.image!.url, withPicture.image!.thumbnailUrl].map(
+      key,
+    );
+    await service.remove(shopId, parent.id);
+    for (const each of keys) expect(await disk.exists(each)).toBe(false);
   });
 
   it('refuses a file that is not an image, keeping the old one', async () => {
@@ -533,10 +546,9 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
     expect((await productsService.get(product.id)).categoryIds).toEqual(
       [a.id, c.id].toSorted(),
     );
-    // Its categories can't be deleted while it is in them.
-    await expect(service.remove(shopA, a.id)).rejects.toThrow(
-      ConflictException,
-    );
+    // Deleting one of its categories takes it out of that one only.
+    await service.remove(shopA, a.id);
+    expect((await productsService.get(product.id)).categoryIds).toEqual([c.id]);
   });
 
   it("lists a category's products by its shop's titles, a page at a time", async () => {
