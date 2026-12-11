@@ -91,7 +91,12 @@ export class KontorClient {
       );
     }
     // Spaces and control characters inside can't be sent in a header.
-    if (/[\s\x00-\x1f\x7f]/.test(key)) {
+    if (
+      [...key].some((char) => {
+        const code = char.charCodeAt(0);
+        return /\s/.test(char) || code < 0x20 || code === 0x7f;
+      })
+    ) {
       throw new ServiceUnavailableException(
         'KONTOR_API_KEY has a space or a control character in it. Type it again.',
       );
