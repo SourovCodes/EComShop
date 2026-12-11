@@ -25,5 +25,8 @@ export function connectionConfig(
     connectionString: url || DEV_DATABASE_URL,
     // Fail fast instead of waiting forever for an unreachable database.
     connectionTimeoutMillis: 3000,
+    // Room for the Kontor sync's image step (12 products at once) besides
+    // the run's own writes and admin requests (node-postgres' default: 10).
+    max: 20,
   };
 }

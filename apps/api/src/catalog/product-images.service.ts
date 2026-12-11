@@ -21,6 +21,8 @@ import { fromKontor } from './products.service.js';
 
 /** Keys are unique per upload, so their files never change. */
 const CACHE_FOREVER = 'public, max-age=31536000, immutable';
+/** How long a Kontor image's two uploads may take together. */
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 type Db = NodePgDatabase;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -176,21 +178,25 @@ export class ProductImagesService {
 
   /**
    * Stores an image and its thumbnail at the same time. If either fails,
-   * the other is deleted (best effort) so nothing is left unused.
+   * the other is deleted (best effort) so nothing is left unused. Gives up
+   * after `UPLOAD_TIMEOUT_MS`, so a stalled upload doesn't hold its place.
    */
   private async putBoth(
     key: string,
     thumbnailKey: string,
     image: PreparedImage,
   ): Promise<void> {
+    const signal = AbortSignal.timeout(UPLOAD_TIMEOUT_MS);
     const results = await Promise.allSettled([
       this.disk.put(key, image.original, {
         contentType: image.contentType,
         cacheControl: CACHE_FOREVER,
+        signal,
       }),
       this.disk.put(thumbnailKey, image.thumbnail, {
         contentType: 'image/webp',
         cacheControl: CACHE_FOREVER,
+        signal,
       }),
     ]);
     const failure = results.find((each) => each.status === 'rejected');
@@ -248,7 +254,11 @@ export class ProductImagesService {
       id: string;
       key: string;
       thumbnailKey: string;
-      image: PreparedImage;
+      // Only what the row needs: the files' bytes are let go once stored.
+      contentType: string;
+      width: number;
+      height: number;
+      size: number;
     }> = [];
     // Each as the caller's `limits` allow;
     // results are kept in Kontor's order.
@@ -266,7 +276,17 @@ export class ProductImagesService {
               const key = `products/${productId}/${id}.${image.extension}`;
               const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
               await upload(() => this.putBoth(key, thumbnailKey, image));
-              return { ok: true as const, file, id, key, thumbnailKey, image };
+              return {
+                ok: true as const,
+                file,
+                id,
+                key,
+                thumbnailKey,
+                contentType: image.contentType,
+                width: image.width,
+                height: image.height,
+                size: image.original.length,
+              };
             } catch (error) {
               return { ok: false as const, file, error };
             }
@@ -308,16 +328,10 @@ export class ProductImagesService {
         }
         if (stored.length > 0) {
           await tx.insert(productImages).values(
-            stored.map(({ file, id, key, thumbnailKey, image }) => ({
-              id,
+            stored.map(({ file, ...each }) => ({
+              ...each,
               productId,
               position: order.indexOf(file),
-              key,
-              thumbnailKey,
-              contentType: image.contentType,
-              width: image.width,
-              height: image.height,
-              size: image.original.length,
               kontorFile: file,
             })),
           );

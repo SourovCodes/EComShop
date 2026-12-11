@@ -295,6 +295,36 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
     expect(mostUploading).toBe(2);
   });
 
+  it('Kontor images: at most `image` files are under way at once', async () => {
+    const product = await newProduct();
+    const file = await picture(40, 40, 'jpeg');
+    const inFlight = limiter(2);
+    let active = 0;
+    let mostActive = 0;
+    const result = await images.syncFromKontor(
+      product.id,
+      ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg'],
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return file;
+      },
+      {
+        image: (task) =>
+          inFlight(async () => {
+            active++;
+            mostActive = Math.max(mostActive, active);
+            try {
+              return await task();
+            } finally {
+              active--;
+            }
+          }),
+      },
+    );
+    expect(result.added).toBe(5);
+    expect(mostActive).toBe(2);
+  });
+
   it('Kontor images: a failed upload leaves no half-stored files', async () => {
     const product = await newProduct();
     const file = await picture(40, 40, 'jpeg');
