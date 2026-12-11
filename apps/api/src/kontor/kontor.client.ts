@@ -91,12 +91,7 @@ export class KontorClient {
       );
     }
     // Spaces and control characters inside can't be sent in a header.
-    if (
-      [...key].some((char) => {
-        const code = char.charCodeAt(0);
-        return /\s/.test(char) || code < 0x20 || code === 0x7f;
-      })
-    ) {
+    if (hasSpaceOrControl(key)) {
       throw new ServiceUnavailableException(
         'KONTOR_API_KEY has a space or a control character in it. Type it again.',
       );
@@ -165,6 +160,15 @@ export class KontorClient {
  */
 export function asUtf8Bytes(text: string): string {
   return Buffer.from(text, 'utf8').toString('latin1');
+}
+
+/** Whether the text has a space or a control character in it. */
+function hasSpaceOrControl(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    if (code < 0x20 || code === 0x7f || /\s/.test(text[index])) return true;
+  }
+  return false;
 }
 
 /** A JSON error's own explanation: message, title, detail or error. */
