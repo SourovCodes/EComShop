@@ -26,10 +26,13 @@ export function KontorPreview({
   shopId,
   shopName,
   locked,
+  onSyncingChange,
 }: {
   shopId: string;
   shopName: string;
   locked: boolean;
+  /** Told when a sync starts and ends, so the page can lock the tree. */
+  onSyncingChange: (syncing: boolean) => void;
 }) {
   const query = useQuery(kontorPreviewQuery(shopId));
 
@@ -61,6 +64,7 @@ export function KontorPreview({
       shopId={shopId}
       shopName={shopName}
       locked={locked}
+      onSyncingChange={onSyncingChange}
       plan={query.data}
       refreshing={query.isFetching}
       onRefresh={() => void query.refetch()}
@@ -72,6 +76,7 @@ function Plan({
   shopId,
   shopName,
   locked,
+  onSyncingChange,
   plan,
   refreshing,
   onRefresh,
@@ -79,6 +84,7 @@ function Plan({
   shopId: string;
   shopName: string;
   locked: boolean;
+  onSyncingChange: (syncing: boolean) => void;
   plan: KontorCategoryPreviewAnswer;
   refreshing: boolean;
   onRefresh: () => void;
@@ -86,14 +92,13 @@ function Plan({
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const { counts } = plan;
-  const changes =
-    counts.new + counts.renamed + counts.moved + counts.deleted + counts.kept;
+  // Kept ones stay as they are: listed, but nothing for a sync to do.
+  const changes = counts.new + counts.renamed + counts.moved + counts.deleted;
   const summary = [
     counts.new && `${counts.new} new`,
     counts.renamed && `${counts.renamed} renamed`,
     counts.moved && `${counts.moved} moved`,
     counts.deleted && `${counts.deleted} to delete`,
-    counts.kept && `${counts.kept} kept though removed in Kontor`,
   ].filter(Boolean);
   const blocked = plan.blockers.length > 0;
 
@@ -106,8 +111,9 @@ function Plan({
       return;
     }
     setSyncing(true);
+    onSyncingChange(true);
     setSyncError(null);
-    syncFromKontor(shopId)
+    syncFromKontor(shopId, plan.fingerprint)
       .then((result) => {
         const done = [
           result.counts.new && `${result.counts.new} added`,
@@ -122,7 +128,10 @@ function Plan({
         );
       })
       .catch((error: unknown) => setSyncError(errorMessage(error)))
-      .finally(() => setSyncing(false));
+      .finally(() => {
+        setSyncing(false);
+        onSyncingChange(false);
+      });
   }
 
   return (
@@ -136,8 +145,10 @@ function Plan({
           </p>
           <p className="text-muted-foreground">
             {changes === 0
-              ? 'Everything already matches.'
+              ? 'Nothing to sync.'
               : `A sync would make: ${summary.join(', ')}.`}
+            {counts.kept > 0 &&
+              ` ${formatQuantity(counts.kept, 'category', 'categories')} removed in Kontor ${counts.kept === 1 ? 'stays' : 'stay'}: not empty here.`}
           </p>
         </div>
         <div className="flex gap-2">

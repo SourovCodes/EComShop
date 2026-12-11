@@ -17,11 +17,13 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
+  pgConstraint,
   pgErrorCode,
 } from '../catalog/db-errors.js';
 import { categories, shops } from '../db/schema.js';
 import {
   type LocalCategory,
+  planFingerprint,
   planKontorCategories,
 } from './kontor-category-plan.js';
 import { KontorClient } from './kontor.client.js';
@@ -50,16 +52,21 @@ export class KontorCategoriesService {
     const kontorShopId = await this.kontorShopId(this.db, shopId);
     const kontor = await this.kontor.categories(kontorShopId);
     const local = await this.localCategories(this.db, shopId);
-    return { kontorShopId, ...planKontorCategories(kontor, local) };
+    const plan = planKontorCategories(kontor, local);
+    return { kontorShopId, ...plan, fingerprint: planFingerprint(plan) };
   }
 
   /**
    * Reads Kontor again and applies the plan in one transaction, with the
    * shop's tree locked: moves, renames, deletes the empty categories Kontor
    * no longer has and adds the new ones (active, after their siblings).
-   * Nothing changes when anything fails.
+   * Nothing changes when anything fails. `fingerprint` is the preview's:
+   * when the plan differs from what the admin saw, nothing is done (409).
    */
-  async sync(shopId: string): Promise<KontorCategorySyncResult> {
+  async sync(
+    shopId: string,
+    fingerprint: string,
+  ): Promise<KontorCategorySyncResult> {
     const kontorShopId = await this.kontorShopId(this.db, shopId);
     // Asked before the transaction: no lock is held while Kontor answers.
     const kontor = await this.kontor.categories(kontorShopId);
@@ -80,6 +87,11 @@ export class KontorCategoriesService {
           kontor,
           await this.localCategories(tx, shopId),
         );
+        if (planFingerprint(plan) !== fingerprint) {
+          throw new ConflictException(
+            'Kontor or the categories changed since the preview. Look at it again, then sync.',
+          );
+        }
         if (plan.blockers.length > 0) {
           throw new ConflictException(plan.blockers.join(' '));
         }
@@ -87,10 +99,16 @@ export class KontorCategoriesService {
         return { counts: plan.counts, warnings: plan.warnings };
       })
       .catch((error: unknown) => {
-        const code = pgErrorCode(error);
-        if (code === UNIQUE_VIOLATION || code === FOREIGN_KEY_VIOLATION) {
+        // A product linked meanwhile to a category being deleted (product
+        // saves don't lock the shop). Anything else is a bug: logged, 500.
+        if (pgErrorCode(error) === FOREIGN_KEY_VIOLATION) {
           throw new ConflictException(
-            'The categories changed while syncing. Try again.',
+            'A product was added to a category being deleted. Look at the preview again, then sync.',
+          );
+        }
+        if (pgErrorCode(error) === UNIQUE_VIOLATION) {
+          this.logger.error(
+            `Kontor sync of shop ${shopId} broke a unique constraint: ${pgConstraint(error) ?? 'unknown'}`,
           );
         }
         throw error;
@@ -161,7 +179,11 @@ export class KontorCategoriesService {
 
     // 3. Add the new ones, parents first (ids made here, so a child can
     // name its parent in the same insert).
-    let order = 0;
+    // Moved and new ones go after their siblings in Kontor's order: the
+    // plan lists Kontor's categories in tree order.
+    const placeInKontor = new Map(
+      plan.categories.map((c, index) => [c.kontorId, AFTER_SIBLINGS + index]),
+    );
     const rows = [];
     for (const category of plan.categories) {
       if (category.categoryId !== null) continue;
@@ -171,7 +193,7 @@ export class KontorCategoriesService {
         id,
         shopId,
         parentId: parentOf(category.parentKontorId),
-        position: AFTER_SIBLINGS + order++,
+        position: placeInKontor.get(category.kontorId) as number,
         name: category.name,
         slug: category.slug,
         active: true,
@@ -195,7 +217,7 @@ export class KontorCategoriesService {
           ...(category.moved && {
             parentId: parentOf(category.parentKontorId),
             slug: category.slug,
-            position: AFTER_SIBLINGS + order++,
+            position: placeInKontor.get(category.kontorId) as number,
           }),
         })
         .where(eq(categories.id, category.categoryId));

@@ -186,14 +186,15 @@ export const kontorPreviewQuery = (shopId: string) =>
   });
 
 /**
- * Applies what the preview shows (the API reads Kontor again), then
+ * Applies what the preview shows: the API reads Kontor again and refuses
+ * (409) if its plan differs from the preview's (`fingerprint`). Then
  * refetches the shop's tree, its categories' product lists and the preview.
  */
-export async function syncFromKontor(shopId: string) {
+export async function syncFromKontor(shopId: string, fingerprint: string) {
   try {
     return await api<KontorCategorySyncResult>(
       `/shops/${shopId}/kontor/categories/sync`,
-      { method: 'POST' },
+      { method: 'POST', body: { fingerprint } },
     );
   } finally {
     await Promise.all([

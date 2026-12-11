@@ -1,14 +1,18 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
+  StandardSchemaValidationPipe,
 } from '@nestjs/common';
-import type {
-  KontorCategoryPreviewAnswer,
-  KontorCategorySyncResult,
+import {
+  kontorSyncInputSchema,
+  type KontorCategoryPreviewAnswer,
+  type KontorCategorySyncResult,
+  type KontorSyncInput,
 } from '@ecomshop/shared';
 import { KontorCategoriesService } from './kontor-categories.service.js';
 
@@ -33,7 +37,12 @@ export class KontorController {
   @HttpCode(200)
   syncCategories(
     @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body({
+      schema: kontorSyncInputSchema,
+      pipes: [new StandardSchemaValidationPipe()],
+    })
+    body: KontorSyncInput,
   ): Promise<KontorCategorySyncResult> {
-    return this.categories.sync(shopId);
+    return this.categories.sync(shopId, body.fingerprint);
   }
 }
