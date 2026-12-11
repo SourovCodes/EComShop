@@ -1,3 +1,4 @@
+import { isAdmin, useAdmin } from '@/lib/access';
 import { LOW_STOCK, type ProductStats } from '@ecomshop/shared';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -36,6 +37,7 @@ export const Route = createFileRoute('/_app/')({
 });
 
 function DashboardPage() {
+  const admin = isAdmin(useAdmin());
   const { data: stats } = useSuspenseQuery(productStatsQuery());
 
   return (
@@ -45,18 +47,20 @@ function DashboardPage() {
           title="Dashboard"
           description="What your shops can sell today, and what needs a look."
           actions={
-            <div className="flex gap-2">
-              <Link
-                to="/shops/new"
-                className={buttonVariants({ variant: 'outline' })}
-              >
-                New shop
-              </Link>
-              <Link to="/products/new" className={buttonVariants()}>
-                <Plus />
-                New product
-              </Link>
-            </div>
+            admin && (
+              <div className="flex gap-2">
+                <Link
+                  to="/shops/new"
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  New shop
+                </Link>
+                <Link to="/products/new" className={buttonVariants()}>
+                  <Plus />
+                  New product
+                </Link>
+              </div>
+            )
           }
         />
         <ReadyToSell stats={stats} />

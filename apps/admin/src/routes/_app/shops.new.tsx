@@ -1,8 +1,10 @@
+import { adminsOnly } from '@/lib/access';
 import { createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ShopForm } from '@/components/shops/shop-form';
 
 export const Route = createFileRoute('/_app/shops/new')({
+  beforeLoad: adminsOnly,
   staticData: { section: 'shops', crumb: 'New shop' },
   component: NewShopPage,
 });

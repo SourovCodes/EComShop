@@ -1,3 +1,4 @@
+import { adminsOnly } from '@/lib/access';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { CloudDownloadIcon, Search } from 'lucide-react';
@@ -26,6 +27,7 @@ import { manufacturersQuery } from '@/lib/manufacturers';
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/manufacturers')({
+  beforeLoad: adminsOnly,
   loader: () => queryClient.ensureQueryData(manufacturersQuery()),
   staticData: { crumb: 'Manufacturers' },
   component: ManufacturersPage,

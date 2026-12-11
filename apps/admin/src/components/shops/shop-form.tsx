@@ -1,3 +1,5 @@
+import { KontorShopName } from '@/components/shops/kontor-shop-name';
+import { isAdmin, useAdmin } from '@/lib/access';
 import { useForm } from '@tanstack/react-form';
 import { toast } from 'sonner';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -62,6 +64,7 @@ const typeItems = SHOP_TYPES.map((type) => ({
 
 /** Create a shop (no `shop`) or edit one. */
 export function ShopForm({ shop }: { shop?: Shop }) {
+  const admin = isAdmin(useAdmin());
   const navigate = useNavigate();
 
   const form = useForm({
@@ -218,21 +221,36 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                   <Field data-invalid={errors.length > 0}>
                     <FieldLabel htmlFor={field.name}>
                       Kontor shop{' '}
-                      <span className="font-normal text-muted-foreground">
-                        (optional)
-                      </span>
+                      {admin && (
+                        <span className="font-normal text-muted-foreground">
+                          (optional)
+                        </span>
+                      )}
                     </FieldLabel>
-                    <KontorShopPicker
-                      id={field.name}
-                      value={field.state.value ?? ''}
-                      onChange={(next) => field.handleChange(next)}
-                      onBlur={field.handleBlur}
-                      invalid={errors.length > 0}
-                    />
-                    <FieldDescription>
-                      The shop in Kontor (the CRM), to sync its categories from.
-                      Leave it empty if the shop isn’t in Kontor.
-                    </FieldDescription>
+                    {admin ? (
+                      <>
+                        <KontorShopPicker
+                          id={field.name}
+                          value={field.state.value ?? ''}
+                          onChange={(next) => field.handleChange(next)}
+                          onBlur={field.handleBlur}
+                          invalid={errors.length > 0}
+                        />
+                        <FieldDescription>
+                          The shop in Kontor (the CRM), to sync its categories
+                          from. Leave it empty if the shop isn’t in Kontor.
+                        </FieldDescription>
+                      </>
+                    ) : (
+                      <FieldDescription id={field.name}>
+                        {field.state.value ? (
+                          <KontorShopName id={field.state.value} />
+                        ) : (
+                          'None'
+                        )}
+                        . Only an admin can change it.
+                      </FieldDescription>
+                    )}
                     <FieldError errors={errors} />
                   </Field>
                 );

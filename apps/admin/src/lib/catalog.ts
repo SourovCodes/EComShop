@@ -138,6 +138,22 @@ export async function saveLocalCategories(
   return product;
 }
 
+/**
+ * The product's links to categories, as far as you may change them (a
+ * shop manager: only their shops' categories; the rest stay).
+ */
+export async function saveProductCategories(
+  id: string,
+  categoryIds: string[],
+): Promise<Product> {
+  const product = await api<Product>(
+    `/products/${encodeURIComponent(id)}/categories`,
+    { method: 'PUT', body: { categoryIds } },
+  );
+  await productChanged(product);
+  return product;
+}
+
 // Keep the saved row, and refetch the lists that show it.
 async function shopChanged(shop: Shop) {
   queryClient.setQueryData(shopQuery(shop.id).queryKey, shop);
