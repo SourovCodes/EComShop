@@ -79,6 +79,8 @@ export class AuthController {
    */
   @Put('password')
   @Can(AccessPolicy, 'signedIn')
+  // Limited like sign-in: a stolen session mustn't guess the password.
+  @UseGuards(ThrottlerGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async changePassword(
     @CurrentUser() admin: AdminUser,

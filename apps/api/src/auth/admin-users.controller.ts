@@ -53,7 +53,7 @@ export class AdminUsersController {
 
   /**
    * Changes their email, role, shops and (when given) password; a new
-   * password signs them out everywhere. A role or shop change applies on
+   * password signs them out everywhere (yourself: everywhere else). A role or shop change applies on
    * their next request.
    */
   @Put(':id')
@@ -71,8 +71,12 @@ export class AdminUsersController {
       body,
       current.id,
     );
-    if (passwordChanged && id !== current.id) {
+    if (passwordChanged) {
       await this.signInService.signOutEverywhere(id);
+      // Your own: this browser stays signed in, with a new session.
+      if (id === current.id) {
+        await this.signInService.signIn(id, { method: 'password' });
+      }
     }
     return user;
   }

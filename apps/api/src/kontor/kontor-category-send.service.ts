@@ -7,12 +7,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import type {
-  KontorSendPreviewAnswer,
-  KontorSendResult,
+import {
+  canManageShop,
+  type KontorSendPreviewAnswer,
+  type KontorSendResult,
 } from '@ecomshop/shared';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import type { AdminUser } from '../auth/auth.types.js';
 import { categories, kontorCategoryBackups, shops } from '../db/schema.js';
 import {
   type KontorSendWork,
@@ -56,15 +58,24 @@ export class KontorCategorySendService {
     private readonly kontor: KontorClient,
   ) {}
 
-  /** Reads Kontor's tree and works out what a send would change there. */
-  async preview(shopId: string): Promise<KontorSendPreviewAnswer> {
+  /**
+   * Reads Kontor's tree and works out what a send would change there. A
+   * shop manager sees only their own shops' names in the warnings, and
+   * may not send when a shop they don't manage shares the Kontor shop.
+   */
+  async preview(
+    shopId: string,
+    user: AdminUser,
+  ): Promise<KontorSendPreviewAnswer> {
     const shop = await this.shop(this.db, shopId);
     const kontor = await this.kontor.categoriesAsSent(shop.kontorShopId);
     const work = planKontorSend(kontor, await this.local(this.db, shopId));
     const { tree: _tree, link: _link, ...plan } = work;
+    const sharing = await this.sharing(this.db, shop, user);
     return {
       ...plan,
-      warnings: [...plan.warnings, ...(await this.sharing(this.db, shop))],
+      warnings: [...plan.warnings, ...sharing.warnings],
+      blockers: [...plan.blockers, ...sharing.blockers],
       kontorShopId: shop.kontorShopId,
       fingerprint: sendFingerprint(work),
       canSend: this.kontor.canWrite(),
@@ -78,10 +89,16 @@ export class KontorCategorySendService {
    * Kontor keep the id they got there; if Kontor refuses, nothing changes
    * here. Kontor's tree is then read back and compared.
    */
-  async send(shopId: string, fingerprint: string): Promise<KontorSendResult> {
+  async send(
+    shopId: string,
+    fingerprint: string,
+    user: AdminUser,
+  ): Promise<KontorSendResult> {
     // The shop first, so an unknown or unlinked shop answers as the
     // preview does (404, 409) wherever this runs.
     const shop = await this.shop(this.db, shopId);
+    const { blockers } = await this.sharing(this.db, shop, user);
+    if (blockers.length > 0) throw new ForbiddenException(blockers.join(' '));
     if (!this.kontor.canWrite()) {
       throw new ForbiddenException(
         'Writing to Kontor is turned off here: only the live API may (NODE_ENV=production and KONTOR_WRITES=on)',
@@ -183,13 +200,19 @@ export class KontorCategorySendService {
     return { id: shopId, kontorShopId: shop.kontorShopId };
   }
 
-  /** Other shops on the same Kontor shop: a send changes their source too. */
+  /**
+   * Other shops on the same Kontor shop: a send changes their source too.
+   * A shop manager sees only their own shops' names, and is blocked when
+   * any of the others isn't theirs (a send would change that shop's
+   * categories, in Kontor and at its next fetch).
+   */
   private async sharing(
     db: Db,
     shop: { id: string; kontorShopId: string },
-  ): Promise<string[]> {
+    user: AdminUser,
+  ): Promise<{ warnings: string[]; blockers: string[] }> {
     const others = await db
-      .select({ name: shops.name })
+      .select({ id: shops.id, name: shops.name })
       .from(shops)
       .where(
         and(
@@ -198,10 +221,19 @@ export class KontorCategorySendService {
         ),
       )
       .orderBy(asc(shops.name));
-    return others.map(
+    const visible = others.filter((other) => canManageShop(user, other.id));
+    const hidden = others.length - visible.length;
+    const warnings = visible.map(
       ({ name }) =>
         `${name} uses the same Kontor shop: its categories here aren’t sent, and its next Fetch from Kontor follows this tree.`,
     );
+    const blockers =
+      hidden > 0
+        ? [
+            `${hidden === 1 ? 'Another shop' : `${hidden} other shops`} you don’t manage ${hidden === 1 ? 'uses' : 'use'} the same Kontor shop: only an admin can send it to Kontor.`,
+          ]
+        : [];
+    return { warnings, blockers };
   }
 
   private local(db: Db | Tx, shopId: string): Promise<SendLocalCategory[]> {

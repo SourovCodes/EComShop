@@ -2,6 +2,7 @@ import { BadGatewayException } from '@nestjs/common';
 import { eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import type { AdminUser } from '../auth/auth.types.js';
 import { ShopsService } from '../catalog/shops.service.js';
 import { categories, kontorCategoryBackups, shops } from '../db/schema.js';
 import { KontorCategorySendService } from './kontor-category-send.service.js';
@@ -15,6 +16,12 @@ import {
 // Needs a real PostgreSQL, like catalog.spec.ts; Kontor is a stand-in that
 // keeps one tree and takes whatever is sent.
 const url = process.env.DATABASE_URL;
+const boss: AdminUser = {
+  id: '00000000-0000-4000-8000-000000000001',
+  email: 'boss@test.ch',
+  role: 'admin',
+  shopIds: [],
+};
 
 describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
   let pool: Pool;
@@ -125,11 +132,11 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
       },
     ];
 
-    const preview = await service.preview(shopId);
+    const preview = await service.preview(shopId, boss);
     expect(preview.canSend).toBe(true);
     expect(preview.counts).toMatchObject({ new: 1, deleted: 1, unchanged: 1 });
 
-    const result = await service.send(shopId, preview.fingerprint);
+    const result = await service.send(shopId, preview.fingerprint, boss);
     expect(result.mismatches).toEqual([]);
     expect(writes).toEqual([
       [
@@ -153,9 +160,9 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     ]);
 
     // Sent again: nothing changes, so Kontor isn't called.
-    const again = await service.preview(shopId);
+    const again = await service.preview(shopId, boss);
     expect(again.counts).toMatchObject({ new: 0, deleted: 0, unchanged: 2 });
-    await service.send(shopId, again.fingerprint);
+    await service.send(shopId, again.fingerprint, boss);
     expect(writes).toHaveLength(1);
   });
 
@@ -164,10 +171,10 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     await addCategory(shopId, 'A');
     kontorTree = [];
     live = false;
-    const preview = await service.preview(shopId);
+    const preview = await service.preview(shopId, boss);
     expect(preview.canSend).toBe(false);
     await expect(
-      service.send(shopId, preview.fingerprint),
+      service.send(shopId, preview.fingerprint, boss),
     ).rejects.toMatchObject({ status: 403 });
     expect(writes).toEqual([]);
   });
@@ -176,10 +183,10 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     const shopId = await newShop('send-3');
     await addCategory(shopId, 'A');
     kontorTree = [];
-    const preview = await service.preview(shopId);
+    const preview = await service.preview(shopId, boss);
     await addCategory(shopId, 'B');
     await expect(
-      service.send(shopId, preview.fingerprint),
+      service.send(shopId, preview.fingerprint, boss),
     ).rejects.toMatchObject({ status: 409 });
     expect(writes).toEqual([]);
     expect(
@@ -193,7 +200,7 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
   it('answers 404 for an unknown shop, even where it may not write', async () => {
     live = false;
     await expect(
-      service.send('00000000-0000-4000-8000-000000000000', 'x'),
+      service.send('00000000-0000-4000-8000-000000000000', 'x', boss),
     ).rejects.toMatchObject({ status: 404 });
   });
 
@@ -201,11 +208,11 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     const shopId = await newShop('send-4');
     const id = await addCategory(shopId, 'A');
     kontorTree = [];
-    const preview = await service.preview(shopId);
+    const preview = await service.preview(shopId, boss);
     refuse = true;
-    await expect(service.send(shopId, preview.fingerprint)).rejects.toThrow(
-      'Kontor answered: no',
-    );
+    await expect(
+      service.send(shopId, preview.fingerprint, boss),
+    ).rejects.toThrow('Kontor answered: no');
     const [row] = await db
       .select({ kontorCategoryId: categories.kontorCategoryId })
       .from(categories)
@@ -223,12 +230,44 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
         sent: { id: 'K1', parentId: '', name: 'A' },
       },
     ];
-    const preview = await service.preview(shopId);
+    const preview = await service.preview(shopId, boss);
     expect(preview.blockers).toHaveLength(1);
     await expect(
-      service.send(shopId, preview.fingerprint),
+      service.send(shopId, preview.fingerprint, boss),
     ).rejects.toMatchObject({ status: 409 });
     expect(writes).toEqual([]);
+  });
+
+  it('lets a shop manager send only when they manage every shop on it', async () => {
+    const mine = await newShop('send-7');
+    const theirs = await newShop('Send-7');
+    await addCategory(mine, 'A');
+    kontorTree = [];
+    const manager: AdminUser = {
+      id: '00000000-0000-4000-8000-000000000002',
+      email: 'm@test.ch',
+      role: 'shop_manager',
+      shopIds: [mine],
+    };
+    const preview = await service.preview(mine, manager);
+    // The other shop isn't named, and blocks the send.
+    expect(preview.warnings).toEqual([]);
+    expect(preview.blockers).toEqual([
+      expect.stringContaining('Another shop you don’t manage'),
+    ]);
+    await expect(
+      service.send(mine, preview.fingerprint, manager),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(writes).toEqual([]);
+
+    const both = { ...manager, shopIds: [mine, theirs] };
+    const allowed = await service.preview(mine, both);
+    expect(allowed.blockers).toEqual([]);
+    expect(allowed.warnings).toEqual([
+      expect.stringContaining('uses the same Kontor shop'),
+    ]);
+    await service.send(mine, allowed.fingerprint, both);
+    expect(writes).toHaveLength(1);
   });
 
   it('warns about other shops on the same Kontor shop', async () => {
@@ -236,7 +275,7 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     await newShop('SEND-6');
     await addCategory(shopId, 'A');
     kontorTree = [];
-    const preview = await service.preview(shopId);
+    const preview = await service.preview(shopId, boss);
     expect(preview.warnings).toEqual([
       expect.stringContaining('uses the same Kontor shop'),
     ]);

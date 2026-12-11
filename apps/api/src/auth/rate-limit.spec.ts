@@ -39,6 +39,12 @@ describe('signInAccountKey', () => {
     );
   });
 
+  it('is the signed-in user when there is no email (password change)', () => {
+    expect(
+      signInAccountKey({ ip: '1.2.3.4', body: {}, user: { id: 'u1' } }),
+    ).toBe('user:u1|1.2.3.4');
+  });
+
   it('copes with a missing or odd email', () => {
     expect(signInAccountKey({ ip: '1.2.3.4' })).toBe('|1.2.3.4');
     expect(signInAccountKey(from('1.2.3.4', { $ne: 1 }))).toBe('|1.2.3.4');

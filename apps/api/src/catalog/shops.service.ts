@@ -119,23 +119,24 @@ export class ShopsService implements OnApplicationBootstrap {
     input: ShopInputData,
     { kontorShopLocked = false }: { kontorShopLocked?: boolean } = {},
   ): Promise<Shop> {
-    if (kontorShopLocked) {
-      const current = await this.get(id);
-      const same = (value: string | null) => (value ?? '').toLowerCase();
-      if (same(current.kontorShopId) !== same(input.kontorShopId ?? null)) {
-        throw new ForbiddenException(
-          'Only an admin can change the shop’s Kontor shop',
-        );
-      }
-    }
+    // Checked in the update itself, so an admin's change made meanwhile
+    // can't be written over with the old Kontor shop.
+    const kontorShopKept = kontorShopLocked
+      ? sql`lower(coalesce(${shops.kontorShopId}, '')) = lower(${input.kontorShopId ?? ''})`
+      : undefined;
     const [row] = await this.write(() =>
       this.db
         .update(shops)
         .set(toColumns(input))
-        .where(eq(shops.id, id))
+        .where(and(eq(shops.id, id), kontorShopKept))
         .returning(),
     );
-    if (!row) throw notFound();
+    if (!row) {
+      await this.get(id); // 404 when there is no such shop
+      throw new ForbiddenException(
+        'Only an admin can change the shop’s Kontor shop',
+      );
+    }
     return toShop(row);
   }
 
