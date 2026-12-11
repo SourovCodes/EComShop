@@ -19,6 +19,7 @@ const url = process.env.DATABASE_URL;
 const boss: AdminUser = {
   id: '00000000-0000-4000-8000-000000000001',
   email: 'boss@test.ch',
+  name: '',
   role: 'admin',
   shopIds: [],
 };
@@ -246,6 +247,7 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     const manager: AdminUser = {
       id: '00000000-0000-4000-8000-000000000002',
       email: 'm@test.ch',
+      name: '',
       role: 'shop_manager',
       shopIds: [mine],
     };

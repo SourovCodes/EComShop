@@ -89,7 +89,7 @@ function AccountPage() {
     <div className="max-w-xl space-y-6">
       <PageHeader
         title="Your account"
-        description={`${admin.email} · ${ROLE_LABELS[admin.role]}`}
+        description={`${admin.name ? `${admin.name} · ` : ''}${admin.email} · ${ROLE_LABELS[admin.role]}`}
       />
       <Card>
         <CardContent>

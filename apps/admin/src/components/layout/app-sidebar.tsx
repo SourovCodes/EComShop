@@ -1,6 +1,6 @@
 import { ROLE_LABELS, isAdmin } from '@/lib/access';
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
-import type { Admin } from '@ecomshop/shared';
+import { type Admin, adminDisplayName } from '@ecomshop/shared';
 import { useState } from 'react';
 import {
   Factory,
@@ -99,7 +99,7 @@ export function AppSidebar({ admin }: { admin: Admin }) {
         <SidebarMenu>
           <SidebarMenuItem>
             <p className="truncate px-2 pb-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-              {admin.email} · {ROLE_LABELS[admin.role]}
+              {adminDisplayName(admin)} · {ROLE_LABELS[admin.role]}
             </p>
             <SidebarMenuButton
               isActive={pathname.startsWith('/account')}

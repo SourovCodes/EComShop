@@ -1,3 +1,4 @@
+import { adminDisplayName } from '@ecomshop/shared';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
@@ -85,7 +86,7 @@ function UsersPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Email</TableHead>
+              <TableHead>Name</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Shops</TableHead>
               <TableHead>Added</TableHead>
@@ -107,12 +108,17 @@ function UsersPage() {
                       setPanel({ kind: 'edit', id: user.id });
                     }}
                   >
-                    {user.email}
+                    {user.name || user.email}
                   </button>
                   {user.you && (
                     <Badge variant="secondary" className="ml-2">
                       You
                     </Badge>
+                  )}
+                  {user.name && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {user.email}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>{ROLE_LABELS[user.role]}</TableCell>
@@ -148,12 +154,16 @@ function UsersPage() {
           {panel && (
             <>
               <SheetHeader>
-                <SheetTitle>{editing ? editing.email : 'Add user'}</SheetTitle>
+                <SheetTitle>
+                  {editing ? adminDisplayName(editing) : 'Add user'}
+                </SheetTitle>
                 <SheetDescription>
                   {editing
-                    ? editing.you
-                      ? 'This is you.'
-                      : `Added ${formatDateTime(editing.createdAt)}`
+                    ? `${editing.name ? `${editing.email} · ` : ''}${
+                        editing.you
+                          ? 'This is you.'
+                          : `Added ${formatDateTime(editing.createdAt)}`
+                      }`
                     : 'They sign in with this email and the password you set.'}
                 </SheetDescription>
               </SheetHeader>

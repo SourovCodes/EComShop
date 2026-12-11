@@ -14,12 +14,13 @@ export const userShopIds = sql<string[] | null>`(
 
 /** A user as the API answers it: an admin has no shops of their own. */
 export function toAdmin(
-  row: Pick<AdminUserRow, 'id' | 'email' | 'role'>,
+  row: Pick<AdminUserRow, 'id' | 'email' | 'name' | 'role'>,
   shopIds: string[] | null,
 ): Admin {
   return {
     id: row.id,
     email: row.email,
+    name: row.name,
     role: row.role,
     shopIds: row.role === 'admin' ? [] : (shopIds ?? []),
   };

@@ -38,6 +38,8 @@ export const adminUsers = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     /** Stored lower case (signInSchema normalises it). */
     email: text().notNull(),
+    /** Optional, empty for none (ADMIN_NAME_MAX). */
+    name: text().notNull().default(''),
     /** scrypt, as `PasswordHasher` encodes it: `$scrypt$ln=…$salt$hash`. */
     passwordHash: text('password_hash').notNull(),
     /** admin: everything; shop_manager: only their shops (admin_user_shops). */

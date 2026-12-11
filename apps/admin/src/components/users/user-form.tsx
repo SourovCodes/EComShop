@@ -5,6 +5,7 @@ import {
   type AdminUserListItem,
   type Shop,
   adminUserCreateSchema,
+  adminDisplayName,
   adminUserUpdateSchema,
 } from '@ecomshop/shared';
 import { Fragment, useEffect, useState } from 'react';
@@ -49,6 +50,8 @@ import { deleteAdminUser, saveAdminUser } from '@/lib/admin-users';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 
 type Values = {
+  // Optional in the schema's input (it defaults to empty).
+  name?: string;
   email: string;
   role: AdminRole;
   shopIds: string[];
@@ -89,6 +92,7 @@ export function UserForm({
 
   const form = useForm({
     defaultValues: {
+      name: user?.name ?? '',
       email: user?.email ?? '',
       role: user?.role ?? 'shop_manager',
       shopIds: user?.shopIds ?? [],
@@ -111,9 +115,9 @@ export function UserForm({
       toast.success(
         user
           ? value.password
-            ? `${value.email} saved, with a new password: they’re signed out`
-            : `${value.email} saved`
-          : `${value.email} added. Tell them their password.`,
+            ? `${adminDisplayName({ name: value.name?.trim() ?? '', email: value.email })} saved, with a new password: they’re signed out`
+            : `${adminDisplayName({ name: value.name?.trim() ?? '', email: value.email })} saved`
+          : `${adminDisplayName({ name: value.name?.trim() ?? '', email: value.email })} added. Tell them their password.`,
       );
       onDirtyChange(false);
       onDone();
@@ -129,7 +133,7 @@ export function UserForm({
     try {
       await deleteAdminUser(user.id);
       onDirtyChange(false);
-      toast.success(`${user.email} removed`);
+      toast.success(`${adminDisplayName(user)} removed`);
       onDone();
     } catch (error) {
       toast.error(`Could not remove them. ${errorMessage(error)}`);
@@ -150,6 +154,33 @@ export function UserForm({
       <form.Subscribe selector={(state) => state.submissionAttempts > 0}>
         {(submitted) => (
           <FieldGroup>
+            <form.Field name="name">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor="user-name">
+                      Name{' '}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
+                    <Input
+                      id="user-name"
+                      autoComplete="off"
+                      value={field.state.value ?? ''}
+                      onChange={(event) =>
+                        field.handleChange(event.target.value)
+                      }
+                      onBlur={field.handleBlur}
+                      aria-invalid={errors.length > 0}
+                    />
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
             <form.Field name="email">
               {(field) => {
                 const errors = visibleErrors(field.state.meta, submitted);
@@ -299,8 +330,8 @@ export function UserForm({
           ) : (
             <div role="alert" className="space-y-2">
               <p className="text-sm">
-                Remove {user.email}? They’re signed out at once and can’t sign
-                in again.
+                Remove {adminDisplayName(user)}? They’re signed out at once and
+                can’t sign in again.
               </p>
               <div className="flex gap-2">
                 <Button

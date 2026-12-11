@@ -266,6 +266,7 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .set('Cookie', admin)
       .send({
         email: `new-${run}@test.ch`,
+        name: '  Nina Muster ',
         role: 'shop_manager',
         shopIds: [shopB],
         password,
@@ -273,6 +274,7 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .expect(201);
     userIds.push(created.body.id);
     expect(created.body).toMatchObject({
+      name: 'Nina Muster',
       role: 'shop_manager',
       shopIds: [shopB],
     });

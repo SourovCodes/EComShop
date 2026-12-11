@@ -42,11 +42,18 @@ export type AdminRole = (typeof ADMIN_ROLES)[number];
 export const adminSchema = z.object({
   id: z.string(),
   email: z.string(),
+  /** Optional: empty for none (then the email stands for them). */
+  name: z.string(),
   role: z.enum(ADMIN_ROLES),
   /** A shop manager's shops; empty for an admin (who has every shop). */
   shopIds: z.array(z.string()),
 });
 export type Admin = z.infer<typeof adminSchema>;
+
+/** How to call a user: their name, or their email without one. */
+export function adminDisplayName(user: Pick<Admin, 'name' | 'email'>): string {
+  return user.name || user.email;
+}
 
 /** Whether this user may manage the shop: an admin, or one of their shops. */
 export function canManageShop(
@@ -65,7 +72,13 @@ export function canManageShop(
  * password is required when adding (`adminUserCreateSchema`); when editing,
  * empty keeps the current one.
  */
+export const ADMIN_NAME_MAX = 100;
 const adminUserFields = {
+  name: z
+    .string()
+    .trim()
+    .max(ADMIN_NAME_MAX, { error: `At most ${ADMIN_NAME_MAX} characters` })
+    .default(''),
   email: emailSchema,
   role: z.enum(ADMIN_ROLES),
   shopIds: z.array(z.uuid({ error: 'Not a shop' })).max(1000),

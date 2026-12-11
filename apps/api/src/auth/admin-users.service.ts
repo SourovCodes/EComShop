@@ -71,12 +71,16 @@ export class AdminUsersService implements OnApplicationBootstrap {
     return toAdmin(row.user, row.shopIds);
   }
 
-  /** Everyone who can sign in, by email. */
+  /** Everyone who can sign in: by name, then those without one by email. */
   async list(currentId: string): Promise<AdminUserListItem[]> {
     const rows = await this.db
       .select({ user: adminUsers, shopIds: userShopIds })
       .from(adminUsers)
-      .orderBy(asc(adminUsers.email));
+      .orderBy(
+        sql`${adminUsers.name} = ''`,
+        sql`lower(${adminUsers.name})`,
+        asc(adminUsers.email),
+      );
     return rows.map(({ user, shopIds }) => ({
       ...toAdmin(user, shopIds),
       createdAt: user.createdAt.toISOString(),
@@ -91,7 +95,12 @@ export class AdminUsersService implements OnApplicationBootstrap {
       this.db.transaction(async (tx) => {
         const [row] = await tx
           .insert(adminUsers)
-          .values({ email: input.email, role: input.role, passwordHash })
+          .values({
+            email: input.email,
+            name: input.name,
+            role: input.role,
+            passwordHash,
+          })
           .returning({ id: adminUsers.id });
         await this.setShops(tx, row.id, input.shopIds);
         return row.id;
@@ -101,7 +110,7 @@ export class AdminUsersService implements OnApplicationBootstrap {
   }
 
   /**
-   * Changes a user's email, role, shops and (when given) password. You
+   * Changes a user's name, email, role, shops and (when given) password. You
    * can't change your own role, and there is always an admin left (409).
    * Answers whether the password changed: then their sessions must end.
    */
@@ -131,6 +140,7 @@ export class AdminUsersService implements OnApplicationBootstrap {
           .update(adminUsers)
           .set({
             email: input.email,
+            name: input.name,
             role: input.role,
             ...(passwordHash && { passwordHash }),
           })
