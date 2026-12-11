@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limiter } from './limiter.js';
+import { budget, limiter } from './limiter.js';
 
 describe('limiter', () => {
   it('runs at most `size` tasks at once, and every task in the end', async () => {
@@ -27,5 +27,44 @@ describe('limiter', () => {
       'no',
     );
     await expect(slot(async () => 'next')).resolves.toBe('next');
+  });
+});
+
+describe('budget', () => {
+  it('hands out at most its total, first come, first served', async () => {
+    const reserve = budget(10);
+    const first = await reserve(6);
+    const order: string[] = [];
+    const second = reserve(6).then((release) => {
+      order.push('second');
+      return release;
+    });
+    // Fits, but waits behind the second: no one jumps the queue.
+    const third = reserve(1).then((release) => {
+      order.push('third');
+      return release;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(order).toEqual([]);
+    first();
+    first(); // a second release changes nothing
+    (await second)();
+    (await third)();
+    expect(order).toEqual(['second', 'third']);
+  });
+
+  it('lets one larger than the total run alone', async () => {
+    const reserve = budget(10);
+    const big = await reserve(50);
+    let small = false;
+    const next = reserve(1).then((release) => {
+      small = true;
+      return release;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(small).toBe(false);
+    big();
+    (await next)();
+    expect(small).toBe(true);
   });
 });

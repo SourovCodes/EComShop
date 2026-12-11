@@ -51,7 +51,7 @@ import {
   type KontorArticle,
 } from './kontor-product-plan.js';
 import { KontorClient, type KontorShopType } from './kontor.client.js';
-import { limiter } from '../catalog/limiter.js';
+import { budget, limiter } from '../catalog/limiter.js';
 
 type Db = NodePgDatabase;
 
@@ -78,6 +78,13 @@ export const DOWNLOADS_AT_ONCE = 8;
 const UPLOADS_AT_ONCE = 16;
 // At least the steps' places added up (8 + 3 + 16), so each can fill.
 const IMAGES_IN_FLIGHT = 28;
+/**
+ * Bytes the image step may hold at once (each file twice: its download and
+ * the stripped copy). Files average about 400 KB, so this only bites when
+ * many large ones come together; with 8 downloaded files waiting for room
+ * (20 MB each at most) the worst is about 400 MB, well inside the API's 1 GB.
+ */
+const IMAGE_BYTES_AT_ONCE = 256 * 1024 * 1024;
 // Kontor's image server can take half a minute for one file.
 const IMAGE_TIMEOUT_MS = 60_000;
 const DEFAULT_IMAGES_URL = 'https://daten.3ag.ch/images/';
@@ -288,6 +295,8 @@ export class KontorProductSyncService
   /**
    * Kontor images left out until they're fixed in Kontor (each product's
    * `kontor_image_skips`), by SKU, then in the order they were found.
+   * Only products Kontor still has: a removed one's files can't be fixed
+   * there, and its skips are cleared if it comes back with other files.
    */
   async imagesLeftOut(): Promise<KontorImageLeftOut[]> {
     const result = await this.db.execute<KontorImageLeftOut>(sql`
@@ -296,7 +305,7 @@ export class KontorProductSyncService
         s->>'file' as file, s->>'reason' as reason
       from ${products} p,
         jsonb_array_elements(p.kontor_image_skips) with ordinality as x(s, n)
-      where p.kontor_image_skips is not null
+      where p.kontor_image_skips is not null and p.in_kontor
       order by p.sku collate "natural_de", p.id, x.n`);
     return result.rows;
   }
@@ -646,6 +655,7 @@ export class KontorProductSyncService
       image: limiter(IMAGES_IN_FLIGHT),
       download: limiter(DOWNLOADS_AT_ONCE),
       upload: limiter(UPLOADS_AT_ONCE),
+      memory: budget(IMAGE_BYTES_AT_ONCE),
     };
     const load = async (file: string) => {
       // Stop ends the files still waiting too, not only the next products.
@@ -689,7 +699,10 @@ export class KontorProductSyncService
           // them (with why) until then.
           const unusable: KontorImageSkip[] = result.failed
             .filter((each) => isUnusable(each.error))
-            .map((each) => ({ file: each.file, reason: message(each.error) }));
+            .map((each) => ({
+              file: each.file,
+              reason: skipReason(each.error),
+            }));
           if (unusable.length > 0) {
             await this.db
               .update(products)
@@ -926,6 +939,17 @@ function highestUpdate(articles: Map<string, KontorArticle>): string | null {
     }
   }
   return highest;
+}
+
+/**
+ * Why a file is left out, as the admin lists it: image processing's own
+ * words are meant for someone uploading, so a file it can't read says so.
+ */
+function skipReason(error: unknown): string {
+  if (error instanceof UnsupportedMediaTypeException) {
+    return 'not a JPEG, PNG or WebP picture (or a broken one)';
+  }
+  return message(error);
 }
 
 function message(error: unknown): string {

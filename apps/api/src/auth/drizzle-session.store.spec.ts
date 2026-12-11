@@ -8,7 +8,7 @@ import { DrizzleSessionStore } from './drizzle-session.store.js';
 
 // Needs a real PostgreSQL: runs when DATABASE_URL is set, e.g.
 //   docker compose -f docker-compose.dev.yml up -d
-//   DATABASE_URL=postgres://ecomshop:ecomshop@localhost:5432/ecomshop pnpm test
+//   DATABASE_URL=postgres://ecomshop:ecomshop@127.0.0.1:5432/ecomshop pnpm test
 const url = process.env.DATABASE_URL;
 
 describe.skipIf(!url)('DrizzleSessionStore (PostgreSQL)', () => {

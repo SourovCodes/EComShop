@@ -62,7 +62,6 @@ export const Route = createFileRoute('/_app/kontor-sync')({
       queryClient.ensureQueryData(kontorSyncRunsQuery()),
       queryClient.ensureQueryData(kontorSyncCurrentQuery()),
       queryClient.ensureQueryData(kontorSettingsQuery()),
-      queryClient.ensureQueryData(kontorImagesLeftOutQuery()),
     ]),
   staticData: { crumb: 'Kontor sync' },
   component: KontorSyncPage,
@@ -405,11 +404,12 @@ function Report({ run }: { run: KontorSyncRun }) {
 /**
  * Kontor images no sync can take as they are, each with why: they stay
  * listed (and aren't downloaded again) until Kontor's list for that
- * product changes.
+ * product changes. Loaded on its own, so the page works without it: it
+ * shows once read, and stays hidden if it can't be.
  */
 function ImagesLeftOut() {
-  const { data: images } = useSuspenseQuery(kontorImagesLeftOutQuery());
-  if (images.length === 0) return null;
+  const { data: images } = useQuery(kontorImagesLeftOutQuery());
+  if (!images || images.length === 0) return null;
   return (
     <Card>
       <CardHeader>
