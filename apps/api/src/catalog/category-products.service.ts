@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { StorageDisk } from '@nestjs/storage';
 import type {
@@ -79,7 +83,7 @@ export class CategoryProductsService {
 
   /** Puts the product in the category (nothing to do if it is already). */
   async add(shopId: string, categoryId: string, productId: string) {
-    await this.shopTypeOf(shopId, categoryId);
+    await this.assertLinkEditable(shopId, categoryId, productId);
     try {
       await this.db
         .insert(productCategories)
@@ -102,7 +106,7 @@ export class CategoryProductsService {
 
   /** Takes the product out of the category (nothing to do if it isn't in). */
   async remove(shopId: string, categoryId: string, productId: string) {
-    await this.shopTypeOf(shopId, categoryId);
+    await this.assertLinkEditable(shopId, categoryId, productId);
     await this.db
       .delete(productCategories)
       .where(
@@ -111,6 +115,32 @@ export class CategoryProductsService {
           eq(productCategories.productId, productId),
         ),
       );
+  }
+
+  /**
+   * 404 unless the category is in this shop; 409 for a product from
+   * Kontor in one of Kontor's categories (the Kontor sync sets those).
+   */
+  private async assertLinkEditable(
+    shopId: string,
+    categoryId: string,
+    productId: string,
+  ) {
+    const [row] = await this.db
+      .select({ kontorId: categories.kontorCategoryId })
+      .from(categories)
+      .where(and(eq(categories.id, categoryId), eq(categories.shopId, shopId)));
+    if (!row) throw new NotFoundException('Category not found');
+    if (row.kontorId === null) return;
+    const [product] = await this.db
+      .select({ inKontor: products.inKontor })
+      .from(products)
+      .where(eq(products.id, productId));
+    if (product && product.inKontor !== null) {
+      throw new ConflictException(
+        'Kontor puts its products in Kontor’s categories: change it there',
+      );
+    }
   }
 
   /** The category's shop type; 404 unless the category is in this shop. */

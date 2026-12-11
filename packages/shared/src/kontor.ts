@@ -146,3 +146,67 @@ export type KontorManufacturerSyncResult = {
   counts: KontorManufacturerPlan['counts'];
   warnings: string[];
 };
+
+/** What a Kontor product sync fetches: everything, or what changed since the last one. */
+export const KONTOR_SYNC_KINDS = ['full', 'changes'] as const;
+export type KontorSyncKind = (typeof KONTOR_SYNC_KINDS)[number];
+
+export const kontorSyncStartSchema = z.object({
+  kind: z.enum(KONTOR_SYNC_KINDS),
+});
+
+/** Hours between automatic syncs the admin offers; null is off. */
+export const KONTOR_AUTO_SYNC_HOURS = [1, 3, 6, 12, 24] as const;
+
+export const kontorSettingsSchema = z.object({
+  autoSyncHours: z
+    .number()
+    .refine(
+      (hours) => (KONTOR_AUTO_SYNC_HOURS as readonly number[]).includes(hours),
+      {
+        message: `One of ${KONTOR_AUTO_SYNC_HOURS.join(', ')} hours`,
+      },
+    )
+    .nullable(),
+});
+export type KontorSettings = z.infer<typeof kontorSettingsSchema>;
+
+/** The counts a product sync keeps, each 0 until it happens. */
+export type KontorSyncCounts = {
+  manufacturers?: number;
+  added?: number;
+  updated?: number;
+  unchanged?: number;
+  madeInactive?: number;
+  back?: number;
+  imagesAdded?: number;
+  imagesRemoved?: number;
+  imageProblems?: number;
+};
+
+/** A Kontor product sync, running or finished. */
+export type KontorSyncRun = {
+  id: string;
+  kind: KontorSyncKind;
+  trigger: 'manual' | 'auto';
+  status: 'running' | 'done' | 'failed' | 'stopped' | 'interrupted';
+  phase: 'manufacturers' | 'products' | 'images';
+  /** How far the phase is, as done of total (0 of 0 while it's counting). */
+  done: number;
+  total: number;
+  counts: KontorSyncCounts;
+  /** The first problems, as messages (at most KONTOR_SYNC_PROBLEMS_MAX). */
+  problems: string[];
+  /** Why it failed. */
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+};
+
+/** The most problems a run keeps. */
+export const KONTOR_SYNC_PROBLEMS_MAX = 200;
+
+/** The settings and when the next automatic sync is due (null when off). */
+export type KontorSettingsAnswer = KontorSettings & {
+  nextAutoSync: string | null;
+};

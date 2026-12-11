@@ -1,0 +1,79 @@
+// The Kontor product sync: runs in the API's background, one at a time.
+// The page polls the running one for its progress.
+import type {
+  KontorSettings,
+  KontorSettingsAnswer,
+  KontorSyncKind,
+  KontorSyncRun,
+} from '@ecomshop/shared';
+import { queryOptions } from '@tanstack/react-query';
+import { api } from './api';
+import { queryClient } from './query-client';
+
+/** The latest runs, newest first. */
+export const kontorSyncRunsQuery = () =>
+  queryOptions({
+    queryKey: ['kontor-sync', 'runs'],
+    queryFn: () => api<KontorSyncRun[]>('/kontor/products/runs'),
+    staleTime: 0,
+  });
+
+/**
+ * The running sync (null when none): read every 2 s while one runs, and
+ * every 30 s otherwise, so an automatic one shows up.
+ */
+export const kontorSyncCurrentQuery = () =>
+  queryOptions({
+    queryKey: ['kontor-sync', 'current'],
+    queryFn: async () =>
+      (
+        await api<{ run: KontorSyncRun | null }>(
+          '/kontor/products/runs/current',
+        )
+      ).run,
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data ? 2000 : 30_000),
+  });
+
+export const kontorSettingsQuery = () =>
+  queryOptions({
+    queryKey: ['kontor-sync', 'settings'],
+    queryFn: () => api<KontorSettingsAnswer>('/kontor/settings'),
+  });
+
+export async function startKontorSync(
+  kind: KontorSyncKind,
+): Promise<KontorSyncRun> {
+  const run = await api<KontorSyncRun>('/kontor/products/runs', {
+    method: 'POST',
+    body: { kind },
+  });
+  queryClient.setQueryData(kontorSyncCurrentQuery().queryKey, run);
+  await queryClient.invalidateQueries({ queryKey: ['kontor-sync', 'runs'] });
+  return run;
+}
+
+export async function stopKontorSync(): Promise<void> {
+  await api('/kontor/products/runs/current/stop', { method: 'POST' });
+}
+
+export async function saveKontorSettings(
+  settings: KontorSettings,
+): Promise<KontorSettingsAnswer> {
+  const answer = await api<KontorSettingsAnswer>('/kontor/settings', {
+    method: 'PUT',
+    body: settings,
+  });
+  queryClient.setQueryData(kontorSettingsQuery().queryKey, answer);
+  return answer;
+}
+
+/** After a run ends: what it changed shows everywhere. */
+export async function kontorSyncEnded(): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['kontor-sync'] }),
+    queryClient.invalidateQueries({ queryKey: ['products'] }),
+    queryClient.invalidateQueries({ queryKey: ['manufacturers'] }),
+    queryClient.invalidateQueries({ queryKey: ['categories'] }),
+  ]);
+}

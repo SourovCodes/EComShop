@@ -49,3 +49,17 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${decimal.format(bytes / (1024 * 1024))} MB`;
 }
+
+const DATE_TIME = new Intl.DateTimeFormat('de-CH', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+/**
+ * A date and time, e.g. "2 Jul 2026, 16:22" (in Swiss style). Takes ISO
+ * text; one without a time zone (as Kontor sends) is read as local time.
+ */
+export function formatDateTime(value: string | Date): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+  return Number.isNaN(date.getTime()) ? String(value) : DATE_TIME.format(date);
+}

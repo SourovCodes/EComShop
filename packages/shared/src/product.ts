@@ -46,6 +46,17 @@ function perShopType<T extends z.ZodType>(version: T) {
   return z.object({ b2c: version, b2b: version, edu: version });
 }
 
+/** The most characters of an EAN or MPN. */
+export const PRODUCT_CODE_MAX = 64;
+
+const quantitySchema = z
+  .number({ error: 'Enter a whole number' })
+  .int('Must be a whole number')
+  .min(1, 'At least 1')
+  .max(1_000_000)
+  .nullable()
+  .default(null);
+
 /** The most categories one product can be in, over all shops. */
 export const PRODUCT_CATEGORIES_MAX = 200;
 
@@ -56,18 +67,19 @@ export const PRODUCT_CATEGORIES_MAX = 200;
  * instead of wiping it.
  */
 export const productInputSchema = z.object({
+  // Kept as typed (Kontor's article numbers mix cases); unique whatever
+  // the case.
   sku: z
     .string()
     .trim()
-    .toUpperCase()
     .min(1, 'Required')
     .max(64)
     .regex(
-      /^[A-Z0-9_-]*$/,
+      /^[A-Za-z0-9_-]*$/,
       'Use letters, digits, dashes and underscores, e.g. NB-A5_DOT',
     )
     // Not only dashes and underscores ('' is already "Required").
-    .regex(/^$|[A-Z0-9]/, 'Needs at least one letter or digit'),
+    .regex(/^$|[A-Za-z0-9]/, 'Needs at least one letter or digit'),
   /**
    * One version per shop type, at least one of them filled in; an empty
    * one shows another (see productText).
@@ -110,9 +122,25 @@ export const productInputSchema = z.object({
     .transform((id) => id.toLowerCase())
     .nullable()
     .default(null),
+  /** EAN barcode; '' (or left out) for none. Not unique. */
+  ean: z.string().trim().max(PRODUCT_CODE_MAX).default(''),
+  /** Manufacturer part number; '' (or left out) for none. */
+  mpn: z.string().trim().max(PRODUCT_CODE_MAX).default(''),
+  /** The fewest that can be ordered; null (or left out) for any. */
+  minQuantity: quantitySchema,
+  /** Orders go up in steps of this; null (or left out) for any. */
+  quantityStep: quantitySchema,
 });
 export type ProductInput = z.input<typeof productInputSchema>;
-/** A product input after validation (trimmed, SKU upper case). */
+
+/**
+ * A product from Kontor's links to categories made here (PUT
+ * /products/:id/local-categories); Kontor sets the rest.
+ */
+export const productLocalCategoriesSchema = z.object({
+  categoryIds: productInputSchema.shape.categoryIds,
+});
+/** A product input after validation (trimmed). */
 export type ProductInputData = z.output<typeof productInputSchema>;
 
 /**
@@ -122,6 +150,13 @@ export type ProductInputData = z.output<typeof productInputSchema>;
 export const productSchema = productInputSchema.extend({
   id: z.string().min(1),
   stock: z.number().int(),
+  /**
+   * null for a product made here. For one from Kontor (read-only here):
+   * whether Kontor still has it.
+   */
+  inKontor: z.boolean().nullable(),
+  /** Kontor's last change to it (its Updatedatum, as sent); null if none. */
+  kontorUpdatedAt: z.string().nullable(),
 });
 export type Product = z.infer<typeof productSchema>;
 

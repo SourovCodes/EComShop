@@ -53,6 +53,10 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     active: false,
     categoryIds: [],
     manufacturerId: null,
+    ean: '',
+    mpn: '',
+    minQuantity: null,
+    quantityStep: null,
   });
 
   beforeAll(async () => {
@@ -246,6 +250,12 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
       active: false,
       categoryIds: [],
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
+      inKontor: null,
+      kontorUpdatedAt: null,
     });
 
     await productsService.update(created.id, {

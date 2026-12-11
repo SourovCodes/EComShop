@@ -47,7 +47,32 @@ describe('productInputSchema', () => {
     expect(productInputSchema.parse(valid)).toEqual({
       ...valid,
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     });
+  });
+
+  it('trims EAN and MPN, and takes quantities of at least 1', () => {
+    const parsed = productInputSchema.parse({
+      ...valid,
+      ean: ' 4260397975336 ',
+      mpn: ' AB12 ',
+      minQuantity: 6,
+      quantityStep: 6,
+    });
+    expect(parsed).toMatchObject({
+      ean: '4260397975336',
+      mpn: 'AB12',
+      minQuantity: 6,
+      quantityStep: 6,
+    });
+    for (const bad of [0, 1.5]) {
+      expect(
+        productInputSchema.safeParse({ ...valid, minQuantity: bad }).success,
+      ).toBe(false);
+    }
   });
 
   it('takes a manufacturer id in lower case, or null', () => {
@@ -106,9 +131,9 @@ describe('productInputSchema', () => {
     expect(at(`<p>${'<br>'.repeat(1300)}</p>`)).toBe(false);
   });
 
-  it('trims and upper-cases the SKU', () => {
-    expect(productInputSchema.parse({ ...valid, sku: ' nb-a5_dot ' }).sku).toBe(
-      'NB-A5_DOT',
+  it('trims the SKU and keeps its case (Kontor article numbers mix cases)', () => {
+    expect(productInputSchema.parse({ ...valid, sku: ' abel-AB12 ' }).sku).toBe(
+      'abel-AB12',
     );
   });
 
@@ -162,6 +187,8 @@ describe('productSchema', () => {
         ...valid,
         id: 'p1',
         stock: -2,
+        inKontor: null,
+        kontorUpdatedAt: null,
       }).success,
     ).toBe(true);
   });

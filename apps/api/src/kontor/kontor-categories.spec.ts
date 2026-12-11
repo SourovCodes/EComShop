@@ -116,6 +116,10 @@ describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
       active: false,
       categoryIds: [kept.id],
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     });
     productIds.push(product.id);
     kontorAnswer = [{ id: 'N', parentId: null, name: 'Neu' }];
@@ -245,6 +249,10 @@ describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
       active: false,
       categoryIds: [full.id],
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     });
     productIds.push(product.id);
 

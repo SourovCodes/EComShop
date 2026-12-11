@@ -60,7 +60,7 @@ export function KontorManufacturersPreview() {
 }
 
 /** What a sync would change; kept ones already marked aren't a change. */
-export function manufacturerChanges(plan: KontorManufacturerPreviewAnswer) {
+function manufacturerChanges(plan: KontorManufacturerPreviewAnswer) {
   const { counts } = plan;
   const newlyKept = plan.removed.filter(
     (each) => !each.deletable && !each.alreadyKept,

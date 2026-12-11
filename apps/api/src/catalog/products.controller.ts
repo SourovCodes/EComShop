@@ -12,6 +12,7 @@ import {
 import {
   productInputSchema,
   productListQuerySchema,
+  productLocalCategoriesSchema,
   type Product,
   type ProductInputData,
   type ProductListQueryData,
@@ -22,6 +23,11 @@ import { ProductsService } from './products.service.js';
 
 const validProduct = {
   schema: productInputSchema,
+  pipes: [new StandardSchemaValidationPipe()],
+};
+
+const validLocalCategories = {
+  schema: productLocalCategoriesSchema,
   pipes: [new StandardSchemaValidationPipe()],
 };
 
@@ -65,5 +71,14 @@ export class ProductsController {
     @Body(validProduct) body: ProductInputData,
   ): Promise<Product> {
     return this.products.update(id, body);
+  }
+
+  /** A Kontor product's links to categories made here (the rest is Kontor's). */
+  @Put(':id/local-categories')
+  setLocalCategories(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(validLocalCategories) body: { categoryIds: string[] },
+  ): Promise<Product> {
+    return this.products.setLocalCategories(id, body.categoryIds);
   }
 }

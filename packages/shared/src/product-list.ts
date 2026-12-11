@@ -65,7 +65,16 @@ export type ProductListQueryData = z.output<typeof productListQuerySchema>;
  * main image's thumbnail (null without images).
  */
 export const productListItemSchema = productSchema
-  .omit({ shortDescription: true, longDescription: true, categoryIds: true })
+  .omit({
+    shortDescription: true,
+    longDescription: true,
+    categoryIds: true,
+    ean: true,
+    mpn: true,
+    minQuantity: true,
+    quantityStep: true,
+    kontorUpdatedAt: true,
+  })
   .extend({
     thumbnailUrl: z.url().nullable(),
     /** Its manufacturer's name (null without one). */

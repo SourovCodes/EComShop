@@ -617,6 +617,18 @@ function ProductRow({
             </Link>
             <div className="truncate font-mono text-xs text-muted-foreground">
               {product.sku}
+              {product.inKontor !== null && (
+                <span
+                  className="ml-2 font-sans"
+                  title={
+                    product.inKontor
+                      ? 'From Kontor (read-only here)'
+                      : 'From Kontor, which no longer has it'
+                  }
+                >
+                  · Kontor{product.inKontor ? '' : ' (removed)'}
+                </span>
+              )}
             </div>
           </div>
         </div>

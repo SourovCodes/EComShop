@@ -28,5 +28,7 @@ import { ShopsService } from './shops.service.js';
     CategoryProductsService,
     ManufacturersService,
   ],
+  // The Kontor product sync stores Kontor's images through it.
+  exports: [ProductImagesService],
 })
 export class CatalogModule {}

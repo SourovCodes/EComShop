@@ -173,3 +173,67 @@ describe('KontorClient.manufacturers', () => {
     );
   });
 });
+
+describe('KontorClient.products', () => {
+  const row = {
+    Artnr: ' abel-AB12 ',
+    Artean: '8945005491168',
+    Herstellerid: '104',
+    Mpn: 'AB12',
+    Bez1: 'Abel blocks 12 ',
+    Shoptitel: '',
+    Kurztext: '<P>Kurz</P>',
+    Langtext: null,
+    price_b2c: 77.9,
+    price_b2b: 0,
+    price_edu: null,
+    Ws_aktiv: true,
+    Lagerbestand: 26,
+    Verkaufsmenge: 6,
+    Verkaufsmenge_staffel: null,
+    MainImageURL: 'abel-AB12_001.jpg',
+    ImageURL_1: 'abel-AB12_002.jpg',
+    ImageURL_2: null,
+    Categories: 'ed36,D444, ,ed36',
+    Updatedatum: '2026-07-02T16:22:19.333',
+  };
+
+  it('reads an article: title fallback, rappen, 0 as not set, images, categories', async () => {
+    const fetch = answer(200, { success: true, data: [row, { Artnr: ' ' }] });
+    vi.stubGlobal('fetch', fetch);
+    const page = await client().products({
+      shopType: 'B2B',
+      skip: 10,
+      take: 2,
+      updateFrom: '2026-01-01T00:00:00',
+    });
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
+      entity: 'products',
+      paging: { skip: 10, take: 2 },
+      filter: { shoptype: 'B2B', updatefrom: '2026-01-01T00:00:00' },
+    });
+    expect(page.rows).toBe(2);
+    expect(page.problems).toEqual([
+      'Kontor sent an article without an article number (B2B, row 12)',
+    ]);
+    expect(page.products).toEqual([
+      {
+        sku: 'abel-AB12',
+        title: 'Abel blocks 12',
+        shortDescription: '<P>Kurz</P>',
+        longDescription: '',
+        prices: { b2c: 7790, b2b: null, edu: null },
+        stock: 26,
+        active: true,
+        ean: '8945005491168',
+        mpn: 'AB12',
+        manufacturerKontorId: '104',
+        minQuantity: 6,
+        quantityStep: null,
+        categoryIds: ['ed36', 'D444'],
+        images: ['abel-AB12_001.jpg', 'abel-AB12_002.jpg'],
+        updatedAt: '2026-07-02T16:22:19.333',
+      },
+    ]);
+  });
+});

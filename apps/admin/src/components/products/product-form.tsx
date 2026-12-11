@@ -43,7 +43,13 @@ import {
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { saveProduct, shopTypeCountsQuery } from '@/lib/catalog';
+import {
+  saveLocalCategories,
+  saveProduct,
+  shopTypeCountsQuery,
+} from '@/lib/catalog';
+import { Badge } from '@/components/ui/badge';
+import { formatDateTime } from '@/lib/format';
 import { api } from '@/lib/api';
 import { mergeCategoryIds } from './category-ids';
 import { ManufacturerPicker } from '@/components/manufacturers/manufacturer-picker';
@@ -70,6 +76,10 @@ const emptyProduct: ProductInput = {
   active: false,
   categoryIds: [],
   manufacturerId: null,
+  ean: '',
+  mpn: '',
+  minQuantity: null,
+  quantityStep: null,
 };
 
 /**
@@ -86,6 +96,9 @@ export function ProductForm({
 }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<ShopType>('b2c');
+  // From Kontor (the CRM): read-only here, apart from its categories made
+  // here; Kontor's sync keeps it up to date.
+  const fromKontor = product !== undefined && product.inKontor !== null;
   // What the last save returned, for after handleSubmit.
   const savedProduct = useRef<Product | undefined>(undefined);
 
@@ -101,13 +114,34 @@ export function ProductForm({
           active: product.active,
           categoryIds: product.categoryIds,
           manufacturerId: product.manufacturerId,
+          ean: product.ean,
+          mpn: product.mpn,
+          minQuantity: product.minQuantity,
+          quantityStep: product.quantityStep,
         }
       : emptyProduct,
     validators: {
-      onChange: productInputSchema,
+      // A Kontor product's fields are shown as Kontor has them (its texts
+      // may be longer than the form allows); only its categories made here
+      // are saved.
+      onChange: fromKontor ? undefined : productInputSchema,
       // Saving is the last check: the server may still refuse the SKU.
       onSubmitAsync: async ({ value }) => {
         try {
+          if (product && fromKontor) {
+            const current = await api<Product>(
+              `/products/${encodeURIComponent(product.id)}`,
+            );
+            savedProduct.current = await saveLocalCategories(
+              product.id,
+              mergeCategoryIds(
+                product.categoryIds,
+                value.categoryIds,
+                current.categoryIds,
+              ),
+            );
+            return undefined;
+          }
           const input = productInputSchema.parse(value);
           if (product) {
             // Keep links made elsewhere since the page opened (the category
@@ -341,6 +375,8 @@ export function ProductForm({
               </div>
             </div>
 
+            {product && fromKontor && <KontorNote product={product} />}
+
             {/* Left: what customers read and see. Right: how and where it
                 sells. One column below xl, the right one after the left. */}
             <div className="mx-auto grid max-w-6xl items-start 2xl:max-w-7xl gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -435,141 +471,152 @@ export function ProductForm({
                               keepMounted
                               className="[&[hidden]]:hidden"
                             >
-                              <FieldGroup>
-                                {!tabState[`${type}Own`] &&
-                                  fallbackSources(tabState).length > 0 && (
-                                    <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-                                      <InfoIcon
-                                        aria-hidden
-                                        className="mt-0.5 size-4 shrink-0"
-                                      />
-                                      <span>
-                                        {SHOP_TYPE_LABELS[type]} shops show{' '}
-                                        {fallbackSources(tabState).length === 1
-                                          ? `the ${SHOP_TYPE_LABELS[fallbackSources(tabState)[0]]} text`
-                                          : 'the first filled version of each field'}
-                                        . Type in a field to give{' '}
-                                        {SHOP_TYPE_LABELS[type]} its own.
-                                      </span>
-                                    </p>
-                                  )}
-                                <form.Field name={`name.${type}`}>
-                                  {(field) => {
-                                    const errors = visibleErrors(
-                                      field.state.meta,
-                                      submitted,
-                                    );
-                                    return (
-                                      <Field data-invalid={errors.length > 0}>
-                                        <FieldLabel htmlFor={field.name}>
-                                          Title
-                                        </FieldLabel>
-                                        <Input
-                                          id={field.name}
-                                          value={field.state.value}
-                                          placeholder={tabState.shownName}
-                                          onChange={(event) =>
-                                            field.handleChange(
-                                              event.target.value,
-                                            )
-                                          }
-                                          onBlur={field.handleBlur}
-                                          aria-invalid={errors.length > 0}
+                              <fieldset
+                                disabled={fromKontor}
+                                className="min-w-0"
+                              >
+                                <FieldGroup>
+                                  {!fromKontor &&
+                                    !tabState[`${type}Own`] &&
+                                    fallbackSources(tabState).length > 0 && (
+                                      <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+                                        <InfoIcon
+                                          aria-hidden
+                                          className="mt-0.5 size-4 shrink-0"
                                         />
-                                        <FieldError errors={errors} />
-                                      </Field>
-                                    );
-                                  }}
-                                </form.Field>
+                                        <span>
+                                          {SHOP_TYPE_LABELS[type]} shops show{' '}
+                                          {fallbackSources(tabState).length ===
+                                          1
+                                            ? `the ${SHOP_TYPE_LABELS[fallbackSources(tabState)[0]]} text`
+                                            : 'the first filled version of each field'}
+                                          . Type in a field to give{' '}
+                                          {SHOP_TYPE_LABELS[type]} its own.
+                                        </span>
+                                      </p>
+                                    )}
+                                  <form.Field name={`name.${type}`}>
+                                    {(field) => {
+                                      const errors = visibleErrors(
+                                        field.state.meta,
+                                        submitted,
+                                      );
+                                      return (
+                                        <Field data-invalid={errors.length > 0}>
+                                          <FieldLabel htmlFor={field.name}>
+                                            Title
+                                          </FieldLabel>
+                                          <Input
+                                            id={field.name}
+                                            value={field.state.value}
+                                            placeholder={tabState.shownName}
+                                            onChange={(event) =>
+                                              field.handleChange(
+                                                event.target.value,
+                                              )
+                                            }
+                                            onBlur={field.handleBlur}
+                                            aria-invalid={errors.length > 0}
+                                          />
+                                          <FieldError errors={errors} />
+                                        </Field>
+                                      );
+                                    }}
+                                  </form.Field>
 
-                                <form.Field name={`shortDescription.${type}`}>
-                                  {(field) => {
-                                    const errors = visibleErrors(
-                                      field.state.meta,
-                                      submitted,
-                                    );
-                                    return (
-                                      <Field data-invalid={errors.length > 0}>
-                                        <FieldLabel
-                                          id={`${field.name}-label`}
-                                          onClick={() =>
-                                            document
-                                              .getElementById(field.name)
-                                              ?.focus()
-                                          }
-                                        >
-                                          Short description
-                                        </FieldLabel>
-                                        <RichTextEditor
-                                          id={field.name}
-                                          labelId={`${field.name}-label`}
-                                          size="small"
-                                          value={field.state.value}
-                                          onChange={field.handleChange}
-                                          onBlur={field.handleBlur}
-                                          invalid={errors.length > 0}
-                                        />
-                                        <FieldDescription className="flex flex-wrap justify-between gap-x-4">
-                                          <span>
-                                            Shown in product lists.
-                                            <FallbackNote
-                                              empty={field.state.value === ''}
-                                              from={tabState.shortFrom}
-                                            />
-                                          </span>
-                                          <span className="tabular-nums">
-                                            {htmlTextLength(field.state.value)}{' '}
-                                            / {SHORT_DESCRIPTION_MAX_TEXT}
-                                          </span>
-                                        </FieldDescription>
-                                        <FieldError errors={errors} />
-                                      </Field>
-                                    );
-                                  }}
-                                </form.Field>
+                                  <form.Field name={`shortDescription.${type}`}>
+                                    {(field) => {
+                                      const errors = visibleErrors(
+                                        field.state.meta,
+                                        submitted,
+                                      );
+                                      return (
+                                        <Field data-invalid={errors.length > 0}>
+                                          <FieldLabel
+                                            id={`${field.name}-label`}
+                                            onClick={() =>
+                                              document
+                                                .getElementById(field.name)
+                                                ?.focus()
+                                            }
+                                          >
+                                            Short description
+                                          </FieldLabel>
+                                          <RichTextEditor
+                                            id={field.name}
+                                            labelId={`${field.name}-label`}
+                                            size="small"
+                                            value={field.state.value}
+                                            onChange={field.handleChange}
+                                            onBlur={field.handleBlur}
+                                            invalid={errors.length > 0}
+                                            readOnly={fromKontor}
+                                          />
+                                          <FieldDescription className="flex flex-wrap justify-between gap-x-4">
+                                            <span>
+                                              Shown in product lists.
+                                              <FallbackNote
+                                                empty={field.state.value === ''}
+                                                from={tabState.shortFrom}
+                                              />
+                                            </span>
+                                            <span className="tabular-nums">
+                                              {htmlTextLength(
+                                                field.state.value,
+                                              )}{' '}
+                                              / {SHORT_DESCRIPTION_MAX_TEXT}
+                                            </span>
+                                          </FieldDescription>
+                                          <FieldError errors={errors} />
+                                        </Field>
+                                      );
+                                    }}
+                                  </form.Field>
 
-                                <form.Field name={`longDescription.${type}`}>
-                                  {(field) => {
-                                    const errors = visibleErrors(
-                                      field.state.meta,
-                                      submitted,
-                                    );
-                                    return (
-                                      <Field data-invalid={errors.length > 0}>
-                                        {/* A label can't focus the editor (it's no form control), so
+                                  <form.Field name={`longDescription.${type}`}>
+                                    {(field) => {
+                                      const errors = visibleErrors(
+                                        field.state.meta,
+                                        submitted,
+                                      );
+                                      return (
+                                        <Field data-invalid={errors.length > 0}>
+                                          {/* A label can't focus the editor (it's no form control), so
                                             a click does it instead; screen readers get the name
                                             through aria-labelledby. */}
-                                        <FieldLabel
-                                          id={`${field.name}-label`}
-                                          onClick={() =>
-                                            document
-                                              .getElementById(field.name)
-                                              ?.focus()
-                                          }
-                                        >
-                                          Long description
-                                        </FieldLabel>
-                                        <RichTextEditor
-                                          id={field.name}
-                                          labelId={`${field.name}-label`}
-                                          value={field.state.value}
-                                          onChange={field.handleChange}
-                                          onBlur={field.handleBlur}
-                                          invalid={errors.length > 0}
-                                        />
-                                        <FieldDescription>
-                                          Shown on the product page.
-                                          <FallbackNote
-                                            empty={field.state.value === ''}
-                                            from={tabState.longFrom}
+                                          <FieldLabel
+                                            id={`${field.name}-label`}
+                                            onClick={() =>
+                                              document
+                                                .getElementById(field.name)
+                                                ?.focus()
+                                            }
+                                          >
+                                            Long description
+                                          </FieldLabel>
+                                          <RichTextEditor
+                                            id={field.name}
+                                            labelId={`${field.name}-label`}
+                                            value={field.state.value}
+                                            onChange={field.handleChange}
+                                            onBlur={field.handleBlur}
+                                            invalid={errors.length > 0}
+                                            readOnly={fromKontor}
                                           />
-                                        </FieldDescription>
-                                        <FieldError errors={errors} />
-                                      </Field>
-                                    );
-                                  }}
-                                </form.Field>
-                              </FieldGroup>
+                                          <FieldDescription>
+                                            Shown on the product page.
+                                            <FallbackNote
+                                              empty={field.state.value === ''}
+                                              from={tabState.longFrom}
+                                            />
+                                          </FieldDescription>
+                                          <FieldError errors={errors} />
+                                        </Field>
+                                      );
+                                    }}
+                                  </form.Field>
+                                </FieldGroup>
+                              </fieldset>
                             </TabsContent>
                           ))}
                         </CardContent>
@@ -582,57 +629,106 @@ export function ProductForm({
               </div>
 
               <div className="min-w-0 space-y-6">
-                <Card>
-                  <form.Field name="active">
-                    {(field) => (
-                      <CardHeader>
-                        <CardTitle>
-                          <label htmlFor={field.name}>Active</label>
-                        </CardTitle>
-                        <CardDescription>
-                          Listed in every shop. Turn it off to hide it
-                          everywhere.
-                        </CardDescription>
-                        <CardAction>
-                          <Switch
-                            id={field.name}
-                            checked={field.state.value}
-                            onCheckedChange={(checked) =>
-                              field.handleChange(checked)
-                            }
-                          />
-                        </CardAction>
-                      </CardHeader>
-                    )}
-                  </form.Field>
-                  <CardContent className="border-t pt-4">
-                    <ShallowSubscribe
-                      store={form.store}
-                      selector={(state: typeof form.state) =>
-                        sellInputs(state.values)
-                      }
-                    >
-                      {(inputs) => (
-                        <SellList
-                          states={sellStates(fromSellInputs(inputs))}
-                          counts={shopCounts}
-                        />
+                {/* Kontor's fields, read-only for a Kontor product. */}
+                <fieldset disabled={fromKontor} className="min-w-0 space-y-6">
+                  <Card>
+                    <form.Field name="active">
+                      {(field) => (
+                        <CardHeader>
+                          <CardTitle>
+                            <label htmlFor={field.name}>Active</label>
+                          </CardTitle>
+                          <CardDescription>
+                            Listed in every shop. Turn it off to hide it
+                            everywhere.
+                          </CardDescription>
+                          <CardAction>
+                            <Switch
+                              id={field.name}
+                              checked={field.state.value}
+                              onCheckedChange={(checked) =>
+                                field.handleChange(checked)
+                              }
+                            />
+                          </CardAction>
+                        </CardHeader>
                       )}
-                    </ShallowSubscribe>
-                  </CardContent>
-                </Card>
+                    </form.Field>
+                    <CardContent className="border-t pt-4">
+                      <ShallowSubscribe
+                        store={form.store}
+                        selector={(state: typeof form.state) =>
+                          sellInputs(state.values)
+                        }
+                      >
+                        {(inputs) => (
+                          <SellList
+                            states={sellStates(fromSellInputs(inputs))}
+                            counts={shopCounts}
+                          />
+                        )}
+                      </ShallowSubscribe>
+                    </CardContent>
+                  </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Prices</CardTitle>
-                    <CardDescription>
-                      Each shop sells at the price for its type.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <FieldGroup className="gap-4">
-                      {SHOP_TYPES.map((type) => (
-                        <form.Field key={type} name={`prices.${type}`}>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Prices</CardTitle>
+                      <CardDescription>
+                        Each shop sells at the price for its type.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <FieldGroup className="gap-4">
+                        {SHOP_TYPES.map((type) => (
+                          <form.Field key={type} name={`prices.${type}`}>
+                            {(field) => {
+                              const errors = visibleErrors(
+                                field.state.meta,
+                                submitted,
+                              );
+                              return (
+                                <Field data-invalid={errors.length > 0}>
+                                  <div className="flex items-center justify-between gap-4">
+                                    <FieldLabel
+                                      htmlFor={field.name}
+                                      className="flex-col items-start gap-0"
+                                    >
+                                      {SHOP_TYPE_LABELS[type]}
+                                      <span className="text-xs font-normal text-muted-foreground">
+                                        {PRICES_INCLUDE_VAT[type]
+                                          ? 'incl. VAT'
+                                          : 'excl. VAT'}
+                                      </span>
+                                    </FieldLabel>
+                                    <div className="w-40 shrink-0">
+                                      <PriceInput
+                                        id={field.name}
+                                        value={field.state.value}
+                                        invalid={errors.length > 0}
+                                        onChange={field.handleChange}
+                                        onBlur={field.handleBlur}
+                                      />
+                                    </div>
+                                  </div>
+                                  <FieldError errors={errors} />
+                                </Field>
+                              );
+                            }}
+                          </form.Field>
+                        ))}
+                      </FieldGroup>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Inventory</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <FieldGroup className="gap-4">
+                        {/* A taken SKU is reported by the server on save (409). */}
+                        <form.Field name="sku">
                           {(field) => {
                             const errors = visibleErrors(
                               field.state.meta,
@@ -640,157 +736,161 @@ export function ProductForm({
                             );
                             return (
                               <Field data-invalid={errors.length > 0}>
-                                <div className="flex items-center justify-between gap-4">
-                                  <FieldLabel
-                                    htmlFor={field.name}
-                                    className="flex-col items-start gap-0"
-                                  >
-                                    {SHOP_TYPE_LABELS[type]}
-                                    <span className="text-xs font-normal text-muted-foreground">
-                                      {PRICES_INCLUDE_VAT[type]
-                                        ? 'incl. VAT'
-                                        : 'excl. VAT'}
-                                    </span>
-                                  </FieldLabel>
-                                  <div className="w-40 shrink-0">
-                                    <PriceInput
-                                      id={field.name}
-                                      value={field.state.value}
-                                      invalid={errors.length > 0}
-                                      onChange={field.handleChange}
-                                      onBlur={field.handleBlur}
-                                    />
-                                  </div>
-                                </div>
+                                <FieldLabel htmlFor={field.name}>
+                                  SKU
+                                </FieldLabel>
+                                <Input
+                                  id={field.name}
+                                  className="font-mono"
+                                  autoComplete="off"
+                                  value={field.state.value}
+                                  onChange={(event) =>
+                                    field.handleChange(event.target.value)
+                                  }
+                                  onBlur={field.handleBlur}
+                                  aria-invalid={errors.length > 0}
+                                />
+                                <FieldDescription>
+                                  Letters, digits, dashes and underscores, e.g.{' '}
+                                  <span className="whitespace-nowrap">
+                                    NB-A5_DOT
+                                  </span>
+                                  .
+                                </FieldDescription>
                                 <FieldError errors={errors} />
                               </Field>
                             );
                           }}
                         </form.Field>
-                      ))}
-                    </FieldGroup>
-                  </CardContent>
-                </Card>
 
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Inventory</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <FieldGroup className="gap-4">
-                      {/* A taken SKU is reported by the server on save (409). */}
-                      <form.Field name="sku">
-                        {(field) => {
-                          const errors = visibleErrors(
-                            field.state.meta,
-                            submitted,
-                          );
-                          return (
-                            <Field data-invalid={errors.length > 0}>
-                              <FieldLabel htmlFor={field.name}>SKU</FieldLabel>
-                              <Input
-                                id={field.name}
-                                className="font-mono uppercase"
-                                autoComplete="off"
-                                value={field.state.value}
-                                onChange={(event) =>
-                                  field.handleChange(event.target.value)
-                                }
-                                onBlur={field.handleBlur}
-                                aria-invalid={errors.length > 0}
-                              />
-                              <FieldDescription>
-                                Letters, digits, dashes and underscores, e.g.{' '}
-                                <span className="whitespace-nowrap">
-                                  NB-A5_DOT
+                        <form.Field name="stock">
+                          {(field) => {
+                            const errors = visibleErrors(
+                              field.state.meta,
+                              submitted,
+                            );
+                            const stock = field.state.value;
+                            return (
+                              <Field data-invalid={errors.length > 0}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <FieldLabel htmlFor={field.name}>
+                                    Stock
+                                  </FieldLabel>
+                                  {!Number.isNaN(stock) && (
+                                    <StockTag stock={stock} />
+                                  )}
+                                </div>
+                                <Input
+                                  id={field.name}
+                                  type="number"
+                                  min={0}
+                                  step={1}
+                                  className="tabular-nums"
+                                  // Stop the mouse wheel from changing the number while scrolling.
+                                  onWheel={(event) =>
+                                    event.currentTarget.blur()
+                                  }
+                                  value={Number.isNaN(stock) ? '' : stock}
+                                  onChange={(event) =>
+                                    field.handleChange(
+                                      event.target.value === ''
+                                        ? Number.NaN
+                                        : event.target.valueAsNumber,
+                                    )
+                                  }
+                                  onBlur={field.handleBlur}
+                                  aria-invalid={errors.length > 0}
+                                />
+                                <FieldDescription>
+                                  Shared by all shops.
+                                </FieldDescription>
+                                <FieldError errors={errors} />
+                              </Field>
+                            );
+                          }}
+                        </form.Field>
+
+                        <form.Field name="manufacturerId">
+                          {(field) => (
+                            <Field>
+                              <FieldLabel htmlFor={field.name}>
+                                Manufacturer{' '}
+                                <span className="font-normal text-muted-foreground">
+                                  (optional)
                                 </span>
-                                .
-                              </FieldDescription>
-                              <FieldError errors={errors} />
-                            </Field>
-                          );
-                        }}
-                      </form.Field>
-
-                      <form.Field name="stock">
-                        {(field) => {
-                          const errors = visibleErrors(
-                            field.state.meta,
-                            submitted,
-                          );
-                          const stock = field.state.value;
-                          return (
-                            <Field data-invalid={errors.length > 0}>
-                              <div className="flex items-center justify-between gap-2">
-                                <FieldLabel htmlFor={field.name}>
-                                  Stock
-                                </FieldLabel>
-                                {!Number.isNaN(stock) && (
-                                  <StockTag stock={stock} />
-                                )}
-                              </div>
-                              <Input
+                              </FieldLabel>
+                              <ManufacturerPicker
                                 id={field.name}
-                                type="number"
-                                min={0}
-                                step={1}
-                                className="tabular-nums"
-                                // Stop the mouse wheel from changing the number while scrolling.
-                                onWheel={(event) => event.currentTarget.blur()}
-                                value={Number.isNaN(stock) ? '' : stock}
-                                onChange={(event) =>
-                                  field.handleChange(
-                                    event.target.value === ''
-                                      ? Number.NaN
-                                      : event.target.valueAsNumber,
-                                  )
-                                }
+                                placeholder="No manufacturer"
+                                value={field.state.value ?? null}
+                                onChange={(next) => field.handleChange(next)}
                                 onBlur={field.handleBlur}
-                                aria-invalid={errors.length > 0}
                               />
                               <FieldDescription>
-                                Shared by all shops.
+                                From Kontor;{' '}
+                                <Link to="/manufacturers" className="underline">
+                                  manufacturers
+                                </Link>{' '}
+                                are synced there.
                               </FieldDescription>
-                              <FieldError errors={errors} />
                             </Field>
-                          );
-                        }}
-                      </form.Field>
+                          )}
+                        </form.Field>
 
-                      <form.Field name="manufacturerId">
-                        {(field) => (
-                          <Field>
-                            <FieldLabel htmlFor={field.name}>
-                              Manufacturer{' '}
-                              <span className="font-normal text-muted-foreground">
-                                (optional)
-                              </span>
-                            </FieldLabel>
-                            <ManufacturerPicker
-                              id={field.name}
-                              placeholder="No manufacturer"
-                              value={field.state.value ?? null}
-                              onChange={(next) => field.handleChange(next)}
-                              onBlur={field.handleBlur}
-                            />
-                            <FieldDescription>
-                              From Kontor;{' '}
-                              <Link to="/manufacturers" className="underline">
-                                manufacturers
-                              </Link>{' '}
-                              are synced there.
-                            </FieldDescription>
-                          </Field>
-                        )}
-                      </form.Field>
-                    </FieldGroup>
-                  </CardContent>
-                </Card>
+                        <div className="grid grid-cols-2 gap-4">
+                          <form.Field name="ean">
+                            {(field) => (
+                              <CodeField
+                                label="EAN"
+                                field={field}
+                                submitted={submitted}
+                              />
+                            )}
+                          </form.Field>
+                          <form.Field name="mpn">
+                            {(field) => (
+                              <CodeField
+                                label="MPN"
+                                title="Manufacturer part number"
+                                field={field}
+                                submitted={submitted}
+                              />
+                            )}
+                          </form.Field>
+                          <form.Field name="minQuantity">
+                            {(field) => (
+                              <QuantityField
+                                label="Min. quantity"
+                                title="The fewest that can be ordered"
+                                field={field}
+                                submitted={submitted}
+                              />
+                            )}
+                          </form.Field>
+                          <form.Field name="quantityStep">
+                            {(field) => (
+                              <QuantityField
+                                label="Quantity step"
+                                title="Orders go up in steps of this"
+                                field={field}
+                                submitted={submitted}
+                              />
+                            )}
+                          </form.Field>
+                        </div>
+                      </FieldGroup>
+                    </CardContent>
+                  </Card>
+                </fieldset>
 
                 <Card>
                   <CardHeader>
                     <CardTitle>Categories</CardTitle>
-                    <CardDescription>Where each shop lists it.</CardDescription>
+                    <CardDescription>
+                      Where each shop lists it.
+                      {fromKontor &&
+                        ' Kontor’s categories come from Kontor; categories made here can be added.'}
+                    </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <form.Field name="categoryIds">
@@ -798,6 +898,7 @@ export function ProductForm({
                         <ProductCategories
                           value={field.state.value}
                           onChange={(ids) => field.handleChange(ids)}
+                          kontorLocked={fromKontor}
                         />
                       )}
                     </form.Field>
@@ -865,6 +966,10 @@ function formValues(product: Product): ProductInput {
     active: product.active,
     categoryIds: product.categoryIds,
     manufacturerId: product.manufacturerId,
+    ean: product.ean,
+    mpn: product.mpn,
+    minQuantity: product.minQuantity,
+    quantityStep: product.quantityStep,
   };
 }
 
@@ -1099,4 +1204,116 @@ function ShallowSubscribe<State, Selected extends Record<string, unknown>>({
     Object.keys(a).every((key) => Object.is(a[key], b[key])),
   );
   return children(selected);
+}
+
+/** Says a product comes from Kontor and is read-only here. */
+function KontorNote({ product }: { product: Product }) {
+  return (
+    <div className="mx-auto mb-6 flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm 2xl:max-w-7xl">
+      <InfoIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="font-medium">From Kontor</span>
+      {product.inKontor === false && (
+        <Badge variant="outline" title="A full sync made it inactive">
+          Not in Kontor
+        </Badge>
+      )}
+      <span className="text-muted-foreground">
+        Change it in Kontor; the Kontor sync brings it here
+        {product.kontorUpdatedAt &&
+          ` (Kontor’s last change: ${formatDateTime(product.kontorUpdatedAt)})`}
+        . Only its categories made here can be changed.
+      </span>
+    </div>
+  );
+}
+
+type TextFieldApi = {
+  name: string;
+  // Optional in ProductInput (they default), so possibly undefined.
+  state: { value?: string; meta: Parameters<typeof visibleErrors>[0] };
+  handleChange: (value: string) => void;
+  handleBlur: () => void;
+};
+
+/** EAN or MPN: optional text, kept as typed. */
+function CodeField({
+  label,
+  title,
+  field,
+  submitted,
+}: {
+  label: string;
+  title?: string;
+  field: TextFieldApi;
+  submitted: boolean;
+}) {
+  const errors = visibleErrors(field.state.meta, submitted);
+  return (
+    <Field data-invalid={errors.length > 0}>
+      <FieldLabel htmlFor={field.name} title={title}>
+        {label}
+      </FieldLabel>
+      <Input
+        id={field.name}
+        className="font-mono"
+        autoComplete="off"
+        value={field.state.value ?? ''}
+        onChange={(event) => field.handleChange(event.target.value)}
+        onBlur={field.handleBlur}
+        aria-invalid={errors.length > 0}
+      />
+      <FieldError errors={errors} />
+    </Field>
+  );
+}
+
+type QuantityFieldApi = {
+  name: string;
+  state: {
+    value?: number | null;
+    meta: Parameters<typeof visibleErrors>[0];
+  };
+  handleChange: (value: number | null) => void;
+  handleBlur: () => void;
+};
+
+/** An optional whole number of at least 1; empty for any. */
+function QuantityField({
+  label,
+  title,
+  field,
+  submitted,
+}: {
+  label: string;
+  title: string;
+  field: QuantityFieldApi;
+  submitted: boolean;
+}) {
+  const errors = visibleErrors(field.state.meta, submitted);
+  const value = field.state.value ?? null;
+  return (
+    <Field data-invalid={errors.length > 0}>
+      <FieldLabel htmlFor={field.name} title={title}>
+        {label}
+      </FieldLabel>
+      <Input
+        id={field.name}
+        type="number"
+        min={1}
+        step={1}
+        placeholder="Any"
+        className="tabular-nums"
+        onWheel={(event) => event.currentTarget.blur()}
+        value={value === null || Number.isNaN(value) ? '' : value}
+        onChange={(event) =>
+          field.handleChange(
+            event.target.value === '' ? null : event.target.valueAsNumber,
+          )
+        }
+        onBlur={field.handleBlur}
+        aria-invalid={errors.length > 0}
+      />
+      <FieldError errors={errors} />
+    </Field>
+  );
 }

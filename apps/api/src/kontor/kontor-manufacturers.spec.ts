@@ -99,6 +99,10 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
       active: false,
       categoryIds: [],
       manufacturerId: alpha.id,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     });
     productIds.push(product.id);
     expect((await productsService.get(product.id)).manufacturerId).toBe(
@@ -176,6 +180,10 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
         active: false,
         categoryIds: [],
         manufacturerId: '00000000-0000-4000-8000-000000000000',
+        ean: '',
+        mpn: '',
+        minQuantity: null,
+        quantityStep: null,
       }),
     ).rejects.toThrow(BadRequestException);
   });

@@ -56,6 +56,10 @@ describe.skipIf(!url)('product images (PostgreSQL)', () => {
       active: false,
       categoryIds: [],
       manufacturerId: null,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
     };
     const created = await productsService.create(input);
     productIds.push(created.id);

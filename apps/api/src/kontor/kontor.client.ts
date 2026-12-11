@@ -19,6 +19,49 @@ const TIMED_OUT = `Kontor didn’t answer within ${TIMEOUT_MS / 1000} seconds`;
 /** Shop names: numbers by value, Ä with A (like natural_de here). */
 const BY_NAME = new Intl.Collator('de-CH', { numeric: true });
 
+/** Kontor's shop types, as its product search takes them. */
+export type KontorShopType = 'B2C' | 'B2B' | 'EDU';
+
+/**
+ * One article as Kontor sends it for one shop type: ids trimmed, prices
+ * in rappen (0 is taken as not set), image file names in order (the main
+ * one first), category ids split.
+ */
+export type KontorProduct = {
+  sku: string;
+  title: string;
+  shortDescription: string;
+  longDescription: string;
+  prices: { b2c: number | null; b2b: number | null; edu: number | null };
+  stock: number;
+  active: boolean;
+  ean: string;
+  mpn: string;
+  manufacturerKontorId: string | null;
+  minQuantity: number | null;
+  quantityStep: number | null;
+  categoryIds: string[];
+  images: string[];
+  /** Kontor's last change (Updatedatum), as sent. */
+  updatedAt: string | null;
+};
+
+/** A page of articles, and the rows that couldn't be read (as problems). */
+export type KontorProductPage = {
+  products: KontorProduct[];
+  /** How many rows Kontor sent: the page is the last when it's 0. */
+  rows: number;
+  problems: string[];
+};
+
+/** Kontor's product search can take long for big pages. */
+const PRODUCTS_TIMEOUT_MS = 180_000;
+
+const IMAGE_FIELDS = [
+  'MainImageURL',
+  ...Array.from({ length: 9 }, (_, index) => `ImageURL_${index + 1}`),
+];
+
 /** A manufacturer as Kontor sends it, trimmed and decoded. */
 export type KontorManufacturer = { id: string; name: string };
 
@@ -111,6 +154,42 @@ export class KontorClient {
     });
   }
 
+  /**
+   * One page of Kontor's articles with their details for `shopType`, from
+   * `skip` on; only those changed since `updateFrom` (Kontor's own
+   * Updatedatum, as sent) when given.
+   */
+  async products(options: {
+    shopType: KontorShopType;
+    skip: number;
+    take: number;
+    updateFrom?: string | null;
+  }): Promise<KontorProductPage> {
+    const rows = await this.search(
+      {
+        entity: 'products',
+        paging: { skip: options.skip, take: options.take },
+        filter: {
+          shoptype: options.shopType,
+          ...(options.updateFrom ? { updatefrom: options.updateFrom } : {}),
+        },
+      },
+      PRODUCTS_TIMEOUT_MS,
+    );
+    const products: KontorProduct[] = [];
+    const problems: string[] = [];
+    rows.forEach((row, index) => {
+      const product = productRow(row);
+      if (product) products.push(product);
+      else {
+        problems.push(
+          `Kontor sent an article without an article number (${options.shopType}, row ${options.skip + index + 1})`,
+        );
+      }
+    });
+    return { products, rows: rows.length, problems };
+  }
+
   /** Every shop in Kontor, by name; a repeated ID keeps its first row. */
   async shops(): Promise<KontorShop[]> {
     const rows = await this.search({ entity: 'shops' });
@@ -139,7 +218,10 @@ export class KontorClient {
     );
   }
 
-  private async search(body: unknown): Promise<unknown[]> {
+  private async search(
+    body: unknown,
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<unknown[]> {
     const key = this.config.get<string>('KONTOR_API_KEY');
     if (!key) {
       throw new ServiceUnavailableException(
@@ -156,7 +238,7 @@ export class KontorClient {
           'x-api-key': asUtf8Bytes(key),
         },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw new BadGatewayException(
@@ -191,6 +273,68 @@ export class KontorClient {
     }
     return answer.data;
   }
+}
+
+/** Reads one article row; null without an article number. */
+export function productRow(row: unknown): KontorProduct | null {
+  if (typeof row !== 'object' || row === null) return null;
+  const r = row as Record<string, unknown>;
+  const sku = text(r.Artnr);
+  if (!sku) return null;
+  const images = IMAGE_FIELDS.map((field) => text(r[field])).filter(Boolean);
+  return {
+    sku,
+    title: decodeEntities(text(r.Shoptitel) || text(r.Bez1)),
+    shortDescription: text(r.Kurztext),
+    longDescription: text(r.Langtext),
+    prices: {
+      b2c: rappen(r.price_b2c),
+      b2b: rappen(r.price_b2b),
+      edu: rappen(r.price_edu),
+    },
+    stock: wholeNumber(r.Lagerbestand) ?? 0,
+    active: r.Ws_aktiv === true,
+    ean: text(r.Artean),
+    mpn: text(r.Mpn),
+    manufacturerKontorId: text(r.Herstellerid) || null,
+    minQuantity: quantity(r.Verkaufsmenge),
+    quantityStep: quantity(r.Verkaufsmenge_staffel),
+    categoryIds: [
+      ...new Set(
+        text(r.Categories)
+          .split(',')
+          .map((id) => id.trim()),
+      ),
+    ].filter(Boolean),
+    images: [...new Set(images)],
+    updatedAt: text(r.Updatedatum) || null,
+  };
+}
+
+/** A string trimmed; anything else (null, numbers) as ''. */
+function text(value: unknown): string {
+  if (typeof value === 'number') return String(value);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** CHF to rappen; 0, missing or not a number is "not set" (null). */
+function rappen(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return Math.round(value * 100);
+}
+
+function wholeNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.trunc(value)
+    : null;
+}
+
+/** An order quantity of at least 1, else none. */
+function quantity(value: unknown): number | null {
+  const number = wholeNumber(value);
+  return number !== null && number >= 1 && number <= 1_000_000 ? number : null;
 }
 
 /**

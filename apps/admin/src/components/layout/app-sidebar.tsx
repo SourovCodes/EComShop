@@ -6,6 +6,7 @@ import {
   FolderTree,
   LayoutDashboard,
   LogOut,
+  RefreshCw,
   Package,
   ShoppingBag,
   ShoppingCart,
@@ -32,6 +33,7 @@ const navItems = [
   { to: '/products', label: 'Products', icon: Package },
   { to: '/categories', label: 'Categories', icon: FolderTree },
   { to: '/manufacturers', label: 'Manufacturers', icon: Factory },
+  { to: '/kontor-sync', label: 'Kontor sync', icon: RefreshCw },
   { to: '/orders', label: 'Orders', icon: ShoppingCart },
 ] as const;
 
