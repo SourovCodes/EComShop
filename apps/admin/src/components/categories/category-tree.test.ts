@@ -125,6 +125,14 @@ describe('the last shop shown', () => {
     };
     expect(() => rememberCategoryShop(shopId, storage)).not.toThrow();
   });
+
+  it('copes with storage that refuses reads', () => {
+    const storage = memoryStorage();
+    storage.getItem = () => {
+      throw new Error('SecurityError');
+    };
+    expect(lastCategoryShop(storage)).toBeUndefined();
+  });
 });
 
 describe('dragging in the tree', () => {

@@ -39,6 +39,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { ApiError } from '@/lib/api';
 import { loadOrNotFound, shopQuery } from '@/lib/catalog';
 import {
   categoriesQuery,
@@ -58,21 +59,25 @@ export const Route = createFileRoute('/_app/categories')({
     const shops = await queryClient.ensureQueryData(shopChoicesQuery());
     const last = deps.shop ? undefined : lastCategoryShop();
     if (last) {
-      const known =
-        shops.items.some((each) => each.id === last) ||
-        (await queryClient.ensureQueryData(shopQuery(last)).then(
-          () => true,
-          () => false,
-        ));
-      if (known) {
+      // 'gone' only on a 404; other failures (API down, session expired)
+      // keep it for next time and show the first shop now.
+      const found = shops.items.some((each) => each.id === last)
+        ? 'found'
+        : await queryClient.ensureQueryData(shopQuery(last)).then(
+            () => 'found' as const,
+            (error: unknown) =>
+              error instanceof ApiError && error.status === 404
+                ? ('gone' as const)
+                : ('unknown' as const),
+          );
+      if (found === 'found') {
         throw redirect({
           to: '/categories',
           search: { shop: last },
           replace: true,
         });
       }
-      // Gone (e.g. another database): forget it, show the first shop.
-      rememberCategoryShop(undefined);
+      if (found === 'gone') rememberCategoryShop(undefined);
     }
     let shop = deps.shop
       ? shops.items.find((each) => each.id === deps.shop)

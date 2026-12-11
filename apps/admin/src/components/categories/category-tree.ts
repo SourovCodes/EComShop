@@ -205,11 +205,18 @@ const LAST_SHOP_KEY = 'ecomshop.categories.shop';
  * none is kept, the value isn't a shop id or storage can't be read.
  */
 export function lastCategoryShop(storage = safeStorage()): string | undefined {
-  const id = storage?.getItem(LAST_SHOP_KEY);
-  return id && UUID.test(id) ? id : undefined;
+  try {
+    const id = storage?.getItem(LAST_SHOP_KEY);
+    return id && UUID.test(id) ? id : undefined;
+  } catch {
+    return undefined; // blocked storage: the first shop shows
+  }
 }
 
-/** Keeps the shop shown; undefined forgets it (e.g. it no longer exists). */
+/**
+ * Keeps the shop shown; undefined forgets it (it no longer exists, or an
+ * admin signed in or out: nothing carries over between admins).
+ */
 export function rememberCategoryShop(
   id: string | undefined,
   storage = safeStorage(),
