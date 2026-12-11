@@ -367,6 +367,27 @@ export const kontorSettings = pgTable('kontor_settings', {
   updatedAt: updatedAt(),
 });
 
+/**
+ * Kontor's category tree for a shop as it was just before a send replaced
+ * it, rows exactly as Kontor sent them, so it can be put back.
+ */
+export const kontorCategoryBackups = pgTable(
+  'kontor_category_backups',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    kontorShopId: text('kontor_shop_id').notNull(),
+    /** [{ Katid, Katidparent, Katname }], as Kontor sent them. */
+    categories: jsonb()
+      .$type<{ Katid: string; Katidparent: string; Katname: string }[]>()
+      .notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('kontor_category_backups_shop_idx').on(table.shopId)],
+);
+
 export type ShopRow = typeof shops.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type ManufacturerRow = typeof manufacturers.$inferSelect;

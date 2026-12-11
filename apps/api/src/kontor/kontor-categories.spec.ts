@@ -343,4 +343,41 @@ describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
       'Z/z@2 [Z]',
     ]);
   });
+
+  it('matches a Kontor id sent back in capitals', async () => {
+    const shopId = await newShop(`kontor-case-${run}`);
+    const id = '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0';
+    await db.insert(categories).values({
+      id,
+      shopId,
+      name: 'Sent',
+      slug: 'sent',
+      position: 0,
+      kontorCategoryId: id,
+    });
+    kontorAnswer = [{ id: id.toUpperCase(), parentId: null, name: 'Sent' }];
+    const plan = await service.preview(shopId);
+    expect(plan.categories).toEqual([
+      expect.objectContaining({ categoryId: id }),
+    ]);
+    expect(plan.removed).toEqual([]);
+    expect(plan.counts).toMatchObject({ new: 0, unchanged: 1 });
+  });
+
+  it('matches a category sent to Kontor by its own id, even unlinked', async () => {
+    const shopId = await newShop(`kontor-own-${run}`);
+    const [mine] = await db
+      .insert(categories)
+      .values({ shopId, name: 'Sent', slug: 'sent', position: 0 })
+      .returning();
+    // Kontor has it under this category's id (a send whose link wasn't saved).
+    kontorAnswer = [
+      { id: mine.id.toUpperCase(), parentId: null, name: 'Sent' },
+    ];
+    const plan = await service.preview(shopId);
+    expect(plan.categories).toEqual([
+      expect.objectContaining({ categoryId: mine.id, renamedFrom: null }),
+    ]);
+    expect(plan.counts).toMatchObject({ new: 0, unchanged: 1 });
+  });
 });

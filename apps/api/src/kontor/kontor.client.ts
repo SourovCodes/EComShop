@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  ForbiddenException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -14,7 +15,17 @@ const DEFAULT_URL = 'https://sp3api.kontor-crm.de/api/v1/kontor';
  * cancels the request and the body's download.
  */
 const TIMEOUT_MS = 15_000;
-const TIMED_OUT = `Kontor didn’t answer within ${TIMEOUT_MS / 1000} seconds`;
+const timedOut = (ms: number) =>
+  `Kontor didn’t answer within ${ms / 1000} seconds`;
+const UNREACHABLE = 'Couldn’t reach Kontor';
+
+/** Whether a failure was Kontor not answering (timeout or no connection). */
+function isUnanswered(error: BadGatewayException): boolean {
+  return (
+    error.message === UNREACHABLE ||
+    error.message.startsWith('Kontor didn’t answer within')
+  );
+}
 
 /** Shop names: numbers by value, Ä with A (like natural_de here). */
 const BY_NAME = new Intl.Collator('de-CH', { numeric: true });
@@ -75,6 +86,33 @@ export type KontorCategory = {
   name: string;
 };
 
+/**
+ * A category row exactly as Kontor sends it, beside the trimmed and decoded
+ * reading. Sending a category back must use these, or Kontor stores a
+ * changed id or name (names come HTML-encoded).
+ */
+export type KontorCategoryAsSent = KontorCategory & {
+  sent: { id: string; parentId: string; name: string };
+};
+
+/** One category for Kontor's category upsert: `katid`, parent, name. */
+export type KontorCategoryWrite = {
+  katid: string;
+  /** The parent's katid; '' at the top. */
+  katidparent: string;
+  katname: string;
+};
+
+/**
+ * A full replace can be much slower than a search: Kontor writes every
+ * category (up to 5,000 a shop). Given up after this, Kontor may still
+ * finish it.
+ */
+const CATEGORY_WRITE_TIMEOUT_MS = 180_000;
+
+/** Sent as Kontor's meta.userId: required, not checked. */
+const DEFAULT_USER_ID = 'ecomshop';
+
 /** Kontor's answer to a search: `{ success, message, data }`. */
 type SearchAnswer = {
   success: boolean;
@@ -114,6 +152,15 @@ export class KontorClient {
 
   /** Every category of a Kontor shop (an unknown shop has none). */
   async categories(kontorShopId: string): Promise<KontorCategory[]> {
+    return (await this.categoriesAsSent(kontorShopId)).map(
+      ({ id, parentId, name }) => ({ id, parentId, name }),
+    );
+  }
+
+  /** The same, each with its row as Kontor sent it (to send it back). */
+  async categoriesAsSent(
+    kontorShopId: string,
+  ): Promise<KontorCategoryAsSent[]> {
     const rows = await this.search({
       entity: 'categories',
       filter: { shopid: kontorShopId },
@@ -130,8 +177,70 @@ export class KontorClient {
         id: Katid.trim(),
         parentId: Katidparent?.trim() || null,
         name: decodeEntities(Katname).trim(),
+        sent: { id: Katid, parentId: Katidparent ?? '', name: Katname },
       };
     });
+  }
+
+  /**
+   * Whether this API may write to Kontor: only in production, and only
+   * with KONTOR_WRITES=on, which only the live server sets (FlyWP's
+   * Environment page), so a local Docker run with the real key can't.
+   */
+  canWrite(): boolean {
+    return (
+      this.config.get<string>('NODE_ENV') === 'production' &&
+      this.config.get<string>('KONTOR_WRITES') === 'on'
+    );
+  }
+
+  /**
+   * Replaces a Kontor shop's whole category tree with `tree`
+   * (`overwrite_all`): every category not in it is deleted in Kontor.
+   * Refused unless `canWrite()` (403), and for an empty tree (it would
+   * delete them all), before Kontor is called.
+   */
+  async replaceCategories(
+    kontorShopId: string,
+    tree: KontorCategoryWrite[],
+  ): Promise<void> {
+    if (!this.canWrite()) {
+      throw new ForbiddenException(
+        'Writing to Kontor is turned off here: only the live API may (NODE_ENV=production and KONTOR_WRITES=on)',
+      );
+    }
+    if (tree.length === 0) {
+      throw new BadGatewayException(
+        'Refused to send an empty category list: Kontor would delete every category',
+      );
+    }
+    try {
+      await this.post(
+        'upsert',
+        {
+          name: 'categories',
+          meta: {
+            userId:
+              this.config.get<string>('KONTOR_USER_ID') || DEFAULT_USER_ID,
+          },
+          params: {
+            shopid: kontorShopId,
+            overwrite_all: true,
+            categories: tree,
+          },
+        },
+        CATEGORY_WRITE_TIMEOUT_MS,
+      );
+    } catch (error) {
+      // No answer: the request may have reached Kontor and been written.
+      // A refusal or an error answer means it wasn't, so it isn't said then.
+      if (error instanceof BadGatewayException && isUnanswered(error)) {
+        throw new BadGatewayException(
+          `${error.message}. Kontor may have taken part of it: look at the preview again.`,
+        );
+      }
+      throw error;
+    }
   }
 
   /**
@@ -233,7 +342,16 @@ export class KontorClient {
   }
 
   /** Kontor's rows, and its total when it sends one. */
-  private async searchWithMeta(
+  private searchWithMeta(
+    body: unknown,
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<{ rows: unknown[]; totalCount: number | null }> {
+    return this.post('search', body, timeoutMs);
+  }
+
+  /** Posts to Kontor's `path`; its rows, and its total when it sends one. */
+  private async post(
+    path: 'search' | 'upsert',
     body: unknown,
     timeoutMs = TIMEOUT_MS,
   ): Promise<{ rows: unknown[]; totalCount: number | null }> {
@@ -246,7 +364,7 @@ export class KontorClient {
     const url = this.config.get<string>('KONTOR_API_URL') || DEFAULT_URL;
     let response: Response;
     try {
-      response = await fetch(`${url.replace(/\/$/, '')}/search`, {
+      response = await fetch(`${url.replace(/\/$/, '')}/${path}`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -257,7 +375,7 @@ export class KontorClient {
       });
     } catch (error) {
       throw new BadGatewayException(
-        isTimeout(error) ? TIMED_OUT : 'Couldn’t reach Kontor',
+        isTimeout(error) ? timedOut(timeoutMs) : UNREACHABLE,
       );
     }
     if (response.status === 401 || response.status === 403) {
@@ -267,7 +385,7 @@ export class KontorClient {
     try {
       answer = await response.json();
     } catch (error) {
-      if (isTimeout(error)) throw new BadGatewayException(TIMED_OUT);
+      if (isTimeout(error)) throw new BadGatewayException(timedOut(timeoutMs));
       answer = undefined;
     }
     if (!isSearchAnswer(answer)) {

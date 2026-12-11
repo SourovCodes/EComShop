@@ -1,7 +1,12 @@
 import type { Shop } from '@ecomshop/shared';
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, createFileRoute, redirect } from '@tanstack/react-router';
-import { CloudDownloadIcon, FolderTreeIcon, PlusIcon } from 'lucide-react';
+import {
+  CloudDownloadIcon,
+  CloudUploadIcon,
+  FolderTreeIcon,
+  PlusIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CategoryForm } from '@/components/categories/category-form';
@@ -20,6 +25,7 @@ import {
 } from '@/components/categories/category-tree';
 import { CategoryTreeView } from '@/components/categories/category-tree-view';
 import { KontorPreview } from '@/components/categories/kontor-preview';
+import { KontorSendPreview } from '@/components/categories/kontor-send-preview';
 import { KontorShopName } from '@/components/shops/kontor-shop-name';
 import { errorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
@@ -172,7 +178,8 @@ function ShopCategories({
   );
   const [panel, setPanel] = useState<Panel | null>(null);
   const [kontorOpen, setKontorOpen] = useState(false);
-  // A Kontor sync is running: the tree is locked until it ends.
+  const [sendOpen, setSendOpen] = useState(false);
+  // A Kontor sync or send is running: the tree is locked until it ends.
   const [syncing, setSyncing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -259,6 +266,10 @@ function ShopCategories({
                 <Button variant="outline" onClick={() => setKontorOpen(true)}>
                   <CloudDownloadIcon />
                   Fetch from Kontor
+                </Button>
+                <Button variant="outline" onClick={() => setSendOpen(true)}>
+                  <CloudUploadIcon />
+                  Send to Kontor
                 </Button>
               </>
             )}
@@ -420,6 +431,27 @@ function ShopCategories({
               shopName={shop.name}
               locked={draft !== null}
               onSyncingChange={setSyncing}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={sendOpen} onOpenChange={setSendOpen}>
+        <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>Send to Kontor</SheetTitle>
+            <SheetDescription>
+              What sending {shop.name}’s categories would change in Kontor:
+              Kontor’s tree for this shop becomes exactly this one. Nothing
+              changes until you press Send.
+            </SheetDescription>
+          </SheetHeader>
+          {sendOpen && (
+            <KontorSendPreview
+              shopId={shop.id}
+              shopName={shop.name}
+              locked={draft !== null}
+              onSendingChange={setSyncing}
             />
           )}
         </SheetContent>

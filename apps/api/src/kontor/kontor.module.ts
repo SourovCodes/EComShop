@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module.js';
 import { KontorCategoriesService } from './kontor-categories.service.js';
+import { KontorCategorySendService } from './kontor-category-send.service.js';
 import { KontorManufacturersController } from './kontor-manufacturers.controller.js';
 import { KontorManufacturersService } from './kontor-manufacturers.service.js';
 import { KontorProductSyncService } from './kontor-product-sync.service.js';
@@ -25,6 +26,7 @@ import { KontorController } from './kontor.controller.js';
   providers: [
     KontorClient,
     KontorCategoriesService,
+    KontorCategorySendService,
     KontorShopsService,
     KontorManufacturersService,
     KontorProductSyncService,

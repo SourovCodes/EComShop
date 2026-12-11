@@ -242,3 +242,105 @@ describe('KontorClient.products', () => {
     ]);
   });
 });
+
+describe('KontorClient.replaceCategories', () => {
+  const tree = [{ katid: 'K1', katidparent: '', katname: 'Top' }];
+  const live = {
+    KONTOR_API_KEY: 'key',
+    NODE_ENV: 'production',
+    KONTOR_WRITES: 'on',
+  };
+
+  it('replaces the shop’s tree through the upsert API', async () => {
+    const fetch = answer(200, {
+      success: true,
+      data: [{ Column1: 'shop-1', Column2: true }],
+    });
+    vi.stubGlobal('fetch', fetch);
+    await client(live).replaceCategories('shop-1', tree);
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://sp3api.kontor-crm.de/api/v1/kontor/upsert');
+    expect(JSON.parse(init.body as string)).toEqual({
+      name: 'categories',
+      meta: { userId: 'ecomshop' },
+      params: { shopid: 'shop-1', overwrite_all: true, categories: tree },
+    });
+  });
+
+  it('never writes without production and KONTOR_WRITES=on', async () => {
+    const fetch = vi.fn<Fetch>();
+    vi.stubGlobal('fetch', fetch);
+    const envs: Record<string, string>[] = [
+      { KONTOR_API_KEY: 'key' },
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'development', KONTOR_WRITES: 'on' },
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'test', KONTOR_WRITES: 'on' },
+      // A local Docker run: production, but the switch isn't set.
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'production' },
+      { KONTOR_API_KEY: 'key', NODE_ENV: 'production', KONTOR_WRITES: 'yes' },
+    ];
+    for (const env of envs) {
+      expect(client(env).canWrite()).toBe(false);
+      await expect(
+        client(env).replaceCategories('shop-1', tree),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('never sends an empty list', async () => {
+    const fetch = vi.fn<Fetch>();
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      client(live).replaceCategories('shop-1', []),
+    ).rejects.toMatchObject({ status: 502 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('says Kontor may have taken it only when Kontor didn’t answer', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<Fetch>(async () => {
+        throw new TypeError('fetch failed');
+      }),
+    );
+    await expect(
+      client(live).replaceCategories('shop-1', tree),
+    ).rejects.toThrow(
+      'Couldn’t reach Kontor. Kontor may have taken part of it',
+    );
+    vi.stubGlobal('fetch', answer(401, { success: false }));
+    const refused = client(live).replaceCategories('shop-1', tree);
+    await expect(refused).rejects.toThrow('Kontor refused the API key');
+    await expect(refused).rejects.not.toThrow('may have taken');
+  });
+
+  it('reports Kontor refusing it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(400, { success: false, message: 'Bad category' }),
+    );
+    await expect(
+      client(live).replaceCategories('shop-1', tree),
+    ).rejects.toThrow('Kontor answered: Bad category');
+  });
+});
+
+describe('KontorClient.categoriesAsSent', () => {
+  it('keeps each row as Kontor sent it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(200, {
+        success: true,
+        data: [{ Katid: ' A ', Katidparent: null, Katname: 'X &amp; Y' }],
+      }),
+    );
+    expect(await client().categoriesAsSent('s')).toEqual([
+      {
+        id: 'A',
+        parentId: null,
+        name: 'X & Y',
+        sent: { id: ' A ', parentId: '', name: 'X &amp; Y' },
+      },
+    ]);
+  });
+});

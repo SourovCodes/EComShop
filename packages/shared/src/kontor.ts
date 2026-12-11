@@ -239,3 +239,64 @@ export type KontorImageLeftOut = KontorImageSkip & {
   /** The product's title (the first filled version: B2C, B2B, Edu). */
   name: string;
 };
+
+// Sending a shop's categories to Kontor: a full replace of Kontor's tree
+// for that shop (overwrite_all), shown first by
+// GET /shops/:shopId/kontor/categories/send.
+
+/** A category here, and what sending it would do in Kontor. */
+export type KontorSendCategory = {
+  categoryId: string;
+  /** The id Kontor gets (katid): its Kontor id, or else this category's id. */
+  kontorId: string;
+  name: string;
+  /** 0 at the top, 1 under a top-level category, … */
+  depth: number;
+  /** New in Kontor, renamed or moved there, or as Kontor has it. */
+  change: 'new' | 'renamed' | 'moved' | 'unchanged';
+  /** Kontor's name, when sending renames it. */
+  renamedFrom: string | null;
+  /** Kontor's parent's name when it moves (null: the top level). */
+  movedFrom: string | null;
+};
+
+/** A category in Kontor that this shop doesn't have: a send deletes it. */
+export type KontorSendDeleted = {
+  kontorId: string;
+  /** Kontor's name, decoded. */
+  name: string;
+};
+
+export type KontorSendPlan = {
+  /** Every category here, parents before their children, in the tree's order. */
+  categories: KontorSendCategory[];
+  deleted: KontorSendDeleted[];
+  counts: {
+    new: number;
+    renamed: number;
+    moved: number;
+    deleted: number;
+    unchanged: number;
+  };
+  warnings: string[];
+  /** What stops a send; empty when it can run. */
+  blockers: string[];
+};
+
+export type KontorSendPreviewAnswer = KontorSendPlan & {
+  kontorShopId: string;
+  /** What the send would do, hashed: send it back to do exactly that. */
+  fingerprint: string;
+  /** False where the API may not write to Kontor (anywhere but production). */
+  canSend: boolean;
+};
+
+/** What POST /shops/:shopId/kontor/categories/send did. */
+export type KontorSendResult = {
+  counts: KontorSendPlan['counts'];
+  /**
+   * Where Kontor's tree, read back after the send, differs from what was
+   * sent; empty when it matches.
+   */
+  mismatches: string[];
+};
