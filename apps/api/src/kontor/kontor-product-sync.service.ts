@@ -57,15 +57,25 @@ type Db = NodePgDatabase;
 const PAGE_SIZE = 2000;
 /** Products written per transaction. */
 const BATCH = 200;
-/** Products whose images are synced at once. */
-const IMAGE_PRODUCTS_AT_ONCE = 8;
 /**
- * Images in flight at once (download, processing, uploads), over all
- * products; this also bounds how many are in memory. Kontor's image server
- * answers in about 0.15 s from the server; the wait per image is mostly
- * network (download, two uploads to R2), so several overlap well.
+ * Products whose images are synced at once. Each one's database work takes
+ * a connection from the pool (20, `connectionConfig`), so this leaves room
+ * for the run's progress, its heartbeat and admin requests.
  */
-export const IMAGES_AT_ONCE = 8;
+const IMAGE_PRODUCTS_AT_ONCE = 12;
+/**
+ * Limits for the image step, over all products. Measured from the server:
+ * a download takes about 30 ms (8 at once serve over 200 files a second),
+ * processing about 44 ms of CPU (its own limit, `PROCESSING`), and the
+ * two uploads to R2 most of the rest, so uploads get the most places.
+ * Each step frees its place when done, so a slow upload doesn't hold up
+ * downloads. `IMAGES_IN_FLIGHT` bounds how many are under way, and so in
+ * memory, at once.
+ */
+export const DOWNLOADS_AT_ONCE = 8;
+const UPLOADS_AT_ONCE = 16;
+// At least the steps' places added up (8 + 3 + 16), so each can fill.
+const IMAGES_IN_FLIGHT = 28;
 // Kontor's image server can take half a minute for one file.
 const IMAGE_TIMEOUT_MS = 60_000;
 const DEFAULT_IMAGES_URL = 'https://daten.3ag.ch/images/';
@@ -619,8 +629,14 @@ export class KontorProductSyncService
     let failuresInARow = 0;
     let lastFailure = '';
     let serverDown = false;
-    const slot = limiter(IMAGES_AT_ONCE);
+    const limits = {
+      image: limiter(IMAGES_IN_FLIGHT),
+      download: limiter(DOWNLOADS_AT_ONCE),
+      upload: limiter(UPLOADS_AT_ONCE),
+    };
     const load = async (file: string) => {
+      // Stop ends the files still waiting too, not only the next products.
+      this.checkStop();
       if (serverDown)
         throw new Error('not tried: the image server isn’t answering');
       try {
@@ -646,10 +662,12 @@ export class KontorProductSyncService
             id,
             files,
             load,
-            slot,
+            limits,
           );
           count(progress, 'imagesAdded', result.added);
           count(progress, 'imagesRemoved', result.removed);
+          // Files cut short by Stop aren't problems: the run ends here.
+          this.checkStop();
           for (const problem of result.problems) {
             count(progress, 'imageProblems');
             addProblem(progress, `${sku}: ${problem}`);

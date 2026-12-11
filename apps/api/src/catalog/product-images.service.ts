@@ -16,10 +16,13 @@ import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { productImages, products, type ProductImageRow } from '../db/schema.js';
 import { prepareImage, type PreparedImage } from './image-processing.js';
+import { unlimited, type Slot } from './limiter.js';
 import { fromKontor } from './products.service.js';
 
 /** Keys are unique per upload, so their files never change. */
 const CACHE_FOREVER = 'public, max-age=31536000, immutable';
+/** How long a Kontor image's two uploads may take together. */
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 type Db = NodePgDatabase;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -175,21 +178,25 @@ export class ProductImagesService {
 
   /**
    * Stores an image and its thumbnail at the same time. If either fails,
-   * the other is deleted (best effort) so nothing is left unused.
+   * the other is deleted (best effort) so nothing is left unused. Gives up
+   * after `UPLOAD_TIMEOUT_MS`, so a stalled upload doesn't hold its place.
    */
   private async putBoth(
     key: string,
     thumbnailKey: string,
     image: PreparedImage,
   ): Promise<void> {
+    const signal = AbortSignal.timeout(UPLOAD_TIMEOUT_MS);
     const results = await Promise.allSettled([
       this.disk.put(key, image.original, {
         contentType: image.contentType,
         cacheControl: CACHE_FOREVER,
+        signal,
       }),
       this.disk.put(thumbnailKey, image.thumbnail, {
         contentType: 'image/webp',
         cacheControl: CACHE_FOREVER,
+        signal,
       }),
     ]);
     const failure = results.find((each) => each.status === 'rejected');
@@ -213,10 +220,14 @@ export class ProductImagesService {
     files: string[],
     load: (file: string) => Promise<Buffer>,
     /**
-     * Runs one file's whole download, processing and upload: the caller
-     * limits how many are in flight (and so in memory) at once.
+     * How many at once, over every product the caller syncs: `image` runs
+     * one file's whole download, processing and upload (and so bounds how
+     * many are in memory), `download` its download, `upload` its two
+     * uploads. Processing has its own limit (`prepareImage`'s background
+     * queue). Each step frees its place as soon as it's done, so a slow
+     * upload doesn't hold up downloads.
      */
-    slot: <T>(task: () => Promise<T>) => Promise<T> = (task) => task(),
+    limits: Partial<Record<'image' | 'download' | 'upload', Slot>> = {},
   ): Promise<{
     added: number;
     removed: number;
@@ -224,6 +235,11 @@ export class ProductImagesService {
     /** The files that couldn't be taken, with why. */
     failed: Array<{ file: string; error: unknown }>;
   }> {
+    const {
+      image = unlimited,
+      download = unlimited,
+      upload = unlimited,
+    } = limits;
     const wanted = [...new Set(files)].slice(0, PRODUCT_IMAGE_MAX);
     const current = await this.db
       .select()
@@ -238,24 +254,39 @@ export class ProductImagesService {
       id: string;
       key: string;
       thumbnailKey: string;
-      image: PreparedImage;
+      // Only what the row needs: the files' bytes are let go once stored.
+      contentType: string;
+      width: number;
+      height: number;
+      size: number;
     }> = [];
-    // Each in its own `slot` (as many at once as the caller allows);
+    // Each as the caller's `limits` allow;
     // results are kept in Kontor's order.
     const results = await Promise.all(
       wanted
         .filter((name) => !have.has(name))
         .map((file) =>
-          slot(async () => {
+          image(async () => {
             try {
-              const image = await prepareImage(await load(file), {
-                background: true,
-              });
+              const image = await prepareImage(
+                await download(() => load(file)),
+                { background: true },
+              );
               const id = crypto.randomUUID();
               const key = `products/${productId}/${id}.${image.extension}`;
               const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
-              await this.putBoth(key, thumbnailKey, image);
-              return { ok: true as const, file, id, key, thumbnailKey, image };
+              await upload(() => this.putBoth(key, thumbnailKey, image));
+              return {
+                ok: true as const,
+                file,
+                id,
+                key,
+                thumbnailKey,
+                contentType: image.contentType,
+                width: image.width,
+                height: image.height,
+                size: image.original.length,
+              };
             } catch (error) {
               return { ok: false as const, file, error };
             }
@@ -297,16 +328,10 @@ export class ProductImagesService {
         }
         if (stored.length > 0) {
           await tx.insert(productImages).values(
-            stored.map(({ file, id, key, thumbnailKey, image }) => ({
-              id,
+            stored.map(({ file, ...each }) => ({
+              ...each,
               productId,
               position: order.indexOf(file),
-              key,
-              thumbnailKey,
-              contentType: image.contentType,
-              width: image.width,
-              height: image.height,
-              size: image.original.length,
               kontorFile: file,
             })),
           );
