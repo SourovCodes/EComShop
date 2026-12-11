@@ -731,9 +731,6 @@ export class KontorProductSyncService
 
   /** Reads one of Kontor's image files. */
   private async loadImage(file: string): Promise<Buffer> {
-    if (/\.svg$/i.test(file)) {
-      throw new Unusable('SVG files aren’t taken (JPEG, PNG or WebP only)');
-    }
     const base =
       this.config.get<string>('KONTOR_IMAGES_URL') || DEFAULT_IMAGES_URL;
     const url = `${base.replace(/\/?$/, '/')}${encodeURIComponent(file)}`;
@@ -947,7 +944,7 @@ function highestUpdate(articles: Map<string, KontorArticle>): string | null {
  */
 function skipReason(error: unknown): string {
   if (error instanceof UnsupportedMediaTypeException) {
-    return 'not a JPEG, PNG or WebP picture (or a broken one)';
+    return 'not a JPEG, PNG, WebP or SVG picture (or a broken one)';
   }
   return message(error);
 }

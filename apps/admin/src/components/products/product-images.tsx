@@ -20,7 +20,7 @@ import {
   PRODUCT_IMAGE_ALT_MAX,
   PRODUCT_IMAGE_MAX,
   PRODUCT_IMAGE_MAX_BYTES,
-  PRODUCT_IMAGE_TYPES,
+  PRODUCT_IMAGE_UPLOAD_TYPES,
   type ProductImage,
 } from '@ecomshop/shared';
 import { useSuspenseQuery } from '@tanstack/react-query';
@@ -229,8 +229,8 @@ export function ProductImages({ productId }: { productId: string }) {
         <CardDescription>
           {images.length} of {PRODUCT_IMAGE_MAX}. The first is the main image;
           drag to change the order
-          {sending > 0 && ' (once the uploads are done)'}. JPEG, PNG or WebP, up
-          to {MAX_MB} MB each. Changes save at once.
+          {sending > 0 && ' (once the uploads are done)'}. JPEG, PNG, WebP or
+          SVG, up to {MAX_MB} MB each. Changes save at once.
         </CardDescription>
         <CardAction>
           <Button
@@ -245,7 +245,7 @@ export function ProductImages({ productId }: { productId: string }) {
           <input
             ref={input}
             type="file"
-            accept={PRODUCT_IMAGE_TYPES.join(',')}
+            accept={PRODUCT_IMAGE_UPLOAD_TYPES.join(',')}
             multiple
             hidden
             onChange={(event) => {
@@ -358,9 +358,9 @@ function refusal(file: File, room: number): string | undefined {
   // An empty type means the browser doesn't know it: the server decides.
   if (
     file.type &&
-    !(PRODUCT_IMAGE_TYPES as readonly string[]).includes(file.type)
+    !(PRODUCT_IMAGE_UPLOAD_TYPES as readonly string[]).includes(file.type)
   ) {
-    return 'Not a JPEG, PNG or WebP image';
+    return 'Not a JPEG, PNG, WebP or SVG image';
   }
   if (file.size > PRODUCT_IMAGE_MAX_BYTES) {
     return `Larger than ${MAX_MB} MB (${formatBytes(file.size)})`;

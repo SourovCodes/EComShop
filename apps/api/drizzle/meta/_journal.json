@@ -141,6 +141,13 @@
       "when": 1797010443138,
       "tag": "0019_kontor_image_skip_reasons",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797011586473,
+      "tag": "0020_retry_kontor_image_skips",
+      "breakpoints": true
     }
   ]
 }

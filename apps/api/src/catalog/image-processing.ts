@@ -4,13 +4,15 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import {
+  PRODUCT_IMAGE_DECODE_MAX_PIXELS,
   PRODUCT_IMAGE_MAX_PIXELS,
+  PRODUCT_IMAGE_SVG_SIZE,
   PRODUCT_THUMBNAIL_SIZE,
   type ProductImageType,
 } from '@ecomshop/shared';
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import sharp, { type Metadata } from 'sharp';
+import sharp, { type Metadata, type OutputInfo } from 'sharp';
 import { limiter } from './limiter.js';
 import { stripMetadata } from './strip-metadata.js';
 
@@ -86,7 +88,11 @@ const FORMATS = {
 >;
 
 export type PreparedImage = {
-  /** The upload without its metadata (location included); same pixels. */
+  /**
+   * The upload without its metadata (location included), with the same
+   * pixels; scaled down to PRODUCT_IMAGE_MAX_PIXELS when it had more, and
+   * an SVG rendered as a PNG.
+   */
   original: Buffer;
   contentType: ProductImageType;
   extension: string;
@@ -100,7 +106,7 @@ export type PreparedImage = {
 /**
  * Reads an upload and makes its thumbnail. The type comes from the file's
  * contents, not from its name or the browser's word, and a file that doesn't
- * decode as a JPEG, PNG or WebP image is refused (415). With
+ * decode as a JPEG, PNG, WebP or SVG image is refused (415). With
  * `background`, it waits its turn behind other background images (see
  * PROCESSING); without (an admin's upload), it starts at once.
  */
@@ -113,19 +119,25 @@ export function prepareImage(
 
 async function prepare(file: Buffer): Promise<PreparedImage> {
   const refuse = () =>
-    new UnsupportedMediaTypeException('Upload a JPEG, PNG or WebP image');
+    new UnsupportedMediaTypeException('Upload a JPEG, PNG, WebP or SVG image');
   let metadata: Metadata;
   try {
-    metadata = await sharp(file).metadata();
+    // Only the header: the pixel limits are checked below, ours.
+    metadata = await sharp(file, { limitInputPixels: false }).metadata();
   } catch {
     throw refuse();
   }
+  if (metadata.format === 'svg') return fromSvg(file, metadata, refuse);
   const format = FORMATS[metadata.format as keyof typeof FORMATS];
   if (!format) throw refuse();
-  if (metadata.width * metadata.height > PRODUCT_IMAGE_MAX_PIXELS) {
+  const pixels = metadata.width * metadata.height;
+  if (pixels > PRODUCT_IMAGE_DECODE_MAX_PIXELS) {
     throw new PayloadTooLargeException(
-      `Images can have up to ${PRODUCT_IMAGE_MAX_PIXELS / 1_000_000} million pixels`,
+      `Images can have up to ${PRODUCT_IMAGE_DECODE_MAX_PIXELS / 1_000_000} million pixels`,
     );
+  }
+  if (pixels > PRODUCT_IMAGE_MAX_PIXELS) {
+    return shrink(file, metadata, refuse);
   }
   let original: Buffer;
   try {
@@ -137,11 +149,20 @@ async function prepare(file: Buffer): Promise<PreparedImage> {
   } catch {
     throw refuse();
   }
-  let thumbnail: Buffer;
+  const { width, height } = metadata.autoOrient;
+  return {
+    ...format,
+    original,
+    width,
+    height,
+    thumbnail: await thumbnail(file, refuse),
+  };
+}
+
+/** The WebP thumbnail, turned as the photo says. */
+async function thumbnail(file: Buffer, refuse: () => Error): Promise<Buffer> {
   try {
-    thumbnail = await sharp(file, {
-      limitInputPixels: PRODUCT_IMAGE_MAX_PIXELS,
-    })
+    return await sharp(file, { limitInputPixels: PRODUCT_IMAGE_MAX_PIXELS })
       .rotate()
       .resize(PRODUCT_THUMBNAIL_SIZE, PRODUCT_THUMBNAIL_SIZE, {
         fit: 'inside',
@@ -153,6 +174,87 @@ async function prepare(file: Buffer): Promise<PreparedImage> {
     // The header was fine but the picture itself is broken.
     throw refuse();
   }
+}
+
+/**
+ * Scales an image with more than PRODUCT_IMAGE_MAX_PIXELS down to just
+ * fit, same shape, turned as the photo says, saved again in its own format
+ * at high quality. Its colour profile stays; other metadata goes, as with
+ * every upload. libvips shrinks while it reads (a JPEG even while it
+ * decodes), so this stays small in memory.
+ */
+async function shrink(
+  file: Buffer,
+  metadata: Metadata,
+  refuse: () => Error,
+): Promise<PreparedImage> {
+  const format = metadata.format as keyof typeof FORMATS;
   const { width, height } = metadata.autoOrient;
-  return { ...format, original, width, height, thumbnail };
+  const scale = Math.sqrt(PRODUCT_IMAGE_MAX_PIXELS / (width * height));
+  let output: { data: Buffer; info: OutputInfo };
+  try {
+    const resized = sharp(file, {
+      limitInputPixels: PRODUCT_IMAGE_DECODE_MAX_PIXELS,
+      sequentialRead: true,
+    })
+      .rotate()
+      .resize(Math.floor(width * scale), Math.floor(height * scale), {
+        fit: 'inside',
+      })
+      .keepIccProfile();
+    output = await (
+      format === 'jpeg'
+        ? resized.jpeg({ quality: 90 })
+        : format === 'png'
+          ? resized.png()
+          : resized.webp({ quality: 90 })
+    ).toBuffer({ resolveWithObject: true });
+  } catch {
+    throw refuse();
+  }
+  return {
+    ...FORMATS[format],
+    original: output.data,
+    width: output.info.width,
+    height: output.info.height,
+    thumbnail: await thumbnail(output.data, refuse),
+  };
+}
+
+/**
+ * Renders an SVG as a PNG, PRODUCT_IMAGE_SVG_SIZE pixels on its longer
+ * side (transparency kept). librsvg reads nothing outside the file: an
+ * SVG from a buffer has no folder to load linked files from.
+ */
+async function fromSvg(
+  file: Buffer,
+  metadata: Metadata,
+  refuse: () => Error,
+): Promise<PreparedImage> {
+  // sharp sizes an SVG at 72 dpi: render at the density that makes the
+  // longer side the size wanted, so it's drawn sharp, not scaled up.
+  const longer = Math.max(metadata.width || 1, metadata.height || 1);
+  const density = Math.min(
+    100_000,
+    Math.max(1, (72 * PRODUCT_IMAGE_SVG_SIZE) / longer),
+  );
+  let output: { data: Buffer; info: OutputInfo };
+  try {
+    output = await sharp(file, {
+      density,
+      limitInputPixels: PRODUCT_IMAGE_MAX_PIXELS,
+    })
+      .resize(PRODUCT_IMAGE_SVG_SIZE, PRODUCT_IMAGE_SVG_SIZE, { fit: 'inside' })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+  } catch {
+    throw refuse();
+  }
+  return {
+    ...FORMATS.png,
+    original: output.data,
+    width: output.info.width,
+    height: output.info.height,
+    thumbnail: await thumbnail(output.data, refuse),
+  };
 }

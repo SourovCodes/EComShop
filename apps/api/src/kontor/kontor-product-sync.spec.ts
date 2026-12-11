@@ -168,6 +168,12 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
         if (missing.has(file)) return new Response(null, { status: 404 });
         // A file named like a picture that isn't one.
         if (file.endsWith('_text.jpg')) return new Response('not a picture');
+        if (file.endsWith('.svg')) {
+          return new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#c33"/></svg>',
+            { headers: { 'content-type': 'image/svg+xml' } },
+          );
+        }
         return new Response(new Uint8Array(png), {
           headers: { 'content-type': 'image/png' },
         });
@@ -467,23 +473,20 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
     missing = new Set([gone]);
     try {
       const first = await syncNow('changes');
-      expect(first.counts.imageProblems).toBe(3);
+      // The SVG is taken (as a PNG); the other two can't be.
+      expect(first.counts).toMatchObject({ imagesAdded: 2, imageProblems: 2 });
       // Listed, with why, until Kontor fixes them.
       const leftOut = (await service.imagesLeftOut()).filter(
         (each) => each.sku === sku(5),
       );
       expect(leftOut).toEqual([
         expect.objectContaining({
-          file: svg,
-          reason: expect.stringContaining('SVG'),
-        }),
-        expect.objectContaining({
           file: gone,
           reason: 'not on Kontor’s image server (HTTP 404)',
         }),
         expect.objectContaining({
           file: text,
-          reason: 'not a JPEG, PNG or WebP picture (or a broken one)',
+          reason: 'not a JPEG, PNG, WebP or SVG picture (or a broken one)',
         }),
       ]);
       // Kontor unchanged: none is fetched or reported again.
@@ -505,12 +508,12 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
         ],
       };
       const third = await syncNow('changes');
-      expect(third.counts).toMatchObject({ imagesAdded: 1, imageProblems: 1 });
+      // The missing one is served now; the SVG is already here.
+      expect(third.counts).toMatchObject({ imagesAdded: 1 });
+      expect(third.counts.imageProblems ?? 0).toBe(0);
       expect(
-        (await service.imagesLeftOut())
-          .filter((each) => each.sku === sku(5))
-          .map((each) => each.file),
-      ).toEqual([svg]);
+        (await service.imagesLeftOut()).filter((each) => each.sku === sku(5)),
+      ).toEqual([]);
     } finally {
       missing = new Set();
     }
