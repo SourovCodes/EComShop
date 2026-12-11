@@ -57,7 +57,7 @@ describe.skipIf(!url)('DrizzleSessionStore (PostgreSQL)', () => {
     await sessions.createSession(record);
 
     expect((await sessions.getSession(record.id))?.extra).toEqual({
-      user: { id: admin.id, email: admin.email },
+      user: { id: admin.id, email: admin.email, role: 'admin', shopIds: [] },
     });
 
     await db.delete(adminUsers).where(eq(adminUsers.id, admin.id));

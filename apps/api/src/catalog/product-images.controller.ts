@@ -14,6 +14,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   PRODUCT_IMAGE_MAX_BYTES,
@@ -24,6 +25,7 @@ import {
   type ProductImageOrderInput,
 } from '@ecomshop/shared';
 import { ProductImagesService } from './product-images.service.js';
+import { AccessPolicy } from '../auth/access.policy.js';
 
 const pipes = [new StandardSchemaValidationPipe()];
 
@@ -36,6 +38,7 @@ export class ProductImagesController {
   constructor(private readonly images: ProductImagesService) {}
 
   @Get()
+  @Can(AccessPolicy, 'signedIn')
   list(
     @Param('productId', ParseUUIDPipe) productId: string,
   ): Promise<ProductImage[]> {
@@ -44,6 +47,7 @@ export class ProductImagesController {
 
   /** multipart/form-data with one `file`: JPEG, PNG, WebP or SVG (stored as a PNG), up to 20 MB. */
   @Post()
+  @Can(AccessPolicy, 'admin')
   @UseInterceptors(
     FileInterceptor('file', {
       // Held in memory: it's read, resized and sent on to storage.
@@ -59,6 +63,7 @@ export class ProductImagesController {
 
   /** Every image of the product, in the new order: `{ ids: [...] }`. */
   @Put()
+  @Can(AccessPolicy, 'admin')
   reorder(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body({ schema: productImageOrderSchema, pipes })
@@ -68,6 +73,7 @@ export class ProductImagesController {
   }
 
   @Patch(':imageId')
+  @Can(AccessPolicy, 'admin')
   setAlt(
     @Param('productId', ParseUUIDPipe) productId: string,
     @Param('imageId', ParseUUIDPipe) imageId: string,
@@ -77,6 +83,7 @@ export class ProductImagesController {
   }
 
   @Delete(':imageId')
+  @Can(AccessPolicy, 'admin')
   @HttpCode(204)
   remove(
     @Param('productId', ParseUUIDPipe) productId: string,

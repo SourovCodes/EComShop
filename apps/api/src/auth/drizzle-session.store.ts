@@ -8,6 +8,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { adminUsers, sessions } from '../db/schema.js';
+import { toAdmin, userShopIds } from './admin-user.js';
 
 type SessionRow = typeof sessions.$inferSelect;
 
@@ -38,15 +39,19 @@ export class DrizzleSessionStore implements SessionStore {
 
   async getSession(id: string): Promise<SessionRecord | undefined> {
     // The admin comes in the same query; the cast matches the text column.
+    // A shop manager's shops come along, so every request sees the role
+    // and shops as they are now (a change applies on the next request).
     const [row] = await this.db
-      .select({ session: sessions, admin: adminUsers })
+      .select({
+        session: sessions,
+        admin: adminUsers,
+        shopIds: userShopIds,
+      })
       .from(sessions)
       .leftJoin(adminUsers, sql`${adminUsers.id}::text = ${sessions.userId}`)
       .where(eq(sessions.id, id));
     if (!row) return undefined;
-    const user = row.admin
-      ? { id: row.admin.id, email: row.admin.email }
-      : undefined;
+    const user = row.admin ? toAdmin(row.admin, row.shopIds) : undefined;
     return { ...toRecord(row.session), extra: { user } };
   }
 

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -19,6 +20,7 @@ import {
   count,
   eq,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   or,
@@ -60,9 +62,21 @@ export class ShopsService implements OnApplicationBootstrap {
     }
   }
 
-  /** One page of the shops list, searched and filtered, by name. */
-  async list(query: ShopListQueryData): Promise<ShopPage> {
-    const where = listFilter(query);
+  /**
+   * One page of the shops list, searched and filtered, by name; only the
+   * shops in `onlyIds` when given (a shop manager's).
+   */
+  async list(
+    query: ShopListQueryData,
+    onlyIds: string[] | null = null,
+  ): Promise<ShopPage> {
+    const where =
+      onlyIds === null
+        ? listFilter(query)
+        : and(
+            listFilter(query),
+            onlyIds.length > 0 ? inArray(shops.id, onlyIds) : sql`false`,
+          );
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select()
@@ -96,7 +110,24 @@ export class ShopsService implements OnApplicationBootstrap {
     return toShop(row);
   }
 
-  async update(id: string, input: ShopInputData): Promise<Shop> {
+  /**
+   * Replaces every field. With `kontorShopLocked` (a shop manager), the
+   * Kontor shop must stay as it is (403 otherwise).
+   */
+  async update(
+    id: string,
+    input: ShopInputData,
+    { kontorShopLocked = false }: { kontorShopLocked?: boolean } = {},
+  ): Promise<Shop> {
+    if (kontorShopLocked) {
+      const current = await this.get(id);
+      const same = (value: string | null) => (value ?? '').toLowerCase();
+      if (same(current.kontorShopId) !== same(input.kontorShopId ?? null)) {
+        throw new ForbiddenException(
+          'Only an admin can change the shop’s Kontor shop',
+        );
+      }
+    }
     const [row] = await this.write(() =>
       this.db
         .update(shops)

@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
+import { AccessPolicy } from './access.policy.js';
 import { minutes, ThrottlerModule } from '@nestjs/throttler';
+import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersService } from './admin-users.service.js';
 import { AuthController } from './auth.controller.js';
 import { clientIp, signInAccountKey } from './rate-limit.js';
@@ -16,6 +19,10 @@ import './auth.types.js';
     AuthenticationModule.forRoot({
       session: { absoluteTtl: '7d', idleTtl: '1d' },
     }),
+    // After authentication: every route says who may use it (AccessPolicy:
+    // admins, anyone signed in, or a shop's managers); one that doesn't is
+    // denied. Global, so every module's controllers can use it.
+    AuthorizationModule.forRoot({ policies: [AccessPolicy] }),
     // Only routes with @UseGuards(ThrottlerGuard) are limited: sign-in.
     ThrottlerModule.forRoot([
       {
@@ -34,7 +41,8 @@ import './auth.types.js';
       },
     ]),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AdminUsersController],
   providers: [AdminUsersService, DrizzleSessionStore, SessionAuth],
+  exports: [AdminUsersService],
 })
 export class AuthModule {}

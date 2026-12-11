@@ -8,6 +8,7 @@ import {
   Post,
   StandardSchemaValidationPipe,
 } from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
 import {
   kontorSyncInputSchema,
   type KontorCategoryPreviewAnswer,
@@ -18,9 +19,11 @@ import {
 } from '@ecomshop/shared';
 import { KontorCategoriesService } from './kontor-categories.service.js';
 import { KontorCategorySendService } from './kontor-category-send.service.js';
+import { AccessPolicy, shopParam } from '../auth/access.policy.js';
 
 /** A shop's link to Kontor (the CRM). Admin only: the global guard. */
 @Controller('shops/:shopId/kontor')
+@Can(AccessPolicy, 'shop', shopParam('shopId'))
 export class KontorController {
   constructor(
     private readonly categories: KontorCategoriesService,

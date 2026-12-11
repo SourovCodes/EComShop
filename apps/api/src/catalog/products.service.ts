@@ -214,6 +214,76 @@ export class ProductsService {
     return this.get(id);
   }
 
+  /**
+   * Sets the product's links to the categories its caller may change,
+   * leaving every other link as it is: with `shopIds` (a shop manager),
+   * only categories of those shops; for a product from Kontor, only
+   * categories made here (Kontor sets the rest). Ids in `given` outside
+   * that are ignored; an unknown one is a 400.
+   */
+  async setCategoriesWithin(
+    id: string,
+    given: string[],
+    shopIds: string[] | null,
+  ): Promise<Product> {
+    await this.write(() =>
+      this.db.transaction(async (tx) => {
+        const [product] = await tx
+          .select({ inKontor: products.inKontor })
+          .from(products)
+          .where(eq(products.id, id))
+          .for('update');
+        if (!product) throw notFound();
+        const changeable = and(
+          shopIds === null
+            ? undefined
+            : shopIds.length > 0
+              ? inArray(categories.shopId, shopIds)
+              : sql`false`,
+          product.inKontor !== null
+            ? isNull(categories.kontorCategoryId)
+            : undefined,
+        );
+        let ids: string[] = [];
+        if (given.length > 0) {
+          const found = await tx
+            .select({ id: categories.id })
+            .from(categories)
+            .where(inArray(categories.id, given));
+          if (found.length !== given.length) throw categoriesGone();
+          ids = (
+            await tx
+              .select({ id: categories.id })
+              .from(categories)
+              .where(and(inArray(categories.id, given), changeable))
+          ).map((row) => row.id);
+        }
+        const mine = tx
+          .select({ id: categories.id })
+          .from(categories)
+          .where(changeable);
+        await tx
+          .delete(productCategories)
+          .where(
+            and(
+              eq(productCategories.productId, id),
+              inArray(productCategories.categoryId, mine),
+              ids.length > 0
+                ? notInArray(productCategories.categoryId, ids)
+                : undefined,
+            ),
+          );
+        if (ids.length > 0) {
+          await tx
+            .insert(productCategories)
+            .values(ids.map((categoryId) => ({ productId: id, categoryId })))
+            .onConflictDoNothing();
+        }
+      }),
+    );
+    return this.get(id);
+  }
+
   private async categoryIds(db: Db | Tx, productId: string) {
     const rows = await db
       .select({ id: productCategories.categoryId })
