@@ -33,6 +33,7 @@ import { formatCount, formatQuantity } from '@/lib/format';
 import { PAYMENT_METHOD_LABELS, SHOP_TYPE_LABELS } from '@/lib/labels';
 import { queryClient } from '@/lib/query-client';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
+import { KontorShopName } from '@/components/shops/kontor-shop-name';
 
 export const Route = createFileRoute('/_app/shops/')({
   // Search and type filter live in the URL (see shop-list.ts).
@@ -180,6 +181,7 @@ function ShopsPage() {
               <TableHead>Shop</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Payment methods</TableHead>
+              <TableHead>Kontor</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -189,7 +191,7 @@ function ShopsPage() {
             {items.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={3}
+                  colSpan={4}
                   className="h-24 text-center text-muted-foreground"
                 >
                   {list.isError ? (
@@ -285,6 +287,13 @@ function ShopRow({ shop }: { shop: Shop }) {
             </Badge>
           ))}
         </div>
+      </TableCell>
+      <TableCell>
+        {shop.kontorShopId ? (
+          <KontorShopName id={shop.kontorShopId} />
+        ) : (
+          <span className="text-muted-foreground italic">Not linked</span>
+        )}
       </TableCell>
     </TableRow>
   );

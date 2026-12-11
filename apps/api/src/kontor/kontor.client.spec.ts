@@ -90,3 +90,39 @@ describe('KontorClient.categories', () => {
     expect((error as Error).message).toContain(message);
   });
 });
+
+describe('KontorClient.shops', () => {
+  it('asks for the shops and sorts them by name', async () => {
+    const fetch = answer(200, {
+      success: true,
+      data: [
+        { Shopid: 'b ', Name: 'Tigerbox' },
+        { Shopid: 'a', Name: 'Ärmel &amp; Co' },
+        { Shopid: 'c', Name: 'Shop 10' },
+        { Shopid: 'd', Name: 'Shop 9' },
+      ],
+    });
+    vi.stubGlobal('fetch', fetch);
+    expect(await client().shops()).toEqual([
+      { id: 'a', name: 'Ärmel & Co' },
+      { id: 'd', name: 'Shop 9' },
+      { id: 'c', name: 'Shop 10' },
+      { id: 'b', name: 'Tigerbox' },
+    ]);
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ entity: 'shops' });
+  });
+
+  it('refuses a shop in an unexpected shape', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(200, {
+        success: true,
+        data: [{ Shopid: 'a', Name: 'A' }, { Name: 'B' }],
+      }),
+    );
+    await expect(client().shops()).rejects.toThrow(
+      'Kontor sent a shop in an unexpected shape (row 2)',
+    );
+  });
+});

@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { KontorShop } from '@ecomshop/shared';
 
 /** Kontor's API (the CRM), without the trailing /search. */
 const DEFAULT_URL = 'https://sp3api.kontor-crm.de/api/v1/kontor';
@@ -14,6 +15,9 @@ const DEFAULT_URL = 'https://sp3api.kontor-crm.de/api/v1/kontor';
  */
 const TIMEOUT_MS = 15_000;
 const TIMED_OUT = `Kontor didn’t answer within ${TIMEOUT_MS / 1000} seconds`;
+
+/** Shop names: numbers by value, Ä with A (like natural_de here). */
+const BY_NAME = new Intl.Collator('de-CH', { numeric: true });
 
 /** A category as Kontor sends it, its name already decoded. */
 export type KontorCategory = {
@@ -75,6 +79,27 @@ export class KontorClient {
         name: decodeEntities(Katname).trim(),
       };
     });
+  }
+
+  /** Every shop in Kontor, by name. */
+  async shops(): Promise<KontorShop[]> {
+    const rows = await this.search({ entity: 'shops' });
+    const shops = rows.map((row, index) => {
+      const { Shopid, Name } = (row ?? {}) as Record<string, unknown>;
+      if (
+        typeof Shopid !== 'string' ||
+        !Shopid.trim() ||
+        typeof Name !== 'string'
+      ) {
+        throw new BadGatewayException(
+          `Kontor sent a shop in an unexpected shape (row ${index + 1})`,
+        );
+      }
+      return { id: Shopid.trim(), name: decodeEntities(Name).trim() };
+    });
+    return shops.toSorted(
+      (a, b) => BY_NAME.compare(a.name, b.name) || a.id.localeCompare(b.id),
+    );
   }
 
   private async search(body: unknown): Promise<unknown[]> {

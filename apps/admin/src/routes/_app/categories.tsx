@@ -18,6 +18,7 @@ import {
 } from '@/components/categories/category-tree';
 import { CategoryTreeView } from '@/components/categories/category-tree-view';
 import { KontorPreview } from '@/components/categories/kontor-preview';
+import { KontorShopName } from '@/components/shops/kontor-shop-name';
 import { errorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { PageHeader } from '@/components/layout/page-header';
@@ -220,6 +221,9 @@ function ShopCategories({
               <Button variant="outline" onClick={() => setKontorOpen(true)}>
                 <CloudDownloadIcon />
                 Fetch from Kontor
+                <span className="font-normal text-muted-foreground">
+                  (<KontorShopName id={shop.kontorShopId} />)
+                </span>
               </Button>
             )}
             <Button
