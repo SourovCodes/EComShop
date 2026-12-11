@@ -84,11 +84,16 @@ export class KontorClient {
         'Kontor isn’t set up: the API has no KONTOR_API_KEY',
       );
     }
-    // Kontor answers an empty 400 for these (e.g. a non-breaking space
-    // copied along with the key), which says nothing; say it here.
-    if (!/^[\x21-\x7e]+$/.test(key)) {
+    // What a file not saved as UTF-8 turns a special character into.
+    if (key.includes('\uFFFD')) {
       throw new ServiceUnavailableException(
-        'KONTOR_API_KEY has a character that doesn’t belong in a key (a space, or one that isn’t plain ASCII, e.g. a non-breaking space copied with it). Type it again.',
+        'KONTOR_API_KEY has a character that didn’t read as UTF-8: save the .env file (or the setting) as UTF-8 and type the key again.',
+      );
+    }
+    // Spaces and control characters inside can't be sent in a header.
+    if (/[\s\x00-\x1f\x7f]/.test(key)) {
+      throw new ServiceUnavailableException(
+        'KONTOR_API_KEY has a space or a control character in it. Type it again.',
       );
     }
     const url = this.config.get<string>('KONTOR_API_URL') || DEFAULT_URL;
@@ -96,7 +101,10 @@ export class KontorClient {
     try {
       response = await fetch(`${url.replace(/\/$/, '')}/search`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': key },
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': asUtf8Bytes(key),
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
@@ -142,6 +150,16 @@ export class KontorClient {
     }
     return answer.data;
   }
+}
+
+/**
+ * The key as its UTF-8 bytes, one character per byte. Kontor's keys may
+ * have characters that aren't ASCII; fetch sends each character as one
+ * byte (Latin-1), which Kontor answers with an empty 400, while curl and
+ * other clients send UTF-8. This makes fetch send the UTF-8 bytes.
+ */
+export function asUtf8Bytes(text: string): string {
+  return Buffer.from(text, 'utf8').toString('latin1');
 }
 
 /** A JSON error's own explanation: message, title, detail or error. */

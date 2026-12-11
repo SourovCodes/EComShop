@@ -48,17 +48,35 @@ describe('KontorClient.categories', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it.each(['my\u00a0key', 'fäke', 'two words'])(
-    'refuses a key Kontor can’t read (%j), without calling it',
+  it('says when the key didn’t read as UTF-8', async () => {
+    const fetch = vi.fn<Fetch>();
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      client({ KONTOR_API_KEY: 'f\uFFFDke' }).categories('s'),
+    ).rejects.toThrow('didn’t read as UTF-8');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(['two words', 'tab\tkey', 'nb\u00a0sp'])(
+    'refuses a key with a space or control character (%j), without calling Kontor',
     async (key) => {
       const fetch = vi.fn<Fetch>();
       vi.stubGlobal('fetch', fetch);
       await expect(
         client({ KONTOR_API_KEY: key }).categories('s'),
-      ).rejects.toThrow('doesn’t belong in a key');
+      ).rejects.toThrow('a space or a control character');
       expect(fetch).not.toHaveBeenCalled();
     },
   );
+
+  it('sends a key with other characters as UTF-8, like curl', async () => {
+    const fetch = answer(200, { success: true, data: [] });
+    vi.stubGlobal('fetch', fetch);
+    await client({ KONTOR_API_KEY: 'fä€ke' }).categories('s');
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    const sent = (init.headers as Record<string, string>)['x-api-key'];
+    expect(Buffer.from(sent, 'latin1')).toEqual(Buffer.from('fä€ke', 'utf8'));
+  });
 
   it('trims the key and shows what Kontor said', async () => {
     const fetch = vi.fn<Fetch>(
