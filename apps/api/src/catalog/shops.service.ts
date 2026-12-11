@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -19,6 +20,7 @@ import {
   count,
   eq,
   ilike,
+  inArray,
   isNotNull,
   isNull,
   or,
@@ -60,9 +62,21 @@ export class ShopsService implements OnApplicationBootstrap {
     }
   }
 
-  /** One page of the shops list, searched and filtered, by name. */
-  async list(query: ShopListQueryData): Promise<ShopPage> {
-    const where = listFilter(query);
+  /**
+   * One page of the shops list, searched and filtered, by name; only the
+   * shops in `onlyIds` when given (a shop manager's).
+   */
+  async list(
+    query: ShopListQueryData,
+    onlyIds: string[] | null = null,
+  ): Promise<ShopPage> {
+    const where =
+      onlyIds === null
+        ? listFilter(query)
+        : and(
+            listFilter(query),
+            onlyIds.length > 0 ? inArray(shops.id, onlyIds) : sql`false`,
+          );
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select()
@@ -96,15 +110,33 @@ export class ShopsService implements OnApplicationBootstrap {
     return toShop(row);
   }
 
-  async update(id: string, input: ShopInputData): Promise<Shop> {
+  /**
+   * Replaces every field. With `kontorShopLocked` (a shop manager), the
+   * Kontor shop must stay as it is (403 otherwise).
+   */
+  async update(
+    id: string,
+    input: ShopInputData,
+    { kontorShopLocked = false }: { kontorShopLocked?: boolean } = {},
+  ): Promise<Shop> {
+    // Checked in the update itself, so an admin's change made meanwhile
+    // can't be written over with the old Kontor shop.
+    const kontorShopKept = kontorShopLocked
+      ? sql`lower(coalesce(${shops.kontorShopId}, '')) = lower(${input.kontorShopId ?? ''})`
+      : undefined;
     const [row] = await this.write(() =>
       this.db
         .update(shops)
         .set(toColumns(input))
-        .where(eq(shops.id, id))
+        .where(and(eq(shops.id, id), kontorShopKept))
         .returning(),
     );
-    if (!row) throw notFound();
+    if (!row) {
+      await this.get(id); // 404 when there is no such shop
+      throw new ForbiddenException(
+        'Only an admin can change the shop’s Kontor shop',
+      );
+    }
     return toShop(row);
   }
 

@@ -21,16 +21,23 @@ export function clientIp(request: {
 }
 
 /**
- * The key for the per-account sign-in limit: the email together with the
- * address, so failing on purpose from elsewhere can't lock the admin out.
+ * The key for the per-account limit: the account together with the
+ * address, so failing on purpose from elsewhere can't lock anyone out. The
+ * account is the email signing in, or the signed-in user changing their
+ * password.
  */
 export function signInAccountKey(request: {
   body?: unknown;
   headers?: Record<string, string | string[] | undefined>;
   ip?: string;
+  user?: { id?: unknown } | null;
 }): string {
   const email = (request.body as { email?: unknown } | undefined)?.email;
-  const normalised =
-    typeof email === 'string' ? email.trim().toLowerCase() : '';
-  return `${normalised}|${clientIp(request)}`;
+  const account =
+    typeof email === 'string'
+      ? email.trim().toLowerCase()
+      : typeof request.user?.id === 'string'
+        ? `user:${request.user.id}`
+        : '';
+  return `${account}|${clientIp(request)}`;
 }

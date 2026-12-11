@@ -7,6 +7,7 @@ import {
   Put,
   StandardSchemaValidationPipe,
 } from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
 import {
   kontorSettingsSchema,
   kontorSyncStartSchema,
@@ -17,6 +18,7 @@ import {
   type KontorSyncRun,
 } from '@ecomshop/shared';
 import { KontorProductSyncService } from './kontor-product-sync.service.js';
+import { AccessPolicy } from '../auth/access.policy.js';
 
 const validStart = {
   schema: kontorSyncStartSchema,
@@ -33,6 +35,7 @@ const validSettings = {
  * global guard.
  */
 @Controller('kontor')
+@Can(AccessPolicy, 'admin')
 export class KontorProductsController {
   constructor(private readonly sync: KontorProductSyncService) {}
 

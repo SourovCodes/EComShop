@@ -6,6 +6,7 @@ import {
   Post,
   StandardSchemaValidationPipe,
 } from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
 import {
   kontorSyncInputSchema,
   type KontorManufacturerPreviewAnswer,
@@ -13,9 +14,11 @@ import {
   type KontorSyncInput,
 } from '@ecomshop/shared';
 import { KontorManufacturersService } from './kontor-manufacturers.service.js';
+import { AccessPolicy } from '../auth/access.policy.js';
 
 /** Manufacturers from Kontor (the CRM). Admin only: the global guard. */
 @Controller('kontor/manufacturers')
+@Can(AccessPolicy, 'admin')
 export class KontorManufacturersController {
   constructor(private readonly manufacturers: KontorManufacturersService) {}
 

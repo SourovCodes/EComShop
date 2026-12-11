@@ -2,6 +2,7 @@
 // After changing this file: `pnpm db:generate` writes a migration to
 // ./drizzle (commit it), and `pnpm db:migrate` applies it locally.
 import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
+import type { AdminRole } from '@ecomshop/shared';
 import type { PaymentMethod } from '@ecomshop/shared/constants';
 import type { KontorImageSkip } from '@ecomshop/shared';
 import { sql } from 'drizzle-orm';
@@ -39,11 +40,19 @@ export const adminUsers = pgTable(
     email: text().notNull(),
     /** scrypt, as `PasswordHasher` encodes it: `$scrypt$ln=…$salt$hash`. */
     passwordHash: text('password_hash').notNull(),
+    /** admin: everything; shop_manager: only their shops (admin_user_shops). */
+    role: text().$type<AdminRole>().notNull().default('admin'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (table) => [uniqueIndex('admin_users_email_key').on(table.email)],
+  (table) => [
+    uniqueIndex('admin_users_email_key').on(table.email),
+    check(
+      'admin_users_role_check',
+      sql`${table.role} in ('admin', 'shop_manager')`,
+    ),
+  ],
 );
 
 /** Signed-in browsers (@nestjs/authentication's SessionStore). */
@@ -386,6 +395,23 @@ export const kontorCategoryBackups = pgTable(
     createdAt: createdAt(),
   },
   (table) => [index('kontor_category_backups_shop_idx').on(table.shopId)],
+);
+
+/** The shops a shop manager manages (admins have every shop, no rows). */
+export const adminUserShops = pgTable(
+  'admin_user_shops',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: 'cascade' }),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.shopId] }),
+    index('admin_user_shops_shop_idx').on(table.shopId),
+  ],
 );
 
 export type ShopRow = typeof shops.$inferSelect;

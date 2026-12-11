@@ -14,6 +14,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   PRODUCT_IMAGE_MAX_BYTES,
@@ -30,11 +31,13 @@ import {
 } from '@ecomshop/shared';
 import { CategoriesService } from './categories.service.js';
 import { CategoryProductsService } from './category-products.service.js';
+import { AccessPolicy, shopParam } from '../auth/access.policy.js';
 
 const pipes = [new StandardSchemaValidationPipe()];
 
 /** A shop's category tree. Admin only: the global guard. */
 @Controller('shops/:shopId/categories')
+@Can(AccessPolicy, 'shop', shopParam('shopId'))
 export class CategoriesController {
   constructor(
     private readonly categories: CategoriesService,

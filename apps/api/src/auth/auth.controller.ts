@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Put,
   StandardSchemaValidationPipe,
   UnauthorizedException,
   UseGuards,
@@ -15,8 +16,16 @@ import {
   Public,
   SignInService,
 } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { signInSchema, type Admin, type SignInData } from '@ecomshop/shared';
+import {
+  changePasswordSchema,
+  signInSchema,
+  type Admin,
+  type ChangePasswordData,
+  type SignInData,
+} from '@ecomshop/shared';
+import { AccessPolicy } from './access.policy.js';
 import { AdminUsersService } from './admin-users.service.js';
 import type { AdminUser } from './auth.types.js';
 
@@ -54,13 +63,40 @@ export class AuthController {
       await this.admins.updatePasswordHash(admin.id, body.password);
     }
     await this.signInService.signIn(admin.id, { method: 'password' });
-    return { id: admin.id, email: admin.email };
+    return this.admins.get(admin.id);
   }
 
-  /** The signed-in admin; 401 without a session. */
+  /** The signed-in user, with their role and shops; 401 without a session. */
   @Get('me')
+  @Can(AccessPolicy, 'signedIn')
   me(@CurrentUser() admin: AdminUser): Admin {
-    return { id: admin.id, email: admin.email };
+    return admin;
+  }
+
+  /**
+   * Changes your own password (400 when the current one is wrong). Every
+   * session of yours ends, and this browser gets a new one.
+   */
+  @Put('password')
+  @Can(AccessPolicy, 'signedIn')
+  // Limited like sign-in: a stolen session mustn't guess the password.
+  @UseGuards(ThrottlerGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async changePassword(
+    @CurrentUser() admin: AdminUser,
+    @Body({
+      schema: changePasswordSchema,
+      pipes: [new StandardSchemaValidationPipe()],
+    })
+    body: ChangePasswordData,
+  ): Promise<void> {
+    await this.admins.changePassword(
+      admin.id,
+      body.currentPassword,
+      body.newPassword,
+    );
+    await this.signInService.signOutEverywhere(admin.id);
+    await this.signInService.signIn(admin.id, { method: 'password' });
   }
 
   /** Ends this browser's session and clears the cookie. */
