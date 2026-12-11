@@ -24,10 +24,39 @@ export async function refreshKontorShops(): Promise<KontorShopList> {
   return list;
 }
 
-/** The Kontor shop with this ID, if Kontor has it. */
+/**
+ * The Kontor shop with this ID, if Kontor has it. IDs are UUIDs, so case
+ * doesn't matter (one typed by hand may be in upper case).
+ */
 export function findKontorShop(
   list: KontorShopList | undefined,
   id: string | null | undefined,
 ): KontorShop | undefined {
-  return id ? list?.shops.find((shop) => shop.id === id) : undefined;
+  if (!id) return undefined;
+  const wanted = id.toLowerCase();
+  return list?.shops.find((shop) => shop.id.toLowerCase() === wanted);
+}
+
+/** A choice in the shop form's picker; `missing`: Kontor doesn't list it. */
+export type KontorShopChoice = KontorShop & { missing?: boolean };
+
+/**
+ * The picker's choices and the chosen one for a saved ID (empty: none).
+ * A saved ID that Kontor doesn't list comes first, marked missing, so the
+ * form keeps it until someone picks another or clears it.
+ */
+export function kontorShopChoices(
+  list: KontorShopList,
+  value: string,
+): {
+  choices: KontorShopChoice[];
+  selected: KontorShopChoice | null;
+  missing: boolean;
+} {
+  const known = findKontorShop(list, value);
+  if (known || !value) {
+    return { choices: list.shops, selected: known ?? null, missing: false };
+  }
+  const saved = { id: value, name: value, missing: true };
+  return { choices: [saved, ...list.shops], selected: saved, missing: true };
 }

@@ -1,4 +1,3 @@
-import type { KontorShop } from '@ecomshop/shared';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCwIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -14,13 +13,13 @@ import {
   ComboboxList,
 } from '@/components/ui/combobox';
 import {
-  findKontorShop,
+  type KontorShopChoice,
+  kontorShopChoices,
   kontorShopsQuery,
   refreshKontorShops,
 } from '@/lib/kontor';
 
-/** A saved ID that Kontor's list doesn't have (any more). */
-type Choice = KontorShop & { missing?: boolean };
+type Choice = KontorShopChoice;
 
 /**
  * Picks the shop's Kontor shop from Kontor's list, searched by name; empty
@@ -57,12 +56,14 @@ export function KontorShopPicker({
     }
   }
 
-  if (query.isPending) {
+  // A failed refresh keeps the list already read (just noted below); only
+  // with no list at all does the error take the picker's place.
+  if (!query.data && !query.isError) {
     return (
       <p className="text-sm text-muted-foreground">Loading Kontor’s shops…</p>
     );
   }
-  if (query.isError) {
+  if (!query.data) {
     return (
       <div className="space-y-2 text-sm">
         <p className="text-destructive">
@@ -86,13 +87,7 @@ export function KontorShopPicker({
     );
   }
 
-  const known = findKontorShop(query.data, value);
-  const missing: Choice | null =
-    value && !known ? { id: value, name: value, missing: true } : null;
-  const choices: Choice[] = missing
-    ? [missing, ...query.data.shops]
-    : query.data.shops;
-  const selected = known ?? missing;
+  const { choices, selected, missing } = kontorShopChoices(query.data, value);
 
   return (
     <div className="space-y-2">
@@ -154,9 +149,14 @@ export function KontorShopPicker({
           Kontor has no shop with this ID (any more). Pick another, or clear it.
         </p>
       )}
-      {known && (
+      {selected && !missing && (
         <p className="text-xs text-muted-foreground">
-          ID <span className="font-mono">{known.id}</span>
+          ID <span className="font-mono">{selected.id}</span>
+        </p>
+      )}
+      {query.isError && (
+        <p className="text-xs text-muted-foreground">
+          Couldn’t read Kontor’s shops again, so this list may be out of date.
         </p>
       )}
     </div>

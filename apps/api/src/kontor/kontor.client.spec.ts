@@ -113,6 +113,20 @@ describe('KontorClient.shops', () => {
     expect(JSON.parse(init.body as string)).toEqual({ entity: 'shops' });
   });
 
+  it('keeps the first of shops with the same ID', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(200, {
+        success: true,
+        data: [
+          { Shopid: 'abc', Name: 'First' },
+          { Shopid: 'ABC ', Name: 'Again' },
+        ],
+      }),
+    );
+    expect(await client().shops()).toEqual([{ id: 'abc', name: 'First' }]);
+  });
+
   it('refuses a shop in an unexpected shape', async () => {
     vi.stubGlobal(
       'fetch',

@@ -81,7 +81,7 @@ export class KontorClient {
     });
   }
 
-  /** Every shop in Kontor, by name. */
+  /** Every shop in Kontor, by name; a repeated ID keeps its first row. */
   async shops(): Promise<KontorShop[]> {
     const rows = await this.search({ entity: 'shops' });
     const shops = rows.map((row, index) => {
@@ -97,7 +97,14 @@ export class KontorClient {
       }
       return { id: Shopid.trim(), name: decodeEntities(Name).trim() };
     });
-    return shops.toSorted(
+    const seen = new Set<string>();
+    const unique = shops.filter(({ id }) => {
+      const key = id.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return unique.toSorted(
       (a, b) => BY_NAME.compare(a.name, b.name) || a.id.localeCompare(b.id),
     );
   }

@@ -216,15 +216,21 @@ function ShopCategories({
         title="Categories"
         description={`${formatQuantity(list.length, 'category', 'categories')} in ${shop.name}. Drag a handle up or down to change the order, right or left to change the level, then save; open a category to rename or delete it.`}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {shop.kontorShopId && (
-              <Button variant="outline" onClick={() => setKontorOpen(true)}>
-                <CloudDownloadIcon />
-                Fetch from Kontor
-                <span className="font-normal text-muted-foreground">
-                  (<KontorShopName id={shop.kontorShopId} />)
+              <>
+                {/* Beside the button, so its name stays "Fetch from Kontor". */}
+                <span className="text-sm text-muted-foreground">
+                  Kontor shop:{' '}
+                  <span className="text-foreground">
+                    <KontorShopName id={shop.kontorShopId} />
+                  </span>
                 </span>
-              </Button>
+                <Button variant="outline" onClick={() => setKontorOpen(true)}>
+                  <CloudDownloadIcon />
+                  Fetch from Kontor
+                </Button>
+              </>
             )}
             <Button
               disabled={draft !== null || syncing}
