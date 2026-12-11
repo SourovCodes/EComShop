@@ -51,7 +51,7 @@ export class KontorCategoriesService {
   async preview(shopId: string): Promise<KontorCategoryPreviewAnswer> {
     const kontorShopId = await this.kontorShopId(this.db, shopId);
     const kontor = await this.kontor.categories(kontorShopId);
-    const local = await this.localCategories(this.db, shopId);
+    const local = await this.localCategories(this.db, shopId, kontor);
     const plan = planKontorCategories(kontor, local);
     return { kontorShopId, ...plan, fingerprint: planFingerprint(plan) };
   }
@@ -85,7 +85,7 @@ export class KontorCategoriesService {
         }
         const plan = planKontorCategories(
           kontor,
-          await this.localCategories(tx, shopId),
+          await this.localCategories(tx, shopId, kontor),
         );
         if (planFingerprint(plan) !== fingerprint) {
           throw new ConflictException(
@@ -254,10 +254,32 @@ export class KontorCategoriesService {
     return shop.kontorShopId;
   }
 
-  private localCategories(
+  /**
+   * The shop's categories. A category sent to Kontor gets its own id there
+   * and keeps it as its Kontor id; one whose link wasn't saved (the send
+   * failed after Kontor took it) is matched by its own id, so it isn't
+   * added a second time.
+   */
+  private async localCategories(
     db: Db | Tx,
     shopId: string,
+    kontor: { id: string }[],
   ): Promise<LocalCategory[]> {
+    const kontorIds = new Map(kontor.map((c) => [c.id.toLowerCase(), c.id]));
+    return (await this.categoryRows(db, shopId)).map((category) =>
+      category.kontorCategoryId === null &&
+      kontorIds.has(category.id.toLowerCase())
+        ? {
+            ...category,
+            kontorCategoryId: kontorIds.get(
+              category.id.toLowerCase(),
+            ) as string,
+          }
+        : category,
+    );
+  }
+
+  private categoryRows(db: Db | Tx, shopId: string): Promise<LocalCategory[]> {
     return (
       db
         .select({

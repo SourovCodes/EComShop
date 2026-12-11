@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  ForbiddenException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -75,6 +76,26 @@ export type KontorCategory = {
   name: string;
 };
 
+/**
+ * A category row exactly as Kontor sends it, beside the trimmed and decoded
+ * reading. Sending a category back must use these, or Kontor stores a
+ * changed id or name (names come HTML-encoded).
+ */
+export type KontorCategoryAsSent = KontorCategory & {
+  sent: { id: string; parentId: string; name: string };
+};
+
+/** One category for Kontor's category upsert: `katid`, parent, name. */
+export type KontorCategoryWrite = {
+  katid: string;
+  /** The parent's katid; '' at the top. */
+  katidparent: string;
+  katname: string;
+};
+
+/** Sent as Kontor's meta.userId: required, not checked. */
+const DEFAULT_USER_ID = 'ecomshop';
+
 /** Kontor's answer to a search: `{ success, message, data }`. */
 type SearchAnswer = {
   success: boolean;
@@ -114,6 +135,15 @@ export class KontorClient {
 
   /** Every category of a Kontor shop (an unknown shop has none). */
   async categories(kontorShopId: string): Promise<KontorCategory[]> {
+    return (await this.categoriesAsSent(kontorShopId)).map(
+      ({ id, parentId, name }) => ({ id, parentId, name }),
+    );
+  }
+
+  /** The same, each with its row as Kontor sent it (to send it back). */
+  async categoriesAsSent(
+    kontorShopId: string,
+  ): Promise<KontorCategoryAsSent[]> {
     const rows = await this.search({
       entity: 'categories',
       filter: { shopid: kontorShopId },
@@ -130,7 +160,46 @@ export class KontorClient {
         id: Katid.trim(),
         parentId: Katidparent?.trim() || null,
         name: decodeEntities(Katname).trim(),
+        sent: { id: Katid, parentId: Katidparent ?? '', name: Katname },
       };
+    });
+  }
+
+  /** Whether this API may write to Kontor: only in production. */
+  canWrite(): boolean {
+    return this.config.get<string>('NODE_ENV') === 'production';
+  }
+
+  /**
+   * Replaces a Kontor shop's whole category tree with `tree`
+   * (`overwrite_all`): every category not in it is deleted in Kontor.
+   * Refused outside production (403), and for an empty tree (it would
+   * delete them all), before Kontor is called.
+   */
+  async replaceCategories(
+    kontorShopId: string,
+    tree: KontorCategoryWrite[],
+  ): Promise<void> {
+    if (!this.canWrite()) {
+      throw new ForbiddenException(
+        'Writing to Kontor is turned off here: only the live API (production) may',
+      );
+    }
+    if (tree.length === 0) {
+      throw new BadGatewayException(
+        'Refused to send an empty category list: Kontor would delete every category',
+      );
+    }
+    await this.post('upsert', {
+      name: 'categories',
+      meta: {
+        userId: this.config.get<string>('KONTOR_USER_ID') || DEFAULT_USER_ID,
+      },
+      params: {
+        shopid: kontorShopId,
+        overwrite_all: true,
+        categories: tree,
+      },
     });
   }
 
@@ -233,7 +302,16 @@ export class KontorClient {
   }
 
   /** Kontor's rows, and its total when it sends one. */
-  private async searchWithMeta(
+  private searchWithMeta(
+    body: unknown,
+    timeoutMs = TIMEOUT_MS,
+  ): Promise<{ rows: unknown[]; totalCount: number | null }> {
+    return this.post('search', body, timeoutMs);
+  }
+
+  /** Posts to Kontor's `path`; its rows, and its total when it sends one. */
+  private async post(
+    path: 'search' | 'upsert',
     body: unknown,
     timeoutMs = TIMEOUT_MS,
   ): Promise<{ rows: unknown[]; totalCount: number | null }> {
@@ -246,7 +324,7 @@ export class KontorClient {
     const url = this.config.get<string>('KONTOR_API_URL') || DEFAULT_URL;
     let response: Response;
     try {
-      response = await fetch(`${url.replace(/\/$/, '')}/search`, {
+      response = await fetch(`${url.replace(/\/$/, '')}/${path}`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',

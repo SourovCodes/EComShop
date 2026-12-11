@@ -6,6 +6,8 @@ import type {
   CategoryProductPage,
   KontorCategoryPreviewAnswer,
   KontorCategorySyncResult,
+  KontorSendPreviewAnswer,
+  KontorSendResult,
   ShopPage,
 } from '@ecomshop/shared';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
@@ -194,6 +196,39 @@ export async function syncFromKontor(shopId: string, fingerprint: string) {
   try {
     return await api<KontorCategorySyncResult>(
       `/shops/${shopId}/kontor/categories/sync`,
+      { method: 'POST', body: { fingerprint } },
+    );
+  } finally {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['categories', shopId] }),
+      queryClient.invalidateQueries({ queryKey: ['kontor', shopId] }),
+    ]).catch(() => undefined);
+  }
+}
+
+/**
+ * What sending the shop's tree to Kontor would change there (a full
+ * replace of Kontor's tree for the shop). Never cached, like the preview.
+ */
+export const kontorSendPreviewQuery = (shopId: string) =>
+  queryOptions({
+    queryKey: ['kontor', shopId, 'categories', 'send'],
+    queryFn: () =>
+      api<KontorSendPreviewAnswer>(`/shops/${shopId}/kontor/categories/send`),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+/**
+ * Sends exactly what the send preview shows (`fingerprint`; 409 if Kontor
+ * or the tree changed meanwhile). Then refetches the tree (new categories
+ * now have Kontor ids) and both previews.
+ */
+export async function sendToKontor(shopId: string, fingerprint: string) {
+  try {
+    return await api<KontorSendResult>(
+      `/shops/${shopId}/kontor/categories/send`,
       { method: 'POST', body: { fingerprint } },
     );
   } finally {

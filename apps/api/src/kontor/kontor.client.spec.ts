@@ -242,3 +242,77 @@ describe('KontorClient.products', () => {
     ]);
   });
 });
+
+describe('KontorClient.replaceCategories', () => {
+  const tree = [{ katid: 'K1', katidparent: '', katname: 'Top' }];
+  const live = { KONTOR_API_KEY: 'key', NODE_ENV: 'production' };
+
+  it('replaces the shop’s tree through the upsert API', async () => {
+    const fetch = answer(200, {
+      success: true,
+      data: [{ Column1: 'shop-1', Column2: true }],
+    });
+    vi.stubGlobal('fetch', fetch);
+    await client(live).replaceCategories('shop-1', tree);
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://sp3api.kontor-crm.de/api/v1/kontor/upsert');
+    expect(JSON.parse(init.body as string)).toEqual({
+      name: 'categories',
+      meta: { userId: 'ecomshop' },
+      params: { shopid: 'shop-1', overwrite_all: true, categories: tree },
+    });
+  });
+
+  it('never writes outside production', async () => {
+    const fetch = vi.fn<Fetch>();
+    vi.stubGlobal('fetch', fetch);
+    for (const NODE_ENV of [undefined, 'development', 'test']) {
+      const env: Record<string, string> = { KONTOR_API_KEY: 'key' };
+      if (NODE_ENV) env.NODE_ENV = NODE_ENV;
+      expect(client(env).canWrite()).toBe(false);
+      await expect(
+        client(env).replaceCategories('shop-1', tree),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('never sends an empty list', async () => {
+    const fetch = vi.fn<Fetch>();
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      client(live).replaceCategories('shop-1', []),
+    ).rejects.toMatchObject({ status: 502 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports Kontor refusing it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(400, { success: false, message: 'Bad category' }),
+    );
+    await expect(
+      client(live).replaceCategories('shop-1', tree),
+    ).rejects.toThrow('Kontor answered: Bad category');
+  });
+});
+
+describe('KontorClient.categoriesAsSent', () => {
+  it('keeps each row as Kontor sent it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(200, {
+        success: true,
+        data: [{ Katid: ' A ', Katidparent: null, Katname: 'X &amp; Y' }],
+      }),
+    );
+    expect(await client().categoriesAsSent('s')).toEqual([
+      {
+        id: 'A',
+        parentId: null,
+        name: 'X & Y',
+        sent: { id: ' A ', parentId: '', name: 'X &amp; Y' },
+      },
+    ]);
+  });
+});

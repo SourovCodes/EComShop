@@ -12,14 +12,20 @@ import {
   kontorSyncInputSchema,
   type KontorCategoryPreviewAnswer,
   type KontorCategorySyncResult,
+  type KontorSendPreviewAnswer,
+  type KontorSendResult,
   type KontorSyncInput,
 } from '@ecomshop/shared';
 import { KontorCategoriesService } from './kontor-categories.service.js';
+import { KontorCategorySendService } from './kontor-category-send.service.js';
 
 /** A shop's link to Kontor (the CRM). Admin only: the global guard. */
 @Controller('shops/:shopId/kontor')
 export class KontorController {
-  constructor(private readonly categories: KontorCategoriesService) {}
+  constructor(
+    private readonly categories: KontorCategoriesService,
+    private readonly sending: KontorCategorySendService,
+  ) {}
 
   /** Kontor's categories for the shop, and what a sync would change. */
   @Get('categories')
@@ -44,5 +50,30 @@ export class KontorController {
     body: KontorSyncInput,
   ): Promise<KontorCategorySyncResult> {
     return this.categories.sync(shopId, body.fingerprint);
+  }
+
+  /** What sending the shop's categories to Kontor would change there. */
+  @Get('categories/send')
+  previewSend(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<KontorSendPreviewAnswer> {
+    return this.sending.preview(shopId);
+  }
+
+  /**
+   * Replaces the shop's category tree in Kontor with this one, as the
+   * preview showed it; 403 outside production, 409 when something changed.
+   */
+  @Post('categories/send')
+  @HttpCode(200)
+  sendCategories(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body({
+      schema: kontorSyncInputSchema,
+      pipes: [new StandardSchemaValidationPipe()],
+    })
+    body: KontorSyncInput,
+  ): Promise<KontorSendResult> {
+    return this.sending.send(shopId, body.fingerprint);
   }
 }
