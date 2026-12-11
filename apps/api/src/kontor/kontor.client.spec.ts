@@ -39,6 +39,17 @@ describe('KontorClient.categories', () => {
     });
   });
 
+  it('sends a key with characters that aren’t ASCII as UTF-8, like curl', async () => {
+    const fetch = answer(200, { success: true, data: [] });
+    vi.stubGlobal('fetch', fetch);
+    await client({ KONTOR_API_KEY: 'k!ß=?%5a' }).categories('s');
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    const sent = (init.headers as Record<string, string>)['x-api-key'];
+    expect(Buffer.from(sent, 'latin1')).toEqual(
+      Buffer.from('k!ß=?%5a', 'utf8'),
+    );
+  });
+
   it('says when the key is missing, without calling Kontor', async () => {
     const fetch = vi.fn<Fetch>();
     vi.stubGlobal('fetch', fetch);
@@ -46,48 +57,6 @@ describe('KontorClient.categories', () => {
       status: 503,
     });
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('says when the key didn’t read as UTF-8', async () => {
-    const fetch = vi.fn<Fetch>();
-    vi.stubGlobal('fetch', fetch);
-    await expect(
-      client({ KONTOR_API_KEY: 'f\uFFFDke' }).categories('s'),
-    ).rejects.toThrow('didn’t read as UTF-8');
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it.each(['two words', 'tab\tkey', 'nb\u00a0sp'])(
-    'refuses a key with a space or control character (%j), without calling Kontor',
-    async (key) => {
-      const fetch = vi.fn<Fetch>();
-      vi.stubGlobal('fetch', fetch);
-      await expect(
-        client({ KONTOR_API_KEY: key }).categories('s'),
-      ).rejects.toThrow('a space or a control character');
-      expect(fetch).not.toHaveBeenCalled();
-    },
-  );
-
-  it('sends a key with other characters as UTF-8, like curl', async () => {
-    const fetch = answer(200, { success: true, data: [] });
-    vi.stubGlobal('fetch', fetch);
-    await client({ KONTOR_API_KEY: 'fä€ke' }).categories('s');
-    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
-    const sent = (init.headers as Record<string, string>)['x-api-key'];
-    expect(Buffer.from(sent, 'latin1')).toEqual(Buffer.from('fä€ke', 'utf8'));
-  });
-
-  it('trims the key and shows what Kontor said', async () => {
-    const fetch = vi.fn<Fetch>(
-      async () => new Response('<h1>Bad   Request</h1>', { status: 400 }),
-    );
-    vi.stubGlobal('fetch', fetch);
-    await expect(
-      client({ KONTOR_API_KEY: ' key \n' }).categories('s'),
-    ).rejects.toThrow('unexpected shape (HTTP 400): Bad Request');
-    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
-    expect(init.headers).toMatchObject({ 'x-api-key': 'key' });
   });
 
   it.each([

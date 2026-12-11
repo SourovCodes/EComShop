@@ -78,22 +78,10 @@ export class KontorClient {
   }
 
   private async search(body: unknown): Promise<unknown[]> {
-    const key = this.config.get<string>('KONTOR_API_KEY')?.trim();
+    const key = this.config.get<string>('KONTOR_API_KEY');
     if (!key) {
       throw new ServiceUnavailableException(
         'Kontor isn’t set up: the API has no KONTOR_API_KEY',
-      );
-    }
-    // What a file not saved as UTF-8 turns a special character into.
-    if (key.includes('\uFFFD')) {
-      throw new ServiceUnavailableException(
-        'KONTOR_API_KEY has a character that didn’t read as UTF-8: save the .env file (or the setting) as UTF-8 and type the key again.',
-      );
-    }
-    // Spaces and control characters inside can't be sent in a header.
-    if (hasSpaceOrControl(key)) {
-      throw new ServiceUnavailableException(
-        'KONTOR_API_KEY has a space or a control character in it. Type it again.',
       );
     }
     const url = this.config.get<string>('KONTOR_API_URL') || DEFAULT_URL;
@@ -116,25 +104,16 @@ export class KontorClient {
     if (response.status === 401 || response.status === 403) {
       throw new BadGatewayException('Kontor refused the API key');
     }
-    let text: string;
-    try {
-      text = await response.text();
-    } catch (error) {
-      throw new BadGatewayException(
-        isTimeout(error) ? TIMED_OUT : 'Couldn’t read Kontor’s answer',
-      );
-    }
     let answer: unknown;
     try {
-      answer = JSON.parse(text);
-    } catch {
+      answer = await response.json();
+    } catch (error) {
+      if (isTimeout(error)) throw new BadGatewayException(TIMED_OUT);
       answer = undefined;
     }
     if (!isSearchAnswer(answer)) {
-      // Kontor's own words help most: its message, or the start of the text.
-      const said = describe(answer) ?? excerpt(text);
       throw new BadGatewayException(
-        `Kontor answered in an unexpected shape (HTTP ${response.status})${said ? `: ${said}` : ''}`,
+        `Kontor answered in an unexpected shape (HTTP ${response.status})`,
       );
     }
     if (!response.ok || !answer.success) {
@@ -154,41 +133,12 @@ export class KontorClient {
 
 /**
  * The key as its UTF-8 bytes, one character per byte. Kontor's keys may
- * have characters that aren't ASCII; fetch sends each character as one
- * byte (Latin-1), which Kontor answers with an empty 400, while curl and
- * other clients send UTF-8. This makes fetch send the UTF-8 bytes.
+ * have characters that aren't ASCII ("ß"); fetch sends each character as
+ * one byte (Latin-1), which Kontor answers with an empty 400, while curl
+ * sends UTF-8. This makes fetch send the UTF-8 bytes too.
  */
 export function asUtf8Bytes(text: string): string {
   return Buffer.from(text, 'utf8').toString('latin1');
-}
-
-/** Whether the text has a space or a control character in it. */
-function hasSpaceOrControl(text: string): boolean {
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f || /\s/.test(text[index])) return true;
-  }
-  return false;
-}
-
-/** A JSON error's own explanation: message, title, detail or error. */
-function describe(answer: unknown): string | null {
-  if (typeof answer !== 'object' || answer === null) return null;
-  const fields = answer as Record<string, unknown>;
-  for (const name of ['message', 'title', 'detail', 'error', 'errorCode']) {
-    const value = fields[name];
-    if (typeof value === 'string' && value.trim()) return excerpt(value);
-  }
-  return excerpt(JSON.stringify(answer));
-}
-
-/** At most 200 characters of text, without HTML tags or extra spaces. */
-function excerpt(text: string): string {
-  const plain = text
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return plain.length > 200 ? `${plain.slice(0, 200)}…` : plain;
 }
 
 /** What fetch throws when AbortSignal.timeout fires. */
