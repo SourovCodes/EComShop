@@ -493,7 +493,6 @@ export class KontorProductSyncService
     await this.save(progress, true);
     const lookups = await this.lookups();
     const unknownManufacturers = new Set<string>();
-    const unknownCategories = new Set<string>();
     const keys = [...articles.keys()];
     for (let i = 0; i < keys.length; i += BATCH) {
       this.checkStop();
@@ -523,7 +522,6 @@ export class KontorProductSyncService
           if (plan.unknownManufacturer) {
             unknownManufacturers.add(plan.unknownManufacturer);
           }
-          for (const id of plan.unknownCategories) unknownCategories.add(id);
           let id: string;
           if (!here) {
             [{ id }] = await tx
@@ -562,12 +560,6 @@ export class KontorProductSyncService
       addProblem(
         progress,
         `Manufacturers Kontor named but didn't send: ${[...unknownManufacturers].slice(0, 20).join(', ')}`,
-      );
-    }
-    if (unknownCategories.size > 0) {
-      addProblem(
-        progress,
-        `${unknownCategories.size} Kontor categories aren't here (in no shop, or the shop's categories aren't synced yet); products are left out of them.`,
       );
     }
     return dbKeys;

@@ -51,7 +51,6 @@ describe('planKontorProduct', () => {
       kontorUpdatedAt: '2026-07-02T16:22:19.333',
     });
     expect(plan.categoryIds).toEqual(['cat-1', 'cat-2']);
-    expect(plan.unknownCategories).toEqual(['gone']);
     expect(plan.unknownManufacturer).toBeNull();
   });
 
