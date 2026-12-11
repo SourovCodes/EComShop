@@ -248,7 +248,9 @@ export class ProductImagesService {
         .map((file) =>
           slot(async () => {
             try {
-              const image = await prepareImage(await load(file));
+              const image = await prepareImage(await load(file), {
+                background: true,
+              });
               const id = crypto.randomUUID();
               const key = `products/${productId}/${id}.${image.extension}`;
               const thumbnailKey = `products/${productId}/${id}-thumb.webp`;
