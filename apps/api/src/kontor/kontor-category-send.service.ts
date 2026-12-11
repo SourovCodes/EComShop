@@ -1,5 +1,4 @@
 import {
-  BadGatewayException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -16,6 +15,7 @@ import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { categories, kontorCategoryBackups, shops } from '../db/schema.js';
 import {
+  type KontorSendWork,
   type SendLocalCategory,
   planKontorSend,
   sendChanges,
@@ -23,6 +23,21 @@ import {
   sendMismatches,
 } from './kontor-send-plan.js';
 import { KontorClient } from './kontor.client.js';
+
+/** New links per statement: well under PostgreSQL's 65535 parameters. */
+const LINK_CHUNK = 1000;
+
+/** 409 when the send differs from the preview, or something stops it. */
+function checkSend(work: KontorSendWork, fingerprint: string): void {
+  if (sendFingerprint(work) !== fingerprint) {
+    throw new ConflictException(
+      'Kontor or the categories changed since the preview. Look at it again, then send.',
+    );
+  }
+  if (work.blockers.length > 0) {
+    throw new ConflictException(work.blockers.join(' '));
+  }
+}
 
 type Db = NodePgDatabase;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -64,20 +79,25 @@ export class KontorCategorySendService {
    * here. Kontor's tree is then read back and compared.
    */
   async send(shopId: string, fingerprint: string): Promise<KontorSendResult> {
+    // The shop first, so an unknown or unlinked shop answers as the
+    // preview does (404, 409) wherever this runs.
+    const shop = await this.shop(this.db, shopId);
     if (!this.kontor.canWrite()) {
       throw new ForbiddenException(
         'Writing to Kontor is turned off here: only the live API may (NODE_ENV=production and KONTOR_WRITES=on)',
       );
     }
-    const shop = await this.shop(this.db, shopId);
     const kontor = await this.kontor.categoriesAsSent(shop.kontorShopId);
+
+    // Checked here too, so a refused send saves no backup; checked again
+    // below with the tree locked.
+    const before = planKontorSend(kontor, await this.local(this.db, shopId));
+    checkSend(before, fingerprint);
 
     // Kontor's tree as it is, saved before the transaction (whose lock on
     // the shop would block this insert's foreign key check) and kept
     // whatever happens: a write Kontor took before failing has its backup.
-    if (
-      sendChanges(planKontorSend(kontor, await this.local(this.db, shopId)))
-    ) {
+    if (sendChanges(before)) {
       await this.db.insert(kontorCategoryBackups).values({
         shopId,
         kontorShopId: shop.kontorShopId,
@@ -101,32 +121,25 @@ export class KontorCategorySendService {
         );
       }
       const work = planKontorSend(kontor, await this.local(tx, shopId));
-      if (sendFingerprint(work) !== fingerprint) {
-        throw new ConflictException(
-          'Kontor or the categories changed since the preview. Look at it again, then send.',
-        );
-      }
-      if (work.blockers.length > 0) {
-        throw new ConflictException(work.blockers.join(' '));
-      }
+      checkSend(work, fingerprint);
       if (!sendChanges(work)) return { work, wrote: false };
 
-      for (const { categoryId, kontorId } of work.link) {
-        await tx
-          .update(categories)
-          .set({ kontorCategoryId: kontorId })
-          .where(eq(categories.id, categoryId));
-      }
-      try {
-        await this.kontor.replaceCategories(shop.kontorShopId, work.tree);
-      } catch (error) {
-        if (error instanceof BadGatewayException) {
-          throw new BadGatewayException(
-            `${error.message}. Kontor may have taken part of it: look at the preview again.`,
+      // The new links in one statement a chunk, so the lock is short.
+      for (let start = 0; start < work.link.length; start += LINK_CHUNK) {
+        const rows = work.link
+          .slice(start, start + LINK_CHUNK)
+          .map(
+            ({ categoryId, kontorId }) =>
+              sql`(${categoryId}::uuid, ${kontorId})`,
           );
-        }
-        throw error;
+        await tx.execute(sql`
+          update categories c set kontor_category_id = v.kontor_id
+          from (values ${sql.join(rows, sql`, `)}) as v(id, kontor_id)
+          where c.id = v.id
+        `);
       }
+      // Kontor's own failures say whether it may have taken part of it.
+      await this.kontor.replaceCategories(shop.kontorShopId, work.tree);
       return { work, wrote: true };
     });
 

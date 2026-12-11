@@ -15,7 +15,17 @@ const DEFAULT_URL = 'https://sp3api.kontor-crm.de/api/v1/kontor';
  * cancels the request and the body's download.
  */
 const TIMEOUT_MS = 15_000;
-const TIMED_OUT = `Kontor didn’t answer within ${TIMEOUT_MS / 1000} seconds`;
+const timedOut = (ms: number) =>
+  `Kontor didn’t answer within ${ms / 1000} seconds`;
+const UNREACHABLE = 'Couldn’t reach Kontor';
+
+/** Whether a failure was Kontor not answering (timeout or no connection). */
+function isUnanswered(error: BadGatewayException): boolean {
+  return (
+    error.message === UNREACHABLE ||
+    error.message.startsWith('Kontor didn’t answer within')
+  );
+}
 
 /** Shop names: numbers by value, Ä with A (like natural_de here). */
 const BY_NAME = new Intl.Collator('de-CH', { numeric: true });
@@ -92,6 +102,13 @@ export type KontorCategoryWrite = {
   katidparent: string;
   katname: string;
 };
+
+/**
+ * A full replace can be much slower than a search: Kontor writes every
+ * category (up to 5,000 a shop). Given up after this, Kontor may still
+ * finish it.
+ */
+const CATEGORY_WRITE_TIMEOUT_MS = 180_000;
 
 /** Sent as Kontor's meta.userId: required, not checked. */
 const DEFAULT_USER_ID = 'ecomshop';
@@ -197,17 +214,33 @@ export class KontorClient {
         'Refused to send an empty category list: Kontor would delete every category',
       );
     }
-    await this.post('upsert', {
-      name: 'categories',
-      meta: {
-        userId: this.config.get<string>('KONTOR_USER_ID') || DEFAULT_USER_ID,
-      },
-      params: {
-        shopid: kontorShopId,
-        overwrite_all: true,
-        categories: tree,
-      },
-    });
+    try {
+      await this.post(
+        'upsert',
+        {
+          name: 'categories',
+          meta: {
+            userId:
+              this.config.get<string>('KONTOR_USER_ID') || DEFAULT_USER_ID,
+          },
+          params: {
+            shopid: kontorShopId,
+            overwrite_all: true,
+            categories: tree,
+          },
+        },
+        CATEGORY_WRITE_TIMEOUT_MS,
+      );
+    } catch (error) {
+      // No answer: the request may have reached Kontor and been written.
+      // A refusal or an error answer means it wasn't, so it isn't said then.
+      if (error instanceof BadGatewayException && isUnanswered(error)) {
+        throw new BadGatewayException(
+          `${error.message}. Kontor may have taken part of it: look at the preview again.`,
+        );
+      }
+      throw error;
+    }
   }
 
   /**
@@ -342,7 +375,7 @@ export class KontorClient {
       });
     } catch (error) {
       throw new BadGatewayException(
-        isTimeout(error) ? TIMED_OUT : 'Couldn’t reach Kontor',
+        isTimeout(error) ? timedOut(timeoutMs) : UNREACHABLE,
       );
     }
     if (response.status === 401 || response.status === 403) {
@@ -352,7 +385,7 @@ export class KontorClient {
     try {
       answer = await response.json();
     } catch (error) {
-      if (isTimeout(error)) throw new BadGatewayException(TIMED_OUT);
+      if (isTimeout(error)) throw new BadGatewayException(timedOut(timeoutMs));
       answer = undefined;
     }
     if (!isSearchAnswer(answer)) {

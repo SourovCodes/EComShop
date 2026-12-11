@@ -296,6 +296,24 @@ describe('KontorClient.replaceCategories', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('says Kontor may have taken it only when Kontor didn’t answer', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<Fetch>(async () => {
+        throw new TypeError('fetch failed');
+      }),
+    );
+    await expect(
+      client(live).replaceCategories('shop-1', tree),
+    ).rejects.toThrow(
+      'Couldn’t reach Kontor. Kontor may have taken part of it',
+    );
+    vi.stubGlobal('fetch', answer(401, { success: false }));
+    const refused = client(live).replaceCategories('shop-1', tree);
+    await expect(refused).rejects.toThrow('Kontor refused the API key');
+    await expect(refused).rejects.not.toThrow('may have taken');
+  });
+
   it('reports Kontor refusing it', async () => {
     vi.stubGlobal(
       'fetch',

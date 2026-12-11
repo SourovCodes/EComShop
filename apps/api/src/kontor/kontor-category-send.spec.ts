@@ -172,7 +172,7 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     expect(writes).toEqual([]);
   });
 
-  it('refuses when the tree changed since the preview', async () => {
+  it('refuses when the tree changed since the preview, saving no backup', async () => {
     const shopId = await newShop('send-3');
     await addCategory(shopId, 'A');
     kontorTree = [];
@@ -182,6 +182,19 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
       service.send(shopId, preview.fingerprint),
     ).rejects.toMatchObject({ status: 409 });
     expect(writes).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(kontorCategoryBackups)
+        .where(eq(kontorCategoryBackups.shopId, shopId)),
+    ).toEqual([]);
+  });
+
+  it('answers 404 for an unknown shop, even where it may not write', async () => {
+    live = false;
+    await expect(
+      service.send('00000000-0000-4000-8000-000000000000', 'x'),
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it('changes nothing here when Kontor refuses', async () => {
@@ -191,7 +204,7 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
     const preview = await service.preview(shopId);
     refuse = true;
     await expect(service.send(shopId, preview.fingerprint)).rejects.toThrow(
-      'look at the preview again',
+      'Kontor answered: no',
     );
     const [row] = await db
       .select({ kontorCategoryId: categories.kontorCategoryId })

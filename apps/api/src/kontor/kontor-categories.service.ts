@@ -255,28 +255,28 @@ export class KontorCategoriesService {
   }
 
   /**
-   * The shop's categories. A category sent to Kontor gets its own id there
-   * and keeps it as its Kontor id; one whose link wasn't saved (the send
-   * failed after Kontor took it) is matched by its own id, so it isn't
-   * added a second time.
+   * The shop's categories, each Kontor id spelled as Kontor sends it now:
+   * ids match ignoring case (one sent from here, a lowercase UUID, may come
+   * back in capitals). A category sent to Kontor keeps its own id as its
+   * Kontor id; one whose link wasn't saved (the send failed after Kontor
+   * took it) is matched by its own id, so it isn't added a second time.
    */
   private async localCategories(
     db: Db | Tx,
     shopId: string,
     kontor: { id: string }[],
   ): Promise<LocalCategory[]> {
-    const kontorIds = new Map(kontor.map((c) => [c.id.toLowerCase(), c.id]));
-    return (await this.categoryRows(db, shopId)).map((category) =>
-      category.kontorCategoryId === null &&
-      kontorIds.has(category.id.toLowerCase())
-        ? {
-            ...category,
-            kontorCategoryId: kontorIds.get(
-              category.id.toLowerCase(),
-            ) as string,
-          }
-        : category,
-    );
+    const kontorIds = new Map<string, string>();
+    for (const { id } of kontor) {
+      if (!kontorIds.has(id.toLowerCase())) kontorIds.set(id.toLowerCase(), id);
+    }
+    return (await this.categoryRows(db, shopId)).map((category) => {
+      const id = category.kontorCategoryId ?? category.id;
+      const spelled = kontorIds.get(id.toLowerCase());
+      return spelled === undefined
+        ? category
+        : { ...category, kontorCategoryId: spelled };
+    });
   }
 
   private categoryRows(db: Db | Tx, shopId: string): Promise<LocalCategory[]> {
