@@ -38,6 +38,7 @@ import {
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   categories,
+  manufacturers,
   productCategories,
   products,
   type ProductRow,
@@ -127,6 +128,7 @@ export class ProductsService {
     const columns = toColumns(input);
     const [row] = await this.write(() =>
       this.db.transaction(async (tx) => {
+        await this.checkManufacturer(tx, input.manufacturerId);
         const inserted = await tx.insert(products).values(columns).returning();
         await this.setCategories(tx, inserted[0].id, input.categoryIds);
         return inserted;
@@ -140,6 +142,7 @@ export class ProductsService {
     const columns = toColumns(input);
     const [row] = await this.write(() =>
       this.db.transaction(async (tx) => {
+        await this.checkManufacturer(tx, input.manufacturerId);
         const updated = await tx
           .update(products)
           .set(columns)
@@ -189,6 +192,16 @@ export class ProductsService {
     }
   }
 
+  /** A manufacturer must exist (400 otherwise, e.g. deleted by a sync). */
+  private async checkManufacturer(tx: Tx, id: string | null) {
+    if (!id) return;
+    const [found] = await tx
+      .select({ id: manufacturers.id })
+      .from(manufacturers)
+      .where(eq(manufacturers.id, id));
+    if (!found) throw manufacturerGone();
+  }
+
   private async write<T>(query: () => Promise<T>): Promise<T> {
     try {
       return await query();
@@ -199,8 +212,13 @@ export class ProductsService {
       ) {
         throw new ConflictException('Another product already uses this SKU');
       }
-      // A category deleted between the check and the insert.
-      if (pgErrorCode(error) === FOREIGN_KEY_VIOLATION) throw categoriesGone();
+      // A category or the manufacturer deleted between the check and the
+      // write.
+      if (pgErrorCode(error) === FOREIGN_KEY_VIOLATION) {
+        throw pgConstraint(error) === MANUFACTURER_FK
+          ? manufacturerGone()
+          : categoriesGone();
+      }
       throw error;
     }
   }
@@ -238,6 +256,12 @@ const listColumns = {
   priceEdu: products.priceEdu,
   stock: products.stock,
   active: products.active,
+  manufacturerId: products.manufacturerId,
+  // Spelled out for the same reason as the thumbnail below.
+  manufacturerName: sql<string | null>`(
+    select maker.name from manufacturers maker
+    where maker.id = "products"."manufacturer_id"
+  )`,
   /** The main (first) image's thumbnail. */
   // Names spelled out: inside a one-table select Drizzle leaves column
   // names unqualified, so products.id would read as the image's own id.
@@ -268,6 +292,11 @@ function listFilter(query: ProductListQueryData): SQL | undefined {
   if (query.issue === 'no-price') conditions.push(missingPrice);
   if (query.issue === 'low-stock') conditions.push(lowStock);
   if (query.issue === 'out-of-stock') conditions.push(lte(products.stock, 0));
+  if (query.manufacturer === 'none') {
+    conditions.push(isNull(products.manufacturerId));
+  } else if (query.manufacturer) {
+    conditions.push(eq(products.manufacturerId, query.manufacturer));
+  }
   return and(...conditions);
 }
 
@@ -300,16 +329,27 @@ function toListItem(row: ListRow): Omit<ProductListItem, 'thumbnailUrl'> {
     prices: { b2c: row.priceB2c, b2b: row.priceB2b, edu: row.priceEdu },
     stock: row.stock,
     active: row.active,
+    manufacturerId: row.manufacturerId,
+    manufacturerName: row.manufacturerName,
   };
 }
 
 type ListRow = Pick<
   ProductRow,
-  Exclude<keyof typeof listColumns, 'thumbnailKey'>
->;
+  Exclude<keyof typeof listColumns, 'thumbnailKey' | 'manufacturerName'>
+> & { manufacturerName: string | null };
 
 function notFound() {
   return new NotFoundException('Product not found');
+}
+
+/** The products → manufacturers foreign key (migration 0016). */
+const MANUFACTURER_FK = 'products_manufacturer_id_manufacturers_id_fk';
+
+function manufacturerGone() {
+  return new BadRequestException(
+    'Its manufacturer no longer exists: reload and pick another',
+  );
 }
 
 function categoriesGone() {
@@ -348,6 +388,7 @@ function toColumns(input: ProductInputData) {
     priceEdu: input.prices.edu,
     stock: input.stock,
     active: input.active,
+    manufacturerId: input.manufacturerId,
   };
 }
 
@@ -384,5 +425,6 @@ function toProduct(row: ProductRow, categoryIds: string[]): Product {
     stock: row.stock,
     active: row.active,
     categoryIds,
+    manufacturerId: row.manufacturerId,
   };
 }

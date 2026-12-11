@@ -110,6 +110,28 @@ export const shops = pgTable(
   (table) => [uniqueIndex('shops_domain_key').on(table.domain)],
 );
 
+/**
+ * Manufacturers, imported from Kontor (the CRM) only: the Kontor sync
+ * creates, renames and deletes them; nothing here edits them. `kontor_id`
+ * is Kontor's id as sent ("075" and "75" are different manufacturers).
+ */
+export const manufacturers = pgTable(
+  'manufacturers',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    kontorId: text('kontor_id').notNull(),
+    name: text().notNull(),
+    /**
+     * False when Kontor no longer has it but products here still use it,
+     * so the sync kept it.
+     */
+    inKontor: boolean('in_kontor').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [uniqueIndex('manufacturers_kontor_key').on(table.kontorId)],
+);
+
 /** Products are shared by all shops; an active one is sold in every shop. */
 export const products = pgTable(
   'products',
@@ -140,11 +162,14 @@ export const products = pgTable(
     priceEdu: integer('price_edu'),
     /** Shared by all shops; may go below zero when two orders race. */
     stock: integer().notNull().default(0),
+    /** Its manufacturer (from Kontor), if any. */
+    manufacturerId: uuid('manufacturer_id').references(() => manufacturers.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
     uniqueIndex('products_sku_key').on(table.sku),
+    index('products_manufacturer_idx').on(table.manufacturerId),
     check(
       'products_prices_not_negative',
       sql`${table.priceB2c} >= 0 and ${table.priceB2b} >= 0 and ${table.priceEdu} >= 0`,
@@ -252,5 +277,6 @@ export const productCategories = pgTable(
 
 export type ShopRow = typeof shops.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
+export type ManufacturerRow = typeof manufacturers.$inferSelect;
 export type ProductImageRow = typeof productImages.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;

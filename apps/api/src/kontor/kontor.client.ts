@@ -19,6 +19,9 @@ const TIMED_OUT = `Kontor didn’t answer within ${TIMEOUT_MS / 1000} seconds`;
 /** Shop names: numbers by value, Ä with A (like natural_de here). */
 const BY_NAME = new Intl.Collator('de-CH', { numeric: true });
 
+/** A manufacturer as Kontor sends it, trimmed and decoded. */
+export type KontorManufacturer = { id: string; name: string };
+
 /** A category as Kontor sends it, its name already decoded. */
 export type KontorCategory = {
   id: string;
@@ -77,6 +80,33 @@ export class KontorClient {
         id: Katid.trim(),
         parentId: Katidparent?.trim() || null,
         name: decodeEntities(Katname).trim(),
+      };
+    });
+  }
+
+  /**
+   * Every manufacturer in Kontor, as sent: ids and names trimmed, names
+   * decoded. Duplicates and empty names are left to the plan to report.
+   */
+  async manufacturers(): Promise<KontorManufacturer[]> {
+    const rows = await this.search({ entity: 'manufacturer' });
+    return rows.map((row, index) => {
+      const { Herstellerid, Hersteller } = (row ?? {}) as Record<
+        string,
+        unknown
+      >;
+      if (
+        typeof Herstellerid !== 'string' ||
+        !Herstellerid.trim() ||
+        (Hersteller != null && typeof Hersteller !== 'string')
+      ) {
+        throw new BadGatewayException(
+          `Kontor sent a manufacturer in an unexpected shape (row ${index + 1})`,
+        );
+      }
+      return {
+        id: Herstellerid.trim(),
+        name: decodeEntities(Hersteller ?? '').trim(),
       };
     });
   }

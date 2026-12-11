@@ -140,3 +140,36 @@ describe('KontorClient.shops', () => {
     );
   });
 });
+
+describe('KontorClient.manufacturers', () => {
+  it('asks for manufacturers, trimming ids and names', async () => {
+    const fetch = answer(200, {
+      success: true,
+      data: [
+        { Herstellerid: '075', Hersteller: 'Die Spiegelburg' },
+        { Herstellerid: ' 41 ', Hersteller: 'Pöppel ' },
+        { Herstellerid: '94', Hersteller: 'Rose &amp; Romeo' },
+        { Herstellerid: '5', Hersteller: null },
+      ],
+    });
+    vi.stubGlobal('fetch', fetch);
+    expect(await client().manufacturers()).toEqual([
+      { id: '075', name: 'Die Spiegelburg' },
+      { id: '41', name: 'Pöppel' },
+      { id: '94', name: 'Rose & Romeo' },
+      { id: '5', name: '' },
+    ]);
+    const [, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ entity: 'manufacturer' });
+  });
+
+  it('refuses a manufacturer without an id', async () => {
+    vi.stubGlobal(
+      'fetch',
+      answer(200, { success: true, data: [{ Hersteller: 'Nameless' }] }),
+    );
+    await expect(client().manufacturers()).rejects.toThrow(
+      'Kontor sent a manufacturer in an unexpected shape (row 1)',
+    );
+  });
+});

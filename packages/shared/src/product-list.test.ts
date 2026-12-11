@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { PRODUCT_PAGE_MAX, productListQuerySchema } from './product-list.js';
 
 describe('productListQuerySchema', () => {
+  it('filters by a manufacturer id (lower case) or "none"', () => {
+    const id = '0B6F3C1E-5A2D-4E8B-9C41-6D2F7A8E1B01';
+    expect(
+      productListQuerySchema.parse({ manufacturer: id }).manufacturer,
+    ).toBe(id.toLowerCase());
+    expect(
+      productListQuerySchema.parse({ manufacturer: 'none' }).manufacturer,
+    ).toBe('none');
+    expect(
+      productListQuerySchema.safeParse({ manufacturer: 'acme' }).success,
+    ).toBe(false);
+  });
+
   it('fills in defaults', () => {
     expect(productListQuerySchema.parse({})).toEqual({
       status: 'all',

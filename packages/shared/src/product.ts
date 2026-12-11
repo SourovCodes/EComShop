@@ -104,6 +104,12 @@ export const productInputSchema = z.object({
     .array(z.uuid().transform((id) => id.toLowerCase()))
     .max(PRODUCT_CATEGORIES_MAX)
     .refine((ids) => new Set(ids).size === ids.length, 'Each category once'),
+  /** Its manufacturer (from Kontor); null or left out for none. */
+  manufacturerId: z
+    .uuid()
+    .transform((id) => id.toLowerCase())
+    .nullable()
+    .default(null),
 });
 export type ProductInput = z.input<typeof productInputSchema>;
 /** A product input after validation (trimmed, SKU upper case). */

@@ -3,7 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { InfoIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useForm, useStore } from '@tanstack/react-form';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import {
   htmlTextLength,
   type Product,
@@ -46,6 +46,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { saveProduct, shopTypeCountsQuery } from '@/lib/catalog';
 import { api } from '@/lib/api';
 import { mergeCategoryIds } from './category-ids';
+import { ManufacturerPicker } from '@/components/manufacturers/manufacturer-picker';
 import { ProductCategories } from './product-categories';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { toast } from 'sonner';
@@ -68,6 +69,7 @@ const emptyProduct: ProductInput = {
   stock: 0,
   active: false,
   categoryIds: [],
+  manufacturerId: null,
 };
 
 /**
@@ -98,6 +100,7 @@ export function ProductForm({
           stock: product.stock,
           active: product.active,
           categoryIds: product.categoryIds,
+          manufacturerId: product.manufacturerId,
         }
       : emptyProduct,
     validators: {
@@ -753,6 +756,33 @@ export function ProductForm({
                           );
                         }}
                       </form.Field>
+
+                      <form.Field name="manufacturerId">
+                        {(field) => (
+                          <Field>
+                            <FieldLabel htmlFor={field.name}>
+                              Manufacturer{' '}
+                              <span className="font-normal text-muted-foreground">
+                                (optional)
+                              </span>
+                            </FieldLabel>
+                            <ManufacturerPicker
+                              id={field.name}
+                              placeholder="No manufacturer"
+                              value={field.state.value ?? null}
+                              onChange={(next) => field.handleChange(next)}
+                              onBlur={field.handleBlur}
+                            />
+                            <FieldDescription>
+                              From Kontor;{' '}
+                              <Link to="/manufacturers" className="underline">
+                                manufacturers
+                              </Link>{' '}
+                              are synced there.
+                            </FieldDescription>
+                          </Field>
+                        )}
+                      </form.Field>
                     </FieldGroup>
                   </CardContent>
                 </Card>
@@ -834,6 +864,7 @@ function formValues(product: Product): ProductInput {
     stock: product.stock,
     active: product.active,
     categoryIds: product.categoryIds,
+    manufacturerId: product.manufacturerId,
   };
 }
 

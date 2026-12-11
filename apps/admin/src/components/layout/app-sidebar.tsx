@@ -2,6 +2,7 @@ import { Link, useLocation, useRouter } from '@tanstack/react-router';
 import type { Admin } from '@ecomshop/shared';
 import { useState } from 'react';
 import {
+  Factory,
   FolderTree,
   LayoutDashboard,
   LogOut,
@@ -30,6 +31,7 @@ const navItems = [
   { to: '/shops', label: 'Shops', icon: Store },
   { to: '/products', label: 'Products', icon: Package },
   { to: '/categories', label: 'Categories', icon: FolderTree },
+  { to: '/manufacturers', label: 'Manufacturers', icon: Factory },
   { to: '/orders', label: 'Orders', icon: ShoppingCart },
 ] as const;
 

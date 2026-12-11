@@ -22,7 +22,11 @@ export type ListSearch = {
   issue?: Issue;
   sort?: Sort;
   dir?: 'asc' | 'desc';
+  /** A manufacturer's id, or "none" for products without one. */
+  manufacturer?: string;
 };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let lastSearch: ListSearch = {};
 
@@ -61,6 +65,10 @@ export function parseListSearch(search: Record<string, unknown>): ListSearch {
     ...(issue && issue !== 'none' ? { issue } : {}),
     ...(sort && sort !== 'name' ? { sort } : {}),
     ...(search.dir === 'desc' ? { dir: 'desc' as const } : {}),
+    ...(search.manufacturer === 'none' ||
+    (typeof search.manufacturer === 'string' && UUID.test(search.manufacturer))
+      ? { manufacturer: (search.manufacturer as string).toLowerCase() }
+      : {}),
   };
 }
 
@@ -73,6 +81,7 @@ export function listQueryString(search: ListSearch, offset: number): string {
   if (search.issue) params.set('issue', search.issue);
   if (search.sort) params.set('sort', search.sort);
   if (search.dir) params.set('dir', search.dir);
+  if (search.manufacturer) params.set('manufacturer', search.manufacturer);
   if (offset > 0) params.set('offset', String(offset));
   return params.toString();
 }
