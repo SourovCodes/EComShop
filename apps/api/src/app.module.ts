@@ -8,7 +8,6 @@ import { CatalogModule } from './catalog/catalog.module.js';
 import { connectionConfig } from './db/connection.js';
 import { HealthModule } from './health/health.module.js';
 import { MediaController } from './media/media.controller.js';
-import { R2CopyService } from './media/r2-copy.service.js';
 import { storageOptions } from './media/storage.config.js';
 import { KontorModule } from './kontor/kontor.module.js';
 
@@ -22,7 +21,7 @@ import { KontorModule } from './kontor/kontor.module.js';
       inject: [ConfigService],
       useFactory: () => ({ drizzle, connection: connectionConfig() }),
     }),
-    // Uploaded files (product and category images): a folder on the server.
+    // Uploaded files (product images): R2, or a local folder in development.
     StorageModule.forRootAsync({
       inject: [ConfigService],
       useFactory: storageOptions,
@@ -33,6 +32,5 @@ import { KontorModule } from './kontor/kontor.module.js';
     HealthModule,
   ],
   controllers: [MediaController],
-  providers: [R2CopyService],
 })
 export class AppModule {}
