@@ -1,5 +1,6 @@
 import { BadGatewayException } from '@nestjs/common';
-import { WooCommerceClient } from './woocommerce.client.js';
+import { createHmac } from 'node:crypto';
+import { signOAuth, WooCommerceClient } from './woocommerce.client.js';
 
 const site = {
   url: 'https://shop.example.ch',
@@ -132,5 +133,212 @@ describe('WooCommerceClient.test', () => {
     await expect(new WooCommerceClient().test(site)).rejects.toThrow(
       'Couldn’t reach https://shop.example.ch',
     );
+  });
+});
+
+describe('WooCommerceClient lists', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** 250 products in pages of 100, the last moved to page 3 meanwhile too. */
+  const products = Array.from({ length: 250 }, (_, n) => ({
+    id: n + 1,
+    sku: n === 0 ? null : ` S-${n + 1} `,
+    name: `Shirt &amp; Tie ${n + 1}`,
+    status: 'publish',
+    type: 'simple',
+  }));
+
+  it('reads every page by id, and keeps an item once', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        const url = new URL(href(input));
+        const page = Number(url.searchParams.get('page'));
+        const items = products.slice((page - 1) * 100, page * 100);
+        // An item seen twice (moved between pages while reading).
+        if (page === 3) items.push(products[99]);
+        return json(items, {
+          headers: { 'x-wp-total': '250', 'x-wp-totalpages': '3' },
+        });
+      });
+    const { items: read, total } = await new WooCommerceClient().products(site);
+    expect(total).toBe(250);
+    expect(read).toHaveLength(250);
+    expect(read[0]).toEqual({
+      id: 1,
+      sku: '',
+      name: 'Shirt & Tie 1',
+      status: 'publish',
+      type: 'simple',
+    });
+    expect(read[1].sku).toBe('S-2');
+    const first = new URL(href(fetch.mock.calls[0][0]));
+    expect(first.pathname).toBe('/wp-json/wc/v3/products');
+    expect(Object.fromEntries(first.searchParams)).toEqual({
+      per_page: '100',
+      page: '1',
+      orderby: 'id',
+      order: 'asc',
+      _fields: 'id,sku,name,status,type',
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads categories with their parents', async () => {
+    serve({
+      '/wp-json/wc/v3/products/categories': () =>
+        json(
+          [
+            { id: 1, name: 'Bücher', parent: 0 },
+            { id: 2, name: 'Romane &amp; Krimis', parent: 1 },
+          ],
+          { headers: { 'x-wp-total': '2', 'x-wp-totalpages': '1' } },
+        ),
+    });
+    await expect(new WooCommerceClient().categories(site)).resolves.toEqual({
+      total: 2,
+      items: [
+        { id: 1, name: 'Bücher', parent: 0 },
+        { id: 2, name: 'Romane & Krimis', parent: 1 },
+      ],
+    });
+  });
+
+  it.each([
+    ['no totals', {}, 'didn’t say how many there are'],
+    [
+      'too many',
+      { 'x-wp-total': '50001', 'x-wp-totalpages': '501' },
+      'more than 50000 that are read',
+    ],
+  ])('refuses a list with %s (502)', async (_case, headers, message) => {
+    serve({ '/wp-json/wc/v3/products': () => json([], { headers }) });
+    await expect(new WooCommerceClient().products(site)).rejects.toThrow(
+      message,
+    );
+  });
+
+  it('stops reading every page once one fails', async () => {
+    const asked: number[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const n = Number(new URL(href(input)).searchParams.get('page'));
+      asked.push(n);
+      if (n === 2) return json({ message: 'boom' }, { status: 500 });
+      // The others take a while, and end when their request is cut.
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, n === 1 ? 0 : 50);
+        init?.signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+      return json([{ id: n }], {
+        headers: { 'x-wp-total': '5000', 'x-wp-totalpages': '50' },
+      });
+    });
+    await expect(new WooCommerceClient().products(site)).rejects.toThrow(
+      'answered HTTP 500',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Page 1, then the first four at once; none after the failure.
+    expect(asked.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('gives up with a clear message past the deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        (_input, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError')),
+            );
+          }),
+      );
+      const reading = new WooCommerceClient().products(site);
+      const caught = reading.catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(80_000);
+      const error = await caught;
+      expect(error).toBeInstanceOf(BadGatewayException);
+      expect((error as Error).message).toContain(
+        'took over 80 seconds (0 of 1 pages read)',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses items without an id (502)', async () => {
+    serve({
+      '/wp-json/wc/v3/products': () =>
+        json([{ sku: 'X' }], {
+          headers: { 'x-wp-total': '1', 'x-wp-totalpages': '1' },
+        }),
+    });
+    await expect(new WooCommerceClient().products(site)).rejects.toThrow(
+      'without an id',
+    );
+  });
+});
+
+describe('WooCommerceClient over http (OAuth 1.0a)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const plain = { ...site, url: 'http://shop.example.ch' };
+
+  it('signs as WooCommerce checks it: params encoded once, sorted', () => {
+    const signed = new URL(
+      signOAuth(
+        plain,
+        'GET',
+        'http://shop.example.ch/wp-json/wc/v3/products?per_page=1&_fields=id,sku',
+        1_700_000_000_000,
+      ),
+    );
+    const params = Object.fromEntries(signed.searchParams);
+    expect(params).toMatchObject({
+      per_page: '1',
+      _fields: 'id,sku',
+      oauth_consumer_key: 'ck_key',
+      oauth_signature_method: 'HMAC-SHA256',
+      oauth_timestamp: '1700000000',
+    });
+    expect(params.oauth_nonce).toMatch(/^[0-9a-f]{32}$/);
+    // The string WooCommerce builds and signs (WC_REST_Authentication).
+    const base =
+      'GET&http%3A%2F%2Fshop.example.ch%2Fwp-json%2Fwc%2Fv3%2Fproducts&' +
+      [
+        '_fields%3Did%2Csku',
+        'oauth_consumer_key%3Dck_key',
+        `oauth_nonce%3D${params.oauth_nonce}`,
+        'oauth_signature_method%3DHMAC-SHA256',
+        'oauth_timestamp%3D1700000000',
+        'per_page%3D1',
+      ].join('%26');
+    expect(params.oauth_signature).toBe(
+      createHmac('sha256', 'cs_secret&').update(base).digest('base64'),
+    );
+  });
+
+  it('sends no key in the clear: no Basic auth, a signature instead', async () => {
+    const fetch = serve({
+      '/wp-json/': index(),
+      '/wp-json/wc/v3/products': total(3),
+      '/wp-json/wc/v3/products/categories': total(2),
+    });
+    await expect(new WooCommerceClient().test(plain)).resolves.toMatchObject({
+      products: 3,
+      categories: 2,
+    });
+    for (const [input, init] of fetch.mock.calls) {
+      const url = new URL(href(input));
+      expect(
+        (init?.headers as Record<string, string> | undefined)?.Authorization,
+      ).toBeUndefined();
+      expect(url.href).not.toContain('cs_secret');
+      expect(url.searchParams.has('oauth_signature')).toBe(
+        url.pathname !== '/wp-json/',
+      );
+    }
   });
 });

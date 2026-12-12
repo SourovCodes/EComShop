@@ -5,6 +5,7 @@ import {
   type WordPressConnection,
   type WordPressConnectionInput,
   type WordPressConnectionTest,
+  type WordPressWriteAccess,
 } from '@ecomshop/shared';
 import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -30,6 +31,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { WordPressPreviewSheet } from '@/components/shops/wordpress-preview';
 import { formatCount } from '@/lib/format';
 import {
   removeWordPressConnection,
@@ -66,7 +68,8 @@ export function WordPressConnectionCard({ shopId }: { shopId: string }) {
         <CardDescription>
           Until our storefront is ready, the shop runs on WordPress
           (WooCommerce). Connect it, so its products and categories can be sent
-          from here later.
+          from here later; Preview takeover shows how they’d match the ones it
+          has.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -102,6 +105,7 @@ function ConnectionForm({
 }) {
   const [test, setTest] = useState<TestState>();
   const [removing, setRemoving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const runTest = async () => {
     setTest({ status: 'running' });
@@ -220,7 +224,9 @@ function ConnectionForm({
                       aria-invalid={errors.length > 0}
                     />
                     <FieldDescription>
-                      The shop’s address, with https://.
+                      The shop’s address, with https:// (or http:// for a site
+                      without it: the secret is never sent then, but the
+                      consumer key and the data travel unencrypted).
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>
@@ -275,6 +281,8 @@ function ConnectionForm({
         )}
       </form.Subscribe>
 
+      {connection && <WriteAccessNote access={connection.writeAccess} />}
+
       <TestResult test={test} />
 
       <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -316,6 +324,18 @@ function ConnectionForm({
                   </Button>
                   <Button
                     type="button"
+                    variant="outline"
+                    // Reads with the saved connection, like the test.
+                    disabled={isSubmitting || removing || changed}
+                    title={
+                      changed ? 'Save first: it reads what’s saved' : undefined
+                    }
+                    onClick={() => setPreviewOpen(true)}
+                  >
+                    Preview takeover
+                  </Button>
+                  <Button
+                    type="button"
                     variant="ghost"
                     className="text-destructive"
                     disabled={isSubmitting || removing}
@@ -329,7 +349,27 @@ function ConnectionForm({
           </div>
         )}
       </form.Subscribe>
+      {connection && (
+        <WordPressPreviewSheet
+          shopId={shopId}
+          open={previewOpen}
+          onOpenChange={setPreviewOpen}
+        />
+      )}
     </form>
+  );
+}
+
+/** Whether changes may be sent to the site from this API, and why. */
+function WriteAccessNote({ access }: { access: WordPressWriteAccess }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {access === 'test-site'
+        ? 'Sending changes: allowed, as a .local test site.'
+        : access === 'live'
+          ? 'Sending changes: allowed.'
+          : 'Sending changes: off here. Only the live server (WORDPRESS_WRITES=on) or a .local test site may receive changes; reading works everywhere.'}
+    </p>
   );
 }
 

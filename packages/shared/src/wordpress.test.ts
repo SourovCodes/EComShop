@@ -14,6 +14,8 @@ describe('normalizeWordPressUrl', () => {
     ['shop.example.ch', 'https://shop.example.ch'],
     ['  https://example.ch/shop//  ', 'https://example.ch/shop'],
     ['https://bücher.ch', 'https://xn--bcher-kva.ch'],
+    ['http://shop.example.ch/', 'http://shop.example.ch'],
+    ['HTTP://Shop.Example.ch/wp-admin/', 'http://shop.example.ch'],
     ['https://shop.example.ch/wp-admin/', 'https://shop.example.ch'],
     ['https://shop.example.ch/wp-admin/edit.php', 'https://shop.example.ch'],
     ['https://example.ch/shop/wp-json/wc/v3', 'https://example.ch/shop'],
@@ -24,12 +26,12 @@ describe('normalizeWordPressUrl', () => {
 
   it.each([
     '',
-    'http://shop.example.ch',
     'ftp://shop.example.ch',
     'https://user:pw@shop.example.ch',
     'https://shop.example.ch/?a=1',
     'https://shop.example.ch/#top',
     'https://localhost',
+    'http://user:pw@shop.example.ch',
     'not a url at all',
   ])('refuses %j', (input) => {
     expect(normalizeWordPressUrl(input)).toBeNull();
@@ -75,13 +77,13 @@ describe('wordpressConnectionInputSchema', () => {
     ).toBe(false);
   });
 
-  it('refuses an http address', () => {
+  it('takes an http address as well as https', () => {
     expect(
-      wordpressConnectionInputSchema.safeParse({
-        url: 'http://shop.example.ch',
+      wordpressConnectionInputSchema.parse({
+        url: 'http://shop.example.ch/',
         consumerKey: key,
         consumerSecret: secret,
-      }).success,
-    ).toBe(false);
+      }).url,
+    ).toBe('http://shop.example.ch');
   });
 });

@@ -8,7 +8,13 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../app.module.js';
-import { adminUsers, shops, shopWordPress } from '../db/schema.js';
+import {
+  adminUsers,
+  categories,
+  products,
+  shops,
+  shopWordPress,
+} from '../db/schema.js';
 
 // Connecting a shop to WordPress, over HTTP against a real PostgreSQL, with
 // WooCommerce stood in for by a mocked fetch.
@@ -141,6 +147,8 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .expect(200);
     expect(saved.body).toMatchObject({
       url: 'https://shop.example.ch',
+      // Not the live API, not a .local test site.
+      writeAccess: 'off',
       consumerKeyHint: 'ck_…a1a1',
     });
     expect(JSON.stringify(saved.body)).not.toContain(secret);
@@ -213,6 +221,22 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     );
   });
 
+  it('lets .local test sites be written to (writeAccess)', async () => {
+    const saved = await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://my-shop.local',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    expect(saved.body).toMatchObject({
+      url: 'http://my-shop.local',
+      writeAccess: 'test-site',
+    });
+  });
+
   it('passes WooCommerce’s refusals on as 502', async () => {
     await connect();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -263,11 +287,97 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .put(`/shops/${shopId}/wordpress`)
       .set('Cookie', cookie)
       .send({
-        url: 'http://shop.example.ch',
+        url: 'ftp://shop.example.ch',
         consumerKey: key,
         consumerSecret: secret,
       })
       .expect(400);
+  });
+
+  it('previews the takeover: SKUs and category names matched', async () => {
+    await http()
+      .get(`/shops/${shopId}/wordpress/preview`)
+      .set('Cookie', cookie)
+      .expect(409);
+    await connect();
+    const sku = `WP-${run}`;
+    const [product] = await db
+      .insert(products)
+      .values({ sku, nameB2c: 'Ours', active: true })
+      .returning();
+    const [category] = await db
+      .insert(categories)
+      .values({ shopId, name: 'Bücher', slug: 'buecher', position: 0 })
+      .returning();
+    try {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const url = new URL(href(input));
+        const totals = { 'x-wp-total': '2', 'x-wp-totalpages': '1' };
+        return url.pathname === '/wp-json/wc/v3/products'
+          ? Response.json(
+              [
+                {
+                  id: 11,
+                  sku: sku.toLowerCase(),
+                  name: 'Theirs',
+                  status: 'draft',
+                  type: 'simple',
+                },
+                {
+                  id: 12,
+                  sku: '',
+                  name: 'Only there',
+                  status: 'publish',
+                  type: 'simple',
+                },
+              ],
+              { headers: totals },
+            )
+          : Response.json(
+              [
+                { id: 21, name: 'bücher', parent: 0 },
+                { id: 22, name: 'Uncategorized', parent: 0 },
+              ],
+              { headers: totals },
+            );
+      });
+      const preview = await http()
+        .get(`/shops/${shopId}/wordpress/preview`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(preview.body.products.matched).toEqual({
+        total: 1,
+        items: [
+          {
+            ours: { id: product.id, sku, name: 'Ours', active: true },
+            woo: {
+              id: 11,
+              sku: sku.toLowerCase(),
+              name: 'Theirs',
+              status: 'draft',
+              type: 'simple',
+            },
+          },
+        ],
+      });
+      expect(preview.body.products.unknown.items).toEqual([
+        expect.objectContaining({ id: 12 }),
+      ]);
+      expect(preview.body.categories).toEqual({
+        matched: {
+          total: 1,
+          items: [{ path: ['Bücher'], id: category.id, wooId: 21 }],
+        },
+        toCreate: { total: 0, items: [] },
+        unknown: {
+          total: 1,
+          items: [{ path: ['Uncategorized'], id: null, wooId: 22 }],
+        },
+      });
+    } finally {
+      await db.delete(categories).where(eq(categories.id, category.id));
+      await db.delete(products).where(eq(products.id, product.id));
+    }
   });
 
   it('stores nothing without SECRETS_KEY (503)', async () => {
