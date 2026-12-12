@@ -6,13 +6,7 @@ import type {
   WordPressPreviewList,
 } from '@ecomshop/shared';
 import type { WooCategory } from './woocommerce.client.js';
-import {
-  BY_TEXT,
-  listed,
-  nameKey,
-  pathKey,
-  walk,
-} from './wordpress-takeover-plan.js';
+import { BY_TEXT, listed, nameKey, walk } from './wordpress-takeover-plan.js';
 
 /** A category of the shop here, as sending needs it. */
 export type SendCategory = {
@@ -72,8 +66,8 @@ export type CategorySendPlan = {
 /**
  * What sending the shop's categories to WooCommerce would do. Categories
  * sent before follow their link (renamed or moved here: renamed or moved
- * there); the others are found by their names from the top (as the
- * takeover preview matches them), else created. Inactive ones (or under an
+ * there); the others are found under their parent's WooCommerce category
+ * by name (case and spacing ignored), else created. Inactive ones (or under an
  * inactive one) aren't sent, and one sent before is deleted there; so is
  * one deleted here. WooCommerce's categories never sent are left alone.
  * Existing ones keep their slug there (their URLs); new ones get ours.
@@ -122,12 +116,16 @@ export function planWordPressCategorySend(
     }
   }
 
-  // WooCommerce's unlinked categories by their names from the top.
-  const unlinkedByPath = new Map<string, number>();
-  for (const { item, path } of woo.paths) {
-    if (linkedWoo.has(item.id)) continue;
-    const key = pathKey(path);
-    if (!unlinkedByPath.has(key)) unlinkedByPath.set(key, item.id);
+  // WooCommerce's unlinked categories by their parent there and name: a
+  // category here is looked for under its parent's WooCommerce category,
+  // so a parent renamed there doesn't hide its children.
+  const unlinked = new Map<string, number>();
+  const placeKey = (parentWoo: number, name: string) =>
+    `${parentWoo}\u0000${nameKey(name)}`;
+  for (const category of [...input.wooCategories].sort((a, b) => a.id - b.id)) {
+    if (linkedWoo.has(category.id)) continue;
+    const key = placeKey(category.parent, category.name);
+    if (!unlinked.has(key)) unlinked.set(key, category.id);
   }
 
   const ours = walk(
@@ -141,14 +139,18 @@ export function planWordPressCategorySend(
   const wooOf = new Map<string, number>();
   const links: Array<{ id: string; wooId: number }> = [];
   const adopted = new Set<number>();
-  for (const { item, path } of ours.paths) {
+  // Tree order: a parent is placed before its children are looked for.
+  for (const { item } of ours.paths) {
     if (!isShown(item)) continue;
     const linked = linkOf.get(item.id);
     if (linked !== undefined) {
       wooOf.set(item.id, linked);
       continue;
     }
-    const found = unlinkedByPath.get(pathKey(path));
+    const parentWoo = item.parentId === null ? 0 : wooOf.get(item.parentId);
+    // A parent to create has no children there yet.
+    if (parentWoo === undefined) continue;
+    const found = unlinked.get(placeKey(parentWoo, item.name));
     if (found !== undefined && !adopted.has(found)) {
       adopted.add(found);
       wooOf.set(item.id, found);

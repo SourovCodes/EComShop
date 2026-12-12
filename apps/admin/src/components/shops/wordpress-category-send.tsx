@@ -95,7 +95,9 @@ function SendBody({ shopId }: { shopId: string }) {
 
   const preview = query.data;
   const { counts } = preview;
-  const work = counts.create + counts.update + counts.link + counts.delete;
+  const changes = counts.create + counts.update + counts.link + counts.delete;
+  // Links to categories deleted in WooCommerce: a send only forgets them.
+  const work = changes + preview.forgotten;
 
   const send = async () => {
     const parts = [
@@ -105,11 +107,10 @@ function SendBody({ shopId }: { shopId: string }) {
       counts.delete &&
         `delete ${formatCount(counts.delete)} (their products there are only taken out of them)`,
     ].filter(Boolean);
-    if (
-      !window.confirm(
-        `Send the categories to the WordPress shop? This will ${parts.join(', ')} in WooCommerce.`,
-      )
-    ) {
+    const what = parts.length
+      ? `This will ${parts.join(', ')} in WooCommerce.`
+      : 'Nothing changes in WooCommerce: categories deleted there are only forgotten here.';
+    if (!window.confirm(`Send the categories to the WordPress shop? ${what}`)) {
       return;
     }
     setSending(true);
@@ -214,7 +215,11 @@ function SendBody({ shopId }: { shopId: string }) {
           {sending ? 'Sending…' : 'Send'}
         </Button>
         <span className="text-sm text-muted-foreground">
-          {work === 0 ? 'Nothing to send: WooCommerce is up to date.' : null}
+          {work === 0
+            ? 'Nothing to send: WooCommerce is up to date.'
+            : changes === 0
+              ? `${formatCount(preview.forgotten)} sent before ${preview.forgotten === 1 ? 'was' : 'were'} deleted in WooCommerce: sending forgets ${preview.forgotten === 1 ? 'it' : 'them'} here.`
+              : null}
         </span>
       </div>
     </div>

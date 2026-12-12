@@ -523,7 +523,8 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     expect(sent.body).toEqual({
       created: 1,
       updated: 1,
-      linked: 1,
+      // Bücher was found and renamed: it counts as changed, as previewed.
+      linked: 0,
       deleted: 0,
       problems: [],
       stopped: null,
@@ -590,6 +591,28 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .from(shopWordPressCategories)
       .where(eq(shopWordPressCategories.shopId, shopId));
     expect(none).toEqual([]);
+
+    // A link saved late for the old address (a send still running when it
+    // changed) is ignored, then forgotten by the next send.
+    await db.insert(shopWordPressCategories).values({
+      shopId,
+      siteUrl: 'http://my-shop.local',
+      wooId: 1,
+      categoryId: books,
+    });
+    const other = await sendPreview();
+    expect(other.items[0]).toMatchObject({ path: ['Bücher'], wooId: 1 });
+    expect(other.items[0].action).not.toBe('unchanged');
+    await http()
+      .post(`/shops/${shopId}/wordpress/categories/send`)
+      .set('Cookie', cookie)
+      .send({ fingerprint: other.fingerprint })
+      .expect(200);
+    const kept = await db
+      .select()
+      .from(shopWordPressCategories)
+      .where(eq(shopWordPressCategories.shopId, shopId));
+    expect(kept.map((l) => l.siteUrl)).toEqual(['http://other.local']);
   });
 
   it('refuses to send to a real site from here (403), writing nothing', async () => {

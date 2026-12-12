@@ -213,6 +213,8 @@ export type WordPressCategorySendPreview = {
   /** Problems that stop a send until they're fixed here. */
   blockers: string[];
   warnings: string[];
+  /** Links to categories since deleted in WooCommerce: a send forgets them. */
+  forgotten: number;
   writeAccess: WordPressWriteAccess;
   /** Sending goes ahead only when its own plan still has this. */
   fingerprint: string;

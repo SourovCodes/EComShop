@@ -10,7 +10,7 @@ import type {
   WordPressCategorySendPreview,
   WordPressCategorySendResult,
 } from '@ecomshop/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { categories, shopWordPressCategories } from '../db/schema.js';
 import {
@@ -29,11 +29,16 @@ import { WordPressConnectionsService } from './wordpress-connections.service.js'
 import { wordpressWriteAccess } from './wordpress-writes.js';
 
 /**
- * How long a send may keep starting batches: the admin waits behind nginx
- * and Cloudflare (100 s), and a batch may take a while. What's done is
- * kept; sending again does the rest.
+ * How long a send may take, from the request's start (reading WooCommerce
+ * included): the admin waits behind Cloudflare, which gives up at 100 s.
+ * Each batch gets only the time left; what's done is kept, and sending
+ * again does the rest.
  */
-const SEND_BUDGET_MS = 60_000;
+const SEND_DEADLINE_MS = 85_000;
+/** A batch isn't started with less time than this left. */
+const MIN_BATCH_MS = 10_000;
+/** The most a batch may take (WooCommerce writes slowly). */
+const BATCH_TIMEOUT_MS = 60_000;
 
 const chunks = <T>(items: T[], size = WOOCOMMERCE_BATCH_MAX) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, n) =>
@@ -73,6 +78,7 @@ export class WordPressCategorySendService {
       leftAlone: plan.leftAlone,
       blockers: blockers(plan, short),
       warnings: plan.warnings,
+      forgotten: plan.staleLinks.length,
       writeAccess: this.access(site),
       fingerprint: categorySendFingerprint(plan),
     };
@@ -82,6 +88,7 @@ export class WordPressCategorySendService {
     shopId: string,
     fingerprint: string,
   ): Promise<WordPressCategorySendResult> {
+    const deadline = Date.now() + SEND_DEADLINE_MS;
     const site = await this.connections.site(shopId);
     if (this.access(site) === 'off') {
       throw new ForbiddenException(
@@ -108,7 +115,7 @@ export class WordPressCategorySendService {
       }
       const blocked = blockers(plan, short);
       if (blocked.length) throw new ConflictException(blocked[0]);
-      return this.apply(shopId, site, plan, links);
+      return this.apply(shopId, site, plan, links, deadline);
     });
   }
 
@@ -138,7 +145,13 @@ export class WordPressCategorySendService {
           categoryId: shopWordPressCategories.categoryId,
         })
         .from(shopWordPressCategories)
-        .where(eq(shopWordPressCategories.shopId, shopId)),
+        .where(
+          and(
+            eq(shopWordPressCategories.shopId, shopId),
+            // Only this site's: another address's ids mean other categories.
+            eq(shopWordPressCategories.siteUrl, site.url),
+          ),
+        ),
     ]);
     const plan = planWordPressCategorySend({
       categories: ours,
@@ -148,14 +161,31 @@ export class WordPressCategorySendService {
     return { plan, links, short: woo.items.length < woo.total };
   }
 
+  /** Forgets the links to these WooCommerce ids on this site. */
+  private async forget(
+    shopId: string,
+    site: WooCommerceSite,
+    wooIds: number[],
+  ) {
+    await this.db
+      .delete(shopWordPressCategories)
+      .where(
+        and(
+          eq(shopWordPressCategories.shopId, shopId),
+          eq(shopWordPressCategories.siteUrl, site.url),
+          inArray(shopWordPressCategories.wooId, wooIds),
+        ),
+      );
+  }
+
   /** Does what the plan says, batch by batch, saving links as it goes. */
   private async apply(
     shopId: string,
     site: WooCommerceSite,
     plan: CategorySendPlan,
     links: CategoryLink[],
+    deadline: number,
   ): Promise<WordPressCategorySendResult> {
-    const started = Date.now();
     const result: WordPressCategorySendResult = {
       created: 0,
       updated: 0,
@@ -173,8 +203,12 @@ export class WordPressCategorySendService {
     }
     const parentOf = (parentId: string | null) =>
       parentId === null ? 0 : wooOf.get(parentId);
+    const left = () => deadline - Date.now();
+    const batchTime = () => ({
+      timeoutMs: Math.min(BATCH_TIMEOUT_MS, left() - 2_000),
+    });
     const timeUp = () => {
-      if (Date.now() - started < SEND_BUDGET_MS) return false;
+      if (left() >= MIN_BATCH_MS) return false;
       result.stopped =
         'Time ran out before the end: what was sent is kept; send again to do the rest.';
       return true;
@@ -184,25 +218,35 @@ export class WordPressCategorySendService {
       await this.db
         .insert(shopWordPressCategories)
         .values(
-          rows.map(({ id, wooId }) => ({ shopId, wooId, categoryId: id })),
+          rows.map(({ id, wooId }) => ({
+            shopId,
+            siteUrl: site.url,
+            wooId,
+            categoryId: id,
+          })),
         )
         .onConflictDoNothing();
       for (const { id, wooId } of rows) wooOf.set(id, wooId);
     };
 
     try {
+      // Links saved for another address (a send still running when the
+      // address changed) are forgotten, as are those to categories gone.
+      await this.db
+        .delete(shopWordPressCategories)
+        .where(
+          and(
+            eq(shopWordPressCategories.shopId, shopId),
+            ne(shopWordPressCategories.siteUrl, site.url),
+          ),
+        );
       if (plan.staleLinks.length) {
-        await this.db
-          .delete(shopWordPressCategories)
-          .where(
-            and(
-              eq(shopWordPressCategories.shopId, shopId),
-              inArray(shopWordPressCategories.wooId, plan.staleLinks),
-            ),
-          );
+        await this.forget(shopId, site, plan.staleLinks);
       }
       await link(plan.links);
-      result.linked = plan.links.length;
+      // Those also changed count as updated, as the preview shows them.
+      const changing = new Set(plan.updates.map((c) => c.id));
+      result.linked = plan.links.filter((l) => !changing.has(l.id)).length;
 
       // Creates, a level at a time: a child needs its parent's new id.
       const depths = [...new Set(plan.creates.map((c) => c.path.length))].sort(
@@ -220,14 +264,18 @@ export class WordPressCategorySendService {
         });
         for (const chunk of chunks(ready)) {
           if (timeUp()) break creating;
-          const outcome = await this.woocommerce.batchCategories(site, {
-            create: chunk.map((c): WooCategoryWrite => ({
-              name: c.name,
-              slug: c.slug,
-              parent: parentOf(c.parentId) as number,
-              menu_order: c.position,
-            })),
-          });
+          const outcome = await this.woocommerce.batchCategories(
+            site,
+            {
+              create: chunk.map((c): WooCategoryWrite => ({
+                name: c.name,
+                slug: c.slug,
+                parent: parentOf(c.parentId) as number,
+                menu_order: c.position,
+              })),
+            },
+            batchTime(),
+          );
           const made: Array<{ id: string; wooId: number }> = [];
           outcome.create.forEach((answer, n) => {
             if ('id' in answer)
@@ -255,14 +303,18 @@ export class WordPressCategorySendService {
         });
         for (const chunk of chunks(ready)) {
           if (timeUp()) break;
-          const outcome = await this.woocommerce.batchCategories(site, {
-            update: chunk.map((c) => ({
-              id: c.wooId,
-              name: c.name,
-              parent: parentOf(c.parentId) as number,
-              menu_order: c.position,
-            })),
-          });
+          const outcome = await this.woocommerce.batchCategories(
+            site,
+            {
+              update: chunk.map((c) => ({
+                id: c.wooId,
+                name: c.name,
+                parent: parentOf(c.parentId) as number,
+                menu_order: c.position,
+              })),
+            },
+            batchTime(),
+          );
           outcome.update.forEach((answer, n) => {
             if ('id' in answer) result.updated++;
             else
@@ -278,9 +330,11 @@ export class WordPressCategorySendService {
       if (!result.stopped) {
         for (const chunk of chunks(plan.deletes)) {
           if (timeUp()) break;
-          const outcome = await this.woocommerce.batchCategories(site, {
-            delete: chunk.map((c) => c.wooId),
-          });
+          const outcome = await this.woocommerce.batchCategories(
+            site,
+            { delete: chunk.map((c) => c.wooId) },
+            batchTime(),
+          );
           const gone: number[] = [];
           outcome.delete.forEach((answer, n) => {
             if ('id' in answer) gone.push(chunk[n].wooId);
@@ -290,16 +344,7 @@ export class WordPressCategorySendService {
                 message: answer.error,
               });
           });
-          if (gone.length) {
-            await this.db
-              .delete(shopWordPressCategories)
-              .where(
-                and(
-                  eq(shopWordPressCategories.shopId, shopId),
-                  inArray(shopWordPressCategories.wooId, gone),
-                ),
-              );
-          }
+          if (gone.length) await this.forget(shopId, site, gone);
           result.deleted += gone.length;
         }
       }

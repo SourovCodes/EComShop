@@ -106,6 +106,7 @@ export class WooCommerceClient {
   async batchCategories(
     site: WooCommerceSite,
     batch: WooCategoryBatch,
+    { timeoutMs = WRITE_TIMEOUT_MS }: { timeoutMs?: number } = {},
   ): Promise<WooBatchOutcome> {
     if (
       wordpressWriteAccess(site.url, {
@@ -126,7 +127,7 @@ export class WooCommerceClient {
     const { body } = await this.request(
       site,
       '/wp-json/wc/v3/products/categories/batch',
-      { auth: true, timeoutMs: WRITE_TIMEOUT_MS, method: 'POST', body: batch },
+      { auth: true, timeoutMs, method: 'POST', body: batch },
     );
     const answer = (body ?? {}) as Record<string, unknown>;
     const outcomes = (key: 'create' | 'update' | 'delete', sent: number) => {

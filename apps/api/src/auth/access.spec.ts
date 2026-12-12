@@ -194,6 +194,7 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       // Even their own shop's: its keys can change the WordPress shop.
       `/shops/${shopA}/wordpress`,
       `/shops/${shopA}/wordpress/preview`,
+      `/shops/${shopA}/wordpress/categories/send`,
     ]) {
       await request(app.getHttpServer())
         .get(path)
@@ -204,6 +205,11 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .post('/products')
       .set('Cookie', manager)
       .send({})
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(`/shops/${shopA}/wordpress/categories/send`)
+      .set('Cookie', manager)
+      .send({ fingerprint: 'x' })
       .expect(403);
     await request(app.getHttpServer())
       .get('/admin-users')

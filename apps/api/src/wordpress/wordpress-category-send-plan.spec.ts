@@ -183,6 +183,20 @@ describe('planWordPressCategorySend', () => {
     expect(actions(result)).toEqual([['Alpha', 'create']]);
   });
 
+  it('finds a child under its linked parent renamed in WooCommerce', () => {
+    const result = plan({
+      categories: [ours('books', 'Bücher'), ours('novels', 'Romane', 'books')],
+      wooCategories: [woo(1, 'Books'), woo(2, 'Romane', 1)],
+      links: [{ wooId: 1, categoryId: 'books' }],
+    });
+    expect(actions(result)).toEqual([
+      ['Bücher', 'update'],
+      ['Bücher › Romane', 'link'],
+    ]);
+    expect(result.links).toEqual([{ id: 'novels', wooId: 2 }]);
+    expect(result.creates).toEqual([]);
+  });
+
   it('blocks two active siblings of one name', () => {
     const result = plan({
       categories: [

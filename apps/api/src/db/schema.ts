@@ -456,7 +456,13 @@ export const shopWordPressCategories = pgTable(
     shopId: uuid('shop_id')
       .notNull()
       .references(() => shops.id),
-    /** WooCommerce's product category id on the shop's site. */
+    /**
+     * The site's address when it was linked: links of another address are
+     * ignored (and forgotten by the next send), since its ids are another
+     * site's.
+     */
+    siteUrl: text('site_url').notNull().default(''),
+    /** WooCommerce's product category id on that site. */
     wooId: integer('woo_id').notNull(),
     categoryId: uuid('category_id').references(() => categories.id, {
       onDelete: 'set null',
@@ -464,8 +470,11 @@ export const shopWordPressCategories = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    primaryKey({ columns: [table.shopId, table.wooId] }),
-    uniqueIndex('shop_wordpress_categories_category_key').on(table.categoryId),
+    primaryKey({ columns: [table.shopId, table.siteUrl, table.wooId] }),
+    uniqueIndex('shop_wordpress_categories_site_category_key').on(
+      table.siteUrl,
+      table.categoryId,
+    ),
   ],
 );
 export type ShopWordPressCategoryRow =
