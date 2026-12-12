@@ -20,9 +20,11 @@ import { Can } from '@nestjs/authorization';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   changePasswordSchema,
+  profileSchema,
   signInSchema,
   type Admin,
   type ChangePasswordData,
+  type ProfileData,
   type SignInData,
 } from '@ecomshop/shared';
 import { AccessPolicy } from './access.policy.js';
@@ -71,6 +73,21 @@ export class AuthController {
   @Can(AccessPolicy, 'signedIn')
   me(@CurrentUser() admin: AdminUser): Admin {
     return admin;
+  }
+
+  /** Changes your own name (empty for none); answers with you. */
+  @Put('profile')
+  @Can(AccessPolicy, 'signedIn')
+  async updateProfile(
+    @CurrentUser() admin: AdminUser,
+    @Body({
+      schema: profileSchema,
+      pipes: [new StandardSchemaValidationPipe()],
+    })
+    body: ProfileData,
+  ): Promise<Admin> {
+    await this.admins.setName(admin.id, body.name);
+    return this.admins.get(admin.id);
   }
 
   /**

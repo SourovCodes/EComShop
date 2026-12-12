@@ -376,6 +376,27 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .expect(200);
   });
 
+  it('changes your own name, and nothing else', async () => {
+    const saved = await request(app.getHttpServer())
+      .put('/auth/profile')
+      .set('Cookie', manager)
+      .send({ name: '  Max Muster ', role: 'admin' })
+      .expect(200);
+    expect(saved.body).toMatchObject({
+      name: 'Max Muster',
+      role: 'shop_manager',
+    });
+    await request(app.getHttpServer())
+      .put('/auth/profile')
+      .set('Cookie', manager)
+      .send({ name: 'x'.repeat(101) })
+      .expect(400);
+    await request(app.getHttpServer())
+      .put('/auth/profile')
+      .send({ name: 'Nobody' })
+      .expect(401);
+  });
+
   it('changes your own password and signs out your other sessions', async () => {
     const other = await signIn(`manager-${run}@test.ch`);
     await request(app.getHttpServer())

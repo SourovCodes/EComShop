@@ -124,6 +124,11 @@ export type AdminUserListItem = Admin & {
   you: boolean;
 };
 
+/** `PUT /auth/profile`: your own name (empty for none). */
+export const profileSchema = z.object({ name: adminUserFields.name });
+export type ProfileInput = z.input<typeof profileSchema>;
+export type ProfileData = z.output<typeof profileSchema>;
+
 /** `PUT /auth/password`: your own password. */
 export const changePasswordSchema = z.object({
   currentPassword: z
