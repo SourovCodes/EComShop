@@ -74,9 +74,18 @@ export type WordPressConnectionInputData = z.output<
   typeof wordpressConnectionInputSchema
 >;
 
+/**
+ * Whether the API may write to the site: `test-site` for a `.local`
+ * address (always), `live` on the live API (`WORDPRESS_WRITES=on`), else
+ * `off`.
+ */
+export type WordPressWriteAccess = 'test-site' | 'live' | 'off';
+
 /** A saved connection, without its secrets. */
 export type WordPressConnection = {
   url: string;
+  /** Whether changes may be sent to it from this API. */
+  writeAccess: WordPressWriteAccess;
   /** The key's last characters ("ck_…1a2b"), to tell keys apart. */
   consumerKeyHint: string;
   updatedAt: string;

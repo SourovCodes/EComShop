@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type {
   WordPressConnection,
@@ -18,6 +19,7 @@ import {
   WooCommerceClient,
   type WooCommerceSite,
 } from './woocommerce.client.js';
+import { wordpressWriteAccess } from './wordpress-writes.js';
 
 /** Where each secret is stored, which its sealed value is bound to. */
 const context = (shopId: string, column: 'consumer_key' | 'consumer_secret') =>
@@ -36,13 +38,14 @@ export class WordPressConnectionsService {
     @InjectDrizzle() private readonly db: NodePgDatabase,
     private readonly secrets: SecretBox,
     private readonly woocommerce: WooCommerceClient,
+    private readonly config: ConfigService,
   ) {}
 
   /** The shop's connection, null without one; 404 for an unknown shop. */
   async get(shopId: string): Promise<WordPressConnection | null> {
     await this.assertShop(shopId);
     const row = await this.row(shopId);
-    return row ? toConnection(row) : null;
+    return row ? this.toConnection(row) : null;
   }
 
   /**
@@ -120,7 +123,7 @@ export class WordPressConnectionsService {
         'The connection was changed or removed meanwhile: enter the consumer key and secret again',
       );
     }
-    return toConnection(row);
+    return this.toConnection(row);
   }
 
   /** Forgets the shop's connection (its keys too); nothing to forget is fine. */
@@ -154,6 +157,17 @@ export class WordPressConnectionsService {
     };
   }
 
+  private toConnection(row: ShopWordPressRow): WordPressConnection {
+    return {
+      url: row.url,
+      writeAccess: wordpressWriteAccess(row.url, {
+        get: (name) => this.config.get<string>(name),
+      }),
+      consumerKeyHint: row.consumerKeyHint,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
   private async row(shopId: string): Promise<ShopWordPressRow | undefined> {
     const [row] = await this.db
       .select()
@@ -169,12 +183,4 @@ export class WordPressConnectionsService {
       .where(eq(shops.id, shopId));
     if (!shop) throw new NotFoundException('Shop not found');
   }
-}
-
-function toConnection(row: ShopWordPressRow): WordPressConnection {
-  return {
-    url: row.url,
-    consumerKeyHint: row.consumerKeyHint,
-    updatedAt: row.updatedAt.toISOString(),
-  };
 }

@@ -147,6 +147,8 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .expect(200);
     expect(saved.body).toMatchObject({
       url: 'https://shop.example.ch',
+      // Not the live API, not a .local test site.
+      writeAccess: 'off',
       consumerKeyHint: 'ck_…a1a1',
     });
     expect(JSON.stringify(saved.body)).not.toContain(secret);
@@ -217,6 +219,22 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     expect(String(href(fetch.mock.calls[0][0]))).toContain(
       'https://shop2.example.ch/',
     );
+  });
+
+  it('lets .local test sites be written to (writeAccess)', async () => {
+    const saved = await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://my-shop.local',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    expect(saved.body).toMatchObject({
+      url: 'http://my-shop.local',
+      writeAccess: 'test-site',
+    });
   });
 
   it('passes WooCommerce’s refusals on as 502', async () => {

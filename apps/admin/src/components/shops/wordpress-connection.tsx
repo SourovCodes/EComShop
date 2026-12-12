@@ -5,6 +5,7 @@ import {
   type WordPressConnection,
   type WordPressConnectionInput,
   type WordPressConnectionTest,
+  type WordPressWriteAccess,
 } from '@ecomshop/shared';
 import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -280,6 +281,8 @@ function ConnectionForm({
         )}
       </form.Subscribe>
 
+      {connection && <WriteAccessNote access={connection.writeAccess} />}
+
       <TestResult test={test} />
 
       <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -354,6 +357,19 @@ function ConnectionForm({
         />
       )}
     </form>
+  );
+}
+
+/** Whether changes may be sent to the site from this API, and why. */
+function WriteAccessNote({ access }: { access: WordPressWriteAccess }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {access === 'test-site'
+        ? 'Sending changes: allowed, as a .local test site.'
+        : access === 'live'
+          ? 'Sending changes: allowed.'
+          : 'Sending changes: off here. Only the live server (WORDPRESS_WRITES=on) or a .local test site may receive changes; reading works everywhere.'}
+    </p>
   );
 }
 

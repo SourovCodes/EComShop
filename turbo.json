@@ -36,7 +36,8 @@
         "KONTOR_IMAGES_URL",
         "KONTOR_USER_ID",
         "KONTOR_WRITES",
-        "SECRETS_KEY"
+        "SECRETS_KEY",
+        "WORDPRESS_WRITES"
       ]
     },
     "test": {
