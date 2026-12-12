@@ -40,7 +40,7 @@ export async function changePassword(input: ChangePasswordData) {
   await api('/auth/password', { method: 'PUT', body: input });
 }
 
-/** Changes your own name; the sidebar and the users list follow. */
+/** Changes your own name (and an admin's email); the users list follows. */
 export async function saveProfile(input: ProfileData) {
   await api('/auth/profile', { method: 'PUT', body: input });
   await queryClient.invalidateQueries({ queryKey: ['admin-users'] });

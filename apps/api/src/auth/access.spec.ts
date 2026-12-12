@@ -391,6 +391,35 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .set('Cookie', manager)
       .send({ name: 'x'.repeat(101) })
       .expect(400);
+    // A shop manager can't change their email; sending it unchanged is fine.
+    await request(app.getHttpServer())
+      .put('/auth/profile')
+      .set('Cookie', manager)
+      .send({ name: 'Max Muster', email: `other-${run}@test.ch` })
+      .expect(403);
+    await request(app.getHttpServer())
+      .put('/auth/profile')
+      .set('Cookie', manager)
+      .send({ name: 'Max Muster', email: ` MANAGER-${run}@test.ch ` })
+      .expect(200);
+
+    // An admin can change their own email, not to a taken one.
+    await request(app.getHttpServer())
+      .put('/auth/profile')
+      .set('Cookie', admin)
+      .send({ name: '', email: `manager-${run}@test.ch` })
+      .expect(409);
+    const moved = await request(app.getHttpServer())
+      .put('/auth/profile')
+      .set('Cookie', admin)
+      .send({ name: '', email: `Moved-${run}@test.ch` })
+      .expect(200);
+    expect(moved.body.email).toBe(`moved-${run}@test.ch`);
+    await request(app.getHttpServer())
+      .put('/auth/profile')
+      .set('Cookie', admin)
+      .send({ name: '', email: `admin-${run}@test.ch` })
+      .expect(200);
     await request(app.getHttpServer())
       .put('/auth/profile')
       .send({ name: 'Nobody' })

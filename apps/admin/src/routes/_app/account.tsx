@@ -11,7 +11,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { visibleErrors } from '@/components/forms/field-errors';
 import { FormError } from '@/components/forms/form-error';
-import { saveErrorMessage } from '@/components/forms/save-error';
+import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -23,7 +23,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { ROLE_LABELS } from '@/lib/access';
+import { ROLE_LABELS, isAdmin } from '@/lib/access';
 import { ApiError } from '@/lib/api';
 import { changePassword, saveProfile } from '@/lib/admin-users';
 import { refreshAdmin } from '@/lib/auth';
@@ -42,7 +42,7 @@ const formSchema = changePasswordSchema
     path: ['repeat'],
   });
 
-/** Your own account: who you are, your name, and changing your password. */
+/** Your own account: who you are, your name and email, and your password. */
 function AccountPage() {
   const { admin } = Route.useRouteContext();
   return (
@@ -51,32 +51,40 @@ function AccountPage() {
         title="Your account"
         description={`${admin.name ? `${admin.name} · ` : ''}${admin.email} · ${ROLE_LABELS[admin.role]}`}
       />
-      {/* Remounts with the saved name, so the form starts from it. */}
-      <NameForm key={admin.name} admin={admin} />
+      {/* Remounts with what was saved, so the form starts from it. */}
+      <ProfileForm key={`${admin.name}\n${admin.email}`} admin={admin} />
       <PasswordForm />
     </div>
   );
 }
 
-/** Your name, shown in the sidebar and the users list (optional). */
-function NameForm({ admin }: { admin: Admin }) {
+/**
+ * Your name (optional, shown in the sidebar and the users list) and, for an
+ * admin, your email. A shop manager asks an admin to change theirs.
+ */
+function ProfileForm({ admin }: { admin: Admin }) {
   const router = useRouter();
+  const canChangeEmail = isAdmin(admin);
   const form = useForm({
-    defaultValues: { name: admin.name } as ProfileInput,
+    defaultValues: { name: admin.name, email: admin.email } as ProfileInput,
     validators: {
       onChange: profileSchema,
       onSubmitAsync: async ({ value }) => {
+        const { name, email } = profileSchema.parse(value);
         try {
-          await saveProfile(profileSchema.parse(value));
+          await saveProfile(canChangeEmail ? { name, email } : { name });
         } catch (error) {
-          return { form: saveErrorMessage(error), fields: {} };
+          return isConflict(error)
+            ? { fields: { email: error.message } }
+            : { form: saveErrorMessage(error), fields: {} };
         }
         return undefined;
       },
     },
     onSubmit: async ({ value }) => {
-      toast.success('Name saved');
-      form.reset({ name: profileSchema.parse(value).name });
+      toast.success('Saved');
+      const saved = profileSchema.parse(value);
+      form.reset({ name: saved.name, email: saved.email ?? admin.email });
       // The sidebar and this page show it: learn it from the API.
       if (await refreshAdmin()) await router.invalidate();
     },
@@ -94,39 +102,81 @@ function NameForm({ admin }: { admin: Admin }) {
             void form.handleSubmit();
           }}
         >
-          <h2 className="font-medium">Your name</h2>
+          <h2 className="font-medium">
+            {canChangeEmail ? 'Your name and email' : 'Your name'}
+          </h2>
           <form.Subscribe selector={(state) => state.submissionAttempts > 0}>
             {(submitted) => (
-              <form.Field name="name">
-                {(field) => {
-                  const errors = visibleErrors(field.state.meta, submitted);
-                  return (
-                    <Field data-invalid={errors.length > 0}>
-                      <FieldLabel htmlFor="name">
-                        Name{' '}
-                        <span className="font-normal text-muted-foreground">
-                          (optional)
-                        </span>
-                      </FieldLabel>
-                      <Input
-                        id="name"
-                        autoComplete="name"
-                        value={field.state.value ?? ''}
-                        onChange={(event) =>
-                          field.handleChange(event.target.value)
-                        }
-                        onBlur={field.handleBlur}
-                        aria-invalid={errors.length > 0}
-                      />
-                      <FieldDescription>
-                        Shown instead of your email in the sidebar and the users
-                        list.
-                      </FieldDescription>
-                      <FieldError errors={errors} />
-                    </Field>
-                  );
-                }}
-              </form.Field>
+              <FieldGroup>
+                <form.Field name="name">
+                  {(field) => {
+                    const errors = visibleErrors(field.state.meta, submitted);
+                    return (
+                      <Field data-invalid={errors.length > 0}>
+                        <FieldLabel htmlFor="name">
+                          Name{' '}
+                          <span className="font-normal text-muted-foreground">
+                            (optional)
+                          </span>
+                        </FieldLabel>
+                        <Input
+                          id="name"
+                          autoComplete="name"
+                          value={field.state.value ?? ''}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                          onBlur={field.handleBlur}
+                          aria-invalid={errors.length > 0}
+                        />
+                        <FieldDescription>
+                          Shown instead of your email in the sidebar and the
+                          users list.
+                        </FieldDescription>
+                        <FieldError errors={errors} />
+                      </Field>
+                    );
+                  }}
+                </form.Field>
+                <form.Field name="email">
+                  {(field) => {
+                    const errors = visibleErrors(field.state.meta, submitted);
+                    return (
+                      <Field data-invalid={errors.length > 0}>
+                        <FieldLabel
+                          htmlFor={canChangeEmail ? 'email' : undefined}
+                        >
+                          Email
+                        </FieldLabel>
+                        {canChangeEmail ? (
+                          <>
+                            <Input
+                              id="email"
+                              type="email"
+                              autoComplete="email"
+                              value={field.state.value ?? ''}
+                              onChange={(event) =>
+                                field.handleChange(event.target.value)
+                              }
+                              onBlur={field.handleBlur}
+                              aria-invalid={errors.length > 0}
+                            />
+                            <FieldDescription>
+                              You sign in with it.
+                            </FieldDescription>
+                          </>
+                        ) : (
+                          <FieldDescription>
+                            {admin.email}. You sign in with it; only an admin
+                            can change it.
+                          </FieldDescription>
+                        )}
+                        <FieldError errors={errors} />
+                      </Field>
+                    );
+                  }}
+                </form.Field>
+              </FieldGroup>
             )}
           </form.Subscribe>
           <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -136,7 +186,7 @@ function NameForm({ admin }: { admin: Admin }) {
                   {(error) => <FormError error={error} />}
                 </form.Subscribe>
                 <Button type="submit" disabled={isSubmitting || !changed}>
-                  {isSubmitting ? 'Saving…' : 'Save name'}
+                  {isSubmitting ? 'Saving…' : 'Save'}
                 </Button>
               </div>
             )}

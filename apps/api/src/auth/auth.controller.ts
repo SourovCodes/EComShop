@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -75,7 +76,10 @@ export class AuthController {
     return admin;
   }
 
-  /** Changes your own name (empty for none); answers with you. */
+  /**
+   * Changes your own name (empty for none) and, for an admin, email (409
+   * when taken; 403 for a shop manager's new email). Answers with you.
+   */
   @Put('profile')
   @Can(AccessPolicy, 'signedIn')
   async updateProfile(
@@ -86,7 +90,14 @@ export class AuthController {
     })
     body: ProfileData,
   ): Promise<Admin> {
-    await this.admins.setName(admin.id, body.name);
+    const email =
+      body.email === undefined || body.email === admin.email
+        ? undefined
+        : body.email;
+    if (email !== undefined && admin.role !== 'admin') {
+      throw new ForbiddenException('Only an admin can change your email');
+    }
+    await this.admins.setProfile(admin.id, { name: body.name, email });
     return this.admins.get(admin.id);
   }
 
