@@ -125,6 +125,18 @@ describe.skipIf(!url)('translations (PostgreSQL)', () => {
       '<p>Long <a href="https://example.ch" rel="noopener nofollow">ici</a></p>',
     );
 
+    // Longer than the product form allows its own short description.
+    const longShort = `<p>${'x'.repeat(2000)}</p>`;
+    expect(
+      (
+        await translations.save(product.id, 'en', {
+          name: empty,
+          shortDescription: { ...empty, b2c: longShort },
+          longDescription: empty,
+        })
+      )?.shortDescription.b2c,
+    ).toBe(longShort);
+
     await translations.save(product.id, 'fr', {
       name: { ...empty, b2c: 'Compas à pointes' },
       shortDescription: empty,

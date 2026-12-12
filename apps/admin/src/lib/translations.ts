@@ -68,8 +68,11 @@ export async function saveCategoryTranslations(
     `/shops/${encodeURIComponent(shopId)}/category-translations/${encodeURIComponent(categoryId)}`,
     { method: 'PUT', body: names },
   );
-  queryClient.setQueryData(categoryTranslationsQuery(shopId).queryKey, (now) =>
-    now?.map((entry) => (entry.categoryId === categoryId ? saved : entry)),
+  // Added when the list read earlier doesn't have the category yet.
+  queryClient.setQueryData(
+    categoryTranslationsQuery(shopId).queryKey,
+    (now) =>
+      now && [...now.filter((entry) => entry.categoryId !== categoryId), saved],
   );
   return saved;
 }

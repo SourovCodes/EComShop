@@ -5,7 +5,6 @@ import {
   type ShopType,
   type TranslationLanguage,
 } from './constants.js';
-import { productInputSchema } from './product.js';
 
 // Translations of what the catalog holds (products' and categories' texts)
 // into the storefront's other languages. Nothing here makes them: they are
@@ -17,11 +16,20 @@ export const translationLanguageSchema = z.enum(TRANSLATION_LANGUAGES);
 /** A text in its three versions, one per shop type. */
 export type TextVersions = Record<ShopType, string>;
 
-const titleVersions = z.object({
-  b2c: z.string().trim().max(200),
-  b2b: z.string().trim().max(200),
-  edu: z.string().trim().max(200),
-});
+/**
+ * How long a translated text may be. More room than the product form
+ * gives the catalog's own texts: Kontor's are not held to the form's
+ * limits (its short descriptions run past 1000 characters), and the same
+ * text is often longer in another language.
+ */
+export const TRANSLATION_NAME_MAX = 300;
+/** Characters of HTML, for either description. */
+export const TRANSLATION_DESCRIPTION_MAX_LENGTH = 50_000;
+
+function versions(max: number) {
+  const text = z.string().trim().max(max, 'The text is too long');
+  return z.object({ b2c: text, b2b: text, edu: text });
+}
 
 /**
  * A product's texts in one language (PUT /products/:id/translations/:language),
@@ -30,9 +38,9 @@ const titleVersions = z.object({
  * The descriptions are HTML, cleaned by the API like the product's.
  */
 export const productTranslationInputSchema = z.object({
-  name: titleVersions,
-  shortDescription: productInputSchema.shape.shortDescription,
-  longDescription: productInputSchema.shape.longDescription,
+  name: versions(TRANSLATION_NAME_MAX),
+  shortDescription: versions(TRANSLATION_DESCRIPTION_MAX_LENGTH),
+  longDescription: versions(TRANSLATION_DESCRIPTION_MAX_LENGTH),
 });
 export type ProductTranslationInput = z.input<
   typeof productTranslationInputSchema

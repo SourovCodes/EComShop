@@ -5,8 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import {
-  LONG_DESCRIPTION_MAX_LENGTH,
-  SHORT_DESCRIPTION_MAX_LENGTH,
+  TRANSLATION_DESCRIPTION_MAX_LENGTH,
   TRANSLATION_LANGUAGES,
   type ProductTexts,
   type ProductTranslation,
@@ -63,10 +62,10 @@ export class ProductTranslationsService {
     const short = cleanVersions(input.shortDescription);
     const long = cleanVersions(input.longDescription);
     // Cleaning adds rel="…" to links, so the HTML can grow past the limit.
-    if (tooLong(short, SHORT_DESCRIPTION_MAX_LENGTH)) {
+    if (tooLong(short, TRANSLATION_DESCRIPTION_MAX_LENGTH)) {
       throw new BadRequestException('The short description is too long');
     }
-    if (tooLong(long, LONG_DESCRIPTION_MAX_LENGTH)) {
+    if (tooLong(long, TRANSLATION_DESCRIPTION_MAX_LENGTH)) {
       throw new BadRequestException('The long description is too long');
     }
     const texts = {

@@ -1,6 +1,7 @@
 import {
   SHOP_TYPES,
   TRANSLATION_LANGUAGES,
+  TRANSLATION_NAME_MAX,
   type ProductTexts,
   type ProductTranslation,
   type ShopType,
@@ -11,7 +12,6 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { RichTextEditor } from '@/components/forms/rich-text-editor';
 import { saveErrorMessage } from '@/components/forms/save-error';
-import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -73,10 +73,13 @@ function sameTexts(a: ProductTexts, b: ProductTexts): boolean {
 export function ProductTranslations({
   productId,
   readOnly,
+  onDirtyChange,
 }: {
   productId: string;
   /** Shown, not edited (shop managers). */
   readOnly: boolean;
+  /** Unsaved translations, for the page's one question before leaving. */
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const query = useQuery(productTranslationsQuery(productId));
   const [language, setLanguage] = useState<TranslationLanguage>('fr');
@@ -98,15 +101,16 @@ export function ProductTranslations({
       !sameTexts(draft, textsOf(data.translations[which]))
     );
   };
-  const anyUnsaved = useRef(false);
   const someUnsaved = TRANSLATION_LANGUAGES.some(unsaved);
   useEffect(() => {
-    anyUnsaved.current = someUnsaved;
-  }, [someUnsaved]);
-  useLeaveGuard(
-    () => anyUnsaved.current,
-    'You have unsaved translations. Leave without saving them?',
-  );
+    onDirtyChange(someUnsaved);
+  }, [someUnsaved, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+  // The drafts as they are now, for a save that ends later.
+  const latestDrafts = useRef(drafts);
+  useEffect(() => {
+    latestDrafts.current = drafts;
+  }, [drafts]);
 
   const translation = data?.translations[language] ?? null;
   const saved = textsOf(translation);
@@ -114,13 +118,20 @@ export function ProductTranslations({
   const dirty = unsaved(language);
 
   const save = async () => {
-    if (saving) return;
+    // Nothing to save: Enter in an unchanged title does nothing.
+    if (saving || !(dirty || translation?.outdated)) return;
     setSaving(true);
     setError(null);
+    const sent = draft;
     try {
-      const result = await saveProductTranslation(productId, language, draft);
-      setDrafts((now) => ({ ...now, [language]: undefined }));
-      setSaves((n) => n + 1);
+      const result = await saveProductTranslation(productId, language, sent);
+      // Typed while the save ran (the editors can't be locked meanwhile):
+      // it stays on top, unsaved, and the editors are left alone.
+      const now = latestDrafts.current[language];
+      if (!now || sameTexts(now, sent)) {
+        setDrafts((all) => ({ ...all, [language]: undefined }));
+        setSaves((n) => n + 1);
+      }
       toast.success(
         result
           ? `Saved the ${LANGUAGE_LABELS[language]} texts`
@@ -336,7 +347,7 @@ function LanguageTexts({
                       <Input
                         id={id}
                         value={draft.name[type]}
-                        maxLength={200}
+                        maxLength={TRANSLATION_NAME_MAX}
                         readOnly={readOnly}
                         onChange={(event) =>
                           set('name', type, event.target.value)
@@ -361,6 +372,9 @@ function LanguageTexts({
                         {german !== '' && (
                           <div className="mt-2">
                             <RichTextEditor
+                              // Remounted when the German text changes:
+                              // an editor doesn't follow a new value.
+                              key={german}
                               id={`${id}-german`}
                               labelId={`${id}-label`}
                               size="small"
