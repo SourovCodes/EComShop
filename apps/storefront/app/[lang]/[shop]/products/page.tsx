@@ -3,31 +3,32 @@ import { PageSkeleton } from '@/components/page-skeleton';
 import type { Metadata } from 'next';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { first, ProductListing } from '@/components/product-listing';
-import { pageShop, pageTitle } from '@/lib/page';
+import { pageContext, pageTitle } from '@/lib/page';
 
 export function generateMetadata({
   params,
-}: PageProps<'/[shop]/products'>): Promise<Metadata> {
-  return pageTitle(params, 'Alle Produkte');
+}: PageProps<'/[lang]/[shop]/products'>): Promise<Metadata> {
+  return pageTitle(params, (t) => t.allProducts);
 }
 
 async function ProductsPageContent({
   params,
   searchParams,
-}: PageProps<'/[shop]/products'>) {
-  const shop = await pageShop(params);
+}: PageProps<'/[lang]/[shop]/products'>) {
+  const context = await pageContext(params);
+  const { language, t } = context;
   const query = await searchParams;
   return (
     <main>
-      <Breadcrumbs items={[{ name: 'Alle Produkte' }]} />
+      <Breadcrumbs context={context} items={[{ name: t.allProducts }]} />
       <h1 className="mb-6 text-2xl font-semibold tracking-tight">
-        Alle Produkte
+        {t.allProducts}
       </h1>
       <ProductListing
-        shop={shop}
-        path="/products"
+        context={context}
+        path={`/${language}/products`}
         params={{ page: first(query.page), sort: first(query.sort) }}
-        empty="Dieser Shop hat noch keine Produkte."
+        empty={t.noProductsInShop}
       />
     </main>
   );
@@ -35,7 +36,9 @@ async function ProductsPageContent({
 
 // The page reads its address (which shop, which product), known only per
 // request: the placeholder shows until that has loaded.
-export default function ProductsPage(props: PageProps<'/[shop]/products'>) {
+export default function ProductsPage(
+  props: PageProps<'/[lang]/[shop]/products'>,
+) {
   return (
     <Suspense fallback={<PageSkeleton />}>
       <ProductsPageContent {...props} />

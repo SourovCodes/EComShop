@@ -7,14 +7,16 @@ import { CategoryCards } from '@/components/category-cards';
 import { first, ProductListing } from '@/components/product-listing';
 import { getCategories } from '@/lib/api';
 import { categoryTree } from '@/lib/categories';
-import { pageShop, pageTitle } from '@/lib/page';
+import { isLanguage } from '@/lib/i18n';
+import { pageContext, pageTitle } from '@/lib/page';
 
-type Props = PageProps<'/[shop]/c/[...slugs]'>;
+type Props = PageProps<'/[lang]/[shop]/c/[...slugs]'>;
 
 /** The category a path of slugs names, if the shop shows it. */
 async function findCategory(params: Props['params']) {
-  const { shop, slugs } = await params;
-  const { byPath } = categoryTree(await getCategories(shop));
+  const { lang, shop, slugs } = await params;
+  if (!isLanguage(lang)) return undefined;
+  const { byPath } = categoryTree(await getCategories(shop), lang);
   return byPath.get(slugs.map((slug) => slug.toLowerCase()).join('/'));
 }
 
@@ -25,13 +27,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 async function CategoryPageContent({ params, searchParams }: Props) {
-  const shop = await pageShop(params);
+  const context = await pageContext(params);
+  const { t } = context;
   const category = await findCategory(params);
   if (!category) notFound();
   const query = await searchParams;
   return (
     <main>
       <Breadcrumbs
+        context={context}
         items={category.trail.map((step) =>
           step === category
             ? { name: step.name }
@@ -47,11 +51,11 @@ async function CategoryPageContent({ params, searchParams }: Props) {
         </div>
       )}
       <ProductListing
-        shop={shop}
+        context={context}
         path={category.href}
         category={category.id}
         params={{ page: first(query.page), sort: first(query.sort) }}
-        empty="In dieser Kategorie gibt es noch keine Produkte."
+        empty={t.noProductsInCategory}
       />
     </main>
   );

@@ -8,9 +8,12 @@ import { useState } from 'react';
 export function Gallery({
   images,
   name,
+  showLabel,
 }: {
   images: StorefrontProductImage[];
   name: string;
+  /** What a thumbnail's button is called, with {n} for its number. */
+  showLabel: string;
 }) {
   const [shown, setShown] = useState(0);
   const image = images[shown] ?? images[0];
@@ -37,7 +40,7 @@ export function Gallery({
               <button
                 type="button"
                 onClick={() => setShown(index)}
-                aria-label={`Bild ${index + 1} zeigen`}
+                aria-label={showLabel.replace('{n}', String(index + 1))}
                 aria-pressed={index === shown}
                 className={`relative block aspect-square w-full overflow-hidden rounded-md border bg-neutral-50 ${index === shown ? 'border-neutral-900' : 'border-neutral-200 hover:border-neutral-400'}`}
               >

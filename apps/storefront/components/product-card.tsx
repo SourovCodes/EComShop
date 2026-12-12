@@ -1,18 +1,17 @@
-import type {
-  StorefrontProductListItem,
-  StorefrontShop,
-} from '@ecomshop/shared';
+import type { StorefrontProductListItem } from '@ecomshop/shared';
 import Image from 'next/image';
 import Link from 'next/link';
+import type { Texts } from '@/lib/i18n';
 import { formatPrice } from '@/lib/format';
+import type { PageContext } from '@/lib/page';
 
 /** The price line, or why there is none; nothing where prices aren't shown. */
 export function Price({
-  shop,
+  context: { shop, language, t },
   price,
   className = '',
 }: {
-  shop: StorefrontShop;
+  context: PageContext;
   price: number | null;
   className?: string;
 }) {
@@ -20,15 +19,15 @@ export function Price({
   return (
     <p className={className}>
       {price === null ? (
-        <span className="text-neutral-500">Preis auf Anfrage</span>
+        <span className="text-neutral-500">{t.priceOnRequest}</span>
       ) : (
-        <span className="font-semibold">{formatPrice(price)}</span>
+        <span className="font-semibold">{formatPrice(price, language)}</span>
       )}
     </p>
   );
 }
 
-export function Stock({ inStock }: { inStock: boolean }) {
+export function Stock({ inStock, t }: { inStock: boolean; t: Texts }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 text-xs ${inStock ? 'text-emerald-700' : 'text-neutral-500'}`}
@@ -37,22 +36,22 @@ export function Stock({ inStock }: { inStock: boolean }) {
         aria-hidden
         className={`size-1.5 rounded-full ${inStock ? 'bg-emerald-600' : 'bg-neutral-400'}`}
       />
-      {inStock ? 'An Lager' : 'Nicht an Lager'}
+      {inStock ? t.inStock : t.outOfStock}
     </span>
   );
 }
 
 export function ProductCard({
-  shop,
+  context,
   product,
 }: {
-  shop: StorefrontShop;
+  context: PageContext;
   product: StorefrontProductListItem;
 }) {
   return (
     <li>
       <Link
-        href={`/p/${product.sku}`}
+        href={`/${context.language}/p/${product.sku}`}
         className="group flex h-full flex-col rounded-lg border border-neutral-200 p-3 hover:border-neutral-400"
       >
         <div className="relative aspect-square overflow-hidden rounded-md bg-neutral-50">
@@ -78,8 +77,12 @@ export function ProductCard({
             {product.name}
           </h3>
           <div className="mt-auto flex flex-wrap items-end justify-between gap-x-3 gap-y-1 pt-2">
-            <Price shop={shop} price={product.price} className="text-sm" />
-            <Stock inStock={product.inStock} />
+            <Price
+              context={context}
+              price={product.price}
+              className="text-sm"
+            />
+            <Stock inStock={product.inStock} t={context.t} />
           </div>
         </div>
       </Link>
@@ -88,16 +91,16 @@ export function ProductCard({
 }
 
 export function ProductGrid({
-  shop,
+  context,
   products,
 }: {
-  shop: StorefrontShop;
+  context: PageContext;
   products: StorefrontProductListItem[];
 }) {
   return (
     <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
       {products.map((product) => (
-        <ProductCard key={product.id} shop={shop} product={product} />
+        <ProductCard key={product.id} context={context} product={product} />
       ))}
     </ul>
   );

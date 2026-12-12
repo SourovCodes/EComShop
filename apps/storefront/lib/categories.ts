@@ -1,8 +1,11 @@
 import type { StorefrontCategory } from '@ecomshop/shared';
+import type { Language } from './i18n';
 
 export type CategoryNode = StorefrontCategory & {
-  /** Its address: /c/ and the slugs from the top down to it. */
+  /** Its address: /<language>/c/ and the slugs from the top down to it. */
   href: string;
+  /** The slugs from the top down to it, e.g. "mathe/geometrie". */
+  path: string;
   /** From the top down to it, itself included. */
   trail: CategoryNode[];
   children: CategoryNode[];
@@ -16,7 +19,10 @@ export type CategoryTree = {
 };
 
 /** The tree from the API's flat list (each parent before its children). */
-export function categoryTree(list: StorefrontCategory[]): CategoryTree {
+export function categoryTree(
+  list: StorefrontCategory[],
+  language: Language,
+): CategoryTree {
   const tree: CategoryTree = {
     roots: [],
     byId: new Map(),
@@ -27,12 +33,11 @@ export function categoryTree(list: StorefrontCategory[]): CategoryTree {
       ? tree.byId.get(category.parentId)
       : undefined;
     if (category.parentId && !parent) continue;
-    const path = parent
-      ? `${parent.href.slice(3)}/${category.slug}`
-      : category.slug;
+    const path = parent ? `${parent.path}/${category.slug}` : category.slug;
     const node: CategoryNode = {
       ...category,
-      href: `/c/${path}`,
+      href: `/${language}/c/${path}`,
+      path,
       trail: [],
       children: [],
     };

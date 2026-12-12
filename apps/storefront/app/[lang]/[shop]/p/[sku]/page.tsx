@@ -7,9 +7,9 @@ import { Gallery } from '@/components/gallery';
 import { Price, Stock } from '@/components/product-card';
 import { getCategories, getProduct } from '@/lib/api';
 import { categoryTree } from '@/lib/categories';
-import { pageShop, pageTitle } from '@/lib/page';
+import { pageContext, pageTitle } from '@/lib/page';
 
-type Props = PageProps<'/[shop]/p/[sku]'>;
+type Props = PageProps<'/[lang]/[shop]/p/[sku]'>;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { shop, sku } = await params;
@@ -18,7 +18,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 async function ProductPageContent({ params }: Props) {
-  const shop = await pageShop(params);
+  const context = await pageContext(params);
+  const { shop, language, t } = context;
   const { sku } = await params;
   const [product, categories] = await Promise.all([
     getProduct(shop.id, sku),
@@ -26,24 +27,24 @@ async function ProductPageContent({ params }: Props) {
   ]);
   if (!product) notFound();
   // The way here: its deepest category in this shop.
-  const { byId } = categoryTree(categories);
+  const { byId } = categoryTree(categories, language);
   const trail =
     product.categoryIds
       .map((id) => byId.get(id)?.trail ?? [])
       .toSorted((a, b) => b.length - a.length)[0] ?? [];
   const details = [
-    ['Artikelnummer', product.sku],
-    ['Hersteller', product.manufacturerName],
-    ['Herstellernummer', product.mpn],
-    ['EAN', product.ean],
+    [t.sku, product.sku],
+    [t.manufacturer, product.manufacturerName],
+    [t.mpn, product.mpn],
+    [t.ean, product.ean],
     [
-      'Mindestbestellmenge',
+      t.minQuantity,
       product.minQuantity && product.minQuantity > 1
         ? String(product.minQuantity)
         : null,
     ],
     [
-      'Bestellbar in Schritten von',
+      t.quantityStep,
       product.quantityStep && product.quantityStep > 1
         ? String(product.quantityStep)
         : null,
@@ -52,13 +53,18 @@ async function ProductPageContent({ params }: Props) {
   return (
     <main>
       <Breadcrumbs
+        context={context}
         items={[
           ...trail.map((step) => ({ name: step.name, href: step.href })),
           { name: product.name },
         ]}
       />
       <div className="grid gap-8 md:grid-cols-2">
-        <Gallery images={product.images} name={product.name} />
+        <Gallery
+          images={product.images}
+          name={product.name}
+          showLabel={t.showImage(0).replace('0', '{n}')}
+        />
         <div>
           {product.manufacturerName && (
             <p className="text-sm text-neutral-500">
@@ -68,14 +74,18 @@ async function ProductPageContent({ params }: Props) {
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
             {product.name}
           </h1>
-          <Price shop={shop} price={product.price} className="mt-4 text-2xl" />
+          <Price
+            context={context}
+            price={product.price}
+            className="mt-4 text-2xl"
+          />
           {shop.pricesShown && product.price !== null && (
             <p className="text-xs text-neutral-500">
-              {shop.pricesIncludeVat ? 'inkl. MwSt.' : 'exkl. MwSt.'}
+              {t.vat(shop.pricesIncludeVat)}
             </p>
           )}
           <p className="mt-4">
-            <Stock inStock={product.inStock} />
+            <Stock inStock={product.inStock} t={t} />
           </p>
           {product.shortDescription && (
             <div
@@ -96,7 +106,7 @@ async function ProductPageContent({ params }: Props) {
       </div>
       {product.longDescription && (
         <section className="mt-12 max-w-3xl">
-          <h2 className="mb-4 text-lg font-semibold">Beschreibung</h2>
+          <h2 className="mb-4 text-lg font-semibold">{t.description}</h2>
           <div
             className="rich text-neutral-800"
             dangerouslySetInnerHTML={{ __html: product.longDescription }}

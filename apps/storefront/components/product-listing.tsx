@@ -1,20 +1,21 @@
 import {
   STOREFRONT_PAGE_SIZE,
   STOREFRONT_SORTS,
-  type StorefrontShop,
   type StorefrontSort,
 } from '@ecomshop/shared';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getProducts } from '@/lib/api';
+import type { Texts } from '@/lib/i18n';
+import type { PageContext } from '@/lib/page';
 import { ProductGrid } from './product-card';
 
 export type ListingParams = { page?: string; sort?: string };
 
-const SORT_LABELS: Record<StorefrontSort, string> = {
-  name: 'Name',
-  'price-asc': 'Preis aufsteigend',
-  'price-desc': 'Preis absteigend',
+const SORT_LABELS: Record<StorefrontSort, (t: Texts) => string> = {
+  name: (t) => t.sortName,
+  'price-asc': (t) => t.sortPriceAsc,
+  'price-desc': (t) => t.sortPriceDesc,
 };
 
 /** The first value of a query string field (it may be given twice). */
@@ -27,7 +28,7 @@ export function first(value: string | string[] | undefined) {
  * own address and `fixed` the query it always keeps (a search's `q`).
  */
 export async function ProductListing({
-  shop,
+  context,
   path,
   fixed = {},
   params,
@@ -35,7 +36,8 @@ export async function ProductListing({
   q,
   empty,
 }: {
-  shop: StorefrontShop;
+  context: PageContext;
+  /** With its language, e.g. /fr/products. */
   path: string;
   fixed?: Record<string, string>;
   params: ListingParams;
@@ -43,6 +45,7 @@ export async function ProductListing({
   q?: string;
   empty: string;
 }) {
+  const { shop, t } = context;
   const sort = (STOREFRONT_SORTS as readonly string[]).includes(
     params.sort ?? '',
   )
@@ -78,14 +81,14 @@ export async function ProductListing({
   return (
     <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-600">
-        <p>{result.total === 1 ? '1 Produkt' : `${result.total} Produkte`}</p>
+        <p>{t.productCount(result.total)}</p>
         {shop.pricesShown && (
           <p className="flex flex-wrap items-center gap-x-3">
-            <span>Sortieren:</span>
+            <span>{t.sortBy}</span>
             {STOREFRONT_SORTS.map((option) =>
               option === sort ? (
                 <span key={option} className="font-medium text-neutral-950">
-                  {SORT_LABELS[option]}
+                  {SORT_LABELS[option](t)}
                 </span>
               ) : (
                 <Link
@@ -93,17 +96,17 @@ export async function ProductListing({
                   href={href({ sort: option })}
                   className="underline-offset-4 hover:underline"
                 >
-                  {SORT_LABELS[option]}
+                  {SORT_LABELS[option](t)}
                 </Link>
               ),
             )}
           </p>
         )}
       </div>
-      <ProductGrid shop={shop} products={result.items} />
+      <ProductGrid context={context} products={result.items} />
       {pages > 1 && (
         <nav
-          aria-label="Seiten"
+          aria-label={t.pages}
           className="mt-8 flex items-center justify-center gap-4 text-sm"
         >
           {page > 1 ? (
@@ -111,18 +114,16 @@ export async function ProductListing({
               href={href({ page: page - 1, sort })}
               className="rounded-md border border-neutral-300 px-3 py-1.5 hover:border-neutral-900"
             >
-              Zurück
+              {t.previous}
             </Link>
           ) : null}
-          <span className="text-neutral-600">
-            Seite {page} von {pages}
-          </span>
+          <span className="text-neutral-600">{t.pageOf(page, pages)}</span>
           {page < pages ? (
             <Link
               href={href({ page: page + 1, sort })}
               className="rounded-md border border-neutral-300 px-3 py-1.5 hover:border-neutral-900"
             >
-              Weiter
+              {t.next}
             </Link>
           ) : null}
         </nav>
