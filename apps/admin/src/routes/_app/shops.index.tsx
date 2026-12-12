@@ -11,7 +11,6 @@ import {
   parseShopListSearch,
   rememberShopListSearch,
 } from '@/components/shops/shop-list';
-import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -31,7 +30,7 @@ import {
 } from '@/components/ui/table';
 import { refetchFromStart, shopListQuery } from '@/lib/catalog';
 import { formatCount, formatQuantity } from '@/lib/format';
-import { PAYMENT_METHOD_LABELS, SHOP_TYPE_LABELS } from '@/lib/labels';
+import { SHOP_TYPE_LABELS } from '@/lib/labels';
 import { queryClient } from '@/lib/query-client';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { KontorShopName } from '@/components/shops/kontor-shop-name';
@@ -184,7 +183,6 @@ function ShopsPage() {
             <TableRow>
               <TableHead>Shop</TableHead>
               <TableHead>Type</TableHead>
-              <TableHead>Payment methods</TableHead>
               <TableHead>Kontor</TableHead>
             </TableRow>
           </TableHeader>
@@ -195,7 +193,7 @@ function ShopsPage() {
             {items.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={4}
+                  colSpan={3}
                   className="h-24 text-center text-muted-foreground"
                 >
                   {list.isError ? (
@@ -281,15 +279,6 @@ function ShopRow({ shop }: { shop: Shop }) {
         <div>{SHOP_TYPE_LABELS[shop.type]}</div>
         <div className="text-xs text-muted-foreground">
           Prices {PRICES_INCLUDE_VAT[shop.type] ? 'incl.' : 'excl.'} VAT
-        </div>
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap gap-1">
-          {shop.paymentMethods.map((method) => (
-            <Badge key={method} variant="outline">
-              {PAYMENT_METHOD_LABELS[method]}
-            </Badge>
-          ))}
         </div>
       </TableCell>
       <TableCell>

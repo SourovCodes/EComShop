@@ -13,6 +13,7 @@ import {
   PAYMENT_METHODS,
   PRICES_INCLUDE_VAT,
   SHOP_TYPES,
+  type PaymentMethod,
   type ShopType,
 } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
@@ -75,7 +76,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           type: shop.type,
           domain: displayDomain(shop.domain) ?? '',
           kontorShopId: shop.kontorShopId ?? '',
-          paymentMethods: shop.paymentMethods,
+          paymentMethods: usablePaymentMethods(shop.paymentMethods),
           headerVariant: shop.headerVariant,
           footerVariant: shop.footerVariant,
         }
@@ -265,7 +266,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                   <FieldSet data-invalid={errors.length > 0}>
                     <FieldLegend
                       variant="label"
-                      className="flex items-center gap-2"
+                      className="flex items-center gap-2 opacity-50"
                     >
                       Payment methods <ComingLater />
                     </FieldLegend>
@@ -305,10 +306,11 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                       ))}
                     </FieldGroup>
                     <FieldDescription>
-                      Not in use yet: the storefront takes no payments. What the
-                      shop has saved is kept.
+                      Not in use yet: the storefront takes no payments.
+                      {shop
+                        ? ' What the shop has saved is kept.'
+                        : ' A new shop gets Invoice.'}
                     </FieldDescription>
-                    <FieldError errors={errors} />
                   </FieldSet>
                 );
               }}
@@ -388,4 +390,14 @@ function ComingLater() {
       Coming later
     </Badge>
   );
+}
+
+/**
+ * A shop's saved payment methods as the form can send them back: known ones,
+ * each once, else Invoice. They can't be changed while the field is
+ * disabled, so a saved value the schema refuses mustn't block every save.
+ */
+function usablePaymentMethods(saved: readonly string[]): PaymentMethod[] {
+  const known = PAYMENT_METHODS.filter((method) => saved.includes(method));
+  return known.length > 0 ? known : ['invoice'];
 }
