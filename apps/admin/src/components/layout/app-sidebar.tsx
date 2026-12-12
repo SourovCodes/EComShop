@@ -23,6 +23,7 @@ import {
   SidebarGroupContent,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -31,6 +32,7 @@ import {
 import { signOut } from '@/lib/auth';
 
 // `admins`: hidden from shop managers (the pages send them away too).
+// `soon`: the page isn't built yet (marked "Soon").
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/shops', label: 'Shops', icon: Store },
@@ -38,7 +40,7 @@ const navItems = [
   { to: '/categories', label: 'Categories', icon: FolderTree },
   { to: '/manufacturers', label: 'Manufacturers', icon: Factory, admins: true },
   { to: '/kontor-sync', label: 'Kontor sync', icon: RefreshCw, admins: true },
-  { to: '/orders', label: 'Orders', icon: ShoppingCart },
+  { to: '/orders', label: 'Orders', icon: ShoppingCart, soon: true },
   { to: '/users', label: 'Users', icon: Users, admins: true },
 ] as const;
 
@@ -89,6 +91,11 @@ export function AppSidebar({ admin }: { admin: Admin }) {
                       <item.icon />
                       <span>{item.label}</span>
                     </SidebarMenuButton>
+                    {'soon' in item && (
+                      <SidebarMenuBadge className="font-normal text-muted-foreground">
+                        Soon
+                      </SidebarMenuBadge>
+                    )}
                   </SidebarMenuItem>
                 ))}
             </SidebarMenu>
