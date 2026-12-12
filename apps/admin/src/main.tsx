@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRouter } from '@tanstack/react-router';
 import { routeTree } from './routeTree.gen';
-import { onUnauthorized } from './lib/api';
-import { clearAdmin, forgetCachedAdmin } from './lib/auth';
+import { onForbidden, onUnauthorized } from './lib/api';
+import { clearAdmin, forgetCachedAdmin, refreshAdmin } from './lib/auth';
 import { queryClient } from './lib/query-client';
 import { InlineRouteError } from './components/layout/route-error';
 import './index.css';
@@ -32,6 +32,25 @@ onUnauthorized(() => {
   queryClient.clear();
   rememberListSearch({});
   void router.invalidate();
+});
+
+// A refused request: an admin may have changed this user's role or shops.
+// Ask who they are now; if that changed, refetch everything and run the
+// pages' checks again (a page they lost redirects to the dashboard). Only on
+// a change, so a page whose loader is refused doesn't loop.
+let checkingAccess = false;
+onForbidden(() => {
+  if (checkingAccess) return;
+  checkingAccess = true;
+  void refreshAdmin()
+    .then(async (changed) => {
+      if (!changed) return;
+      await queryClient.invalidateQueries();
+      await router.invalidate();
+    })
+    .finally(() => {
+      checkingAccess = false;
+    });
 });
 
 // Sessions end after a day idle: when the tab comes back after a while,

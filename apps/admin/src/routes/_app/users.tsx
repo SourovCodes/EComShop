@@ -151,7 +151,28 @@ function UsersPage() {
         }}
       >
         <SheetContent className="overflow-y-auto">
-          {panel && (
+          {panel?.kind === 'edit' && !editing && (
+            <>
+              <SheetHeader>
+                <SheetTitle>User removed</SheetTitle>
+                <SheetDescription>
+                  Someone else removed this user meanwhile.
+                </SheetDescription>
+              </SheetHeader>
+              <div className="px-4 pb-4">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    dirty.current = false;
+                    setPanel(null);
+                  }}
+                >
+                  Close
+                </Button>
+              </div>
+            </>
+          )}
+          {panel && (panel.kind === 'new' || editing) && (
             <>
               <SheetHeader>
                 <SheetTitle>

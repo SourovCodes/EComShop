@@ -380,7 +380,9 @@ function ProductsPage() {
                   >
                     Stock
                   </SortableHead>
-                  <TableHead className="pr-4">Can be bought in</TableHead>
+                  <TableHead className="pr-4">
+                    {admin ? 'Can be bought in' : 'Can be bought in your shops'}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <ProductRows

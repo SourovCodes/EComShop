@@ -320,6 +320,7 @@ export function ProductForm({
                         <ProductSummary
                           sku={product?.sku}
                           active={inputs.active}
+                          yours={manager}
                           counts={buyableShops(
                             sellStates(fromSellInputs(inputs)),
                             shopCounts,
@@ -671,6 +672,7 @@ export function ProductForm({
                           <SellList
                             states={sellStates(fromSellInputs(inputs))}
                             counts={shopCounts}
+                            yours={manager}
                           />
                         )}
                       </ShallowSubscribe>
@@ -1004,11 +1006,15 @@ function ProductSummary({
   sku,
   active,
   counts,
+  yours,
 }: {
   sku?: string;
   active: boolean;
   counts: { buyable: number; total: number };
+  /** A shop manager: the counts cover only their shops. */
+  yours: boolean;
 }) {
+  const shops = yours ? 'of your shops' : 'shops';
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
       {sku && (
@@ -1036,10 +1042,10 @@ function ProductSummary({
       {counts.total > 0 && (
         <span>
           {counts.buyable === 0
-            ? 'Can’t be bought in any shop yet'
+            ? `Can’t be bought in any ${yours ? 'of your shops' : 'shop'} yet`
             : counts.buyable === counts.total
-              ? `Can be bought in all ${counts.total} shops`
-              : `Can be bought in ${counts.buyable} of ${counts.total} shops`}
+              ? `Can be bought in all ${counts.total} ${shops}`
+              : `Can be bought in ${counts.buyable} of ${counts.total} ${shops}`}
         </span>
       )}
     </div>
@@ -1058,9 +1064,12 @@ const SELL_STATE_CLASSES: Record<SellState, string> = {
 function SellList({
   states,
   counts,
+  yours,
 }: {
   states: Record<ShopType, SellState>;
   counts: Record<ShopType, number>;
+  /** A shop manager: the counts cover only their shops. */
+  yours: boolean;
 }) {
   const types = SHOP_TYPES.filter((type) => counts[type] > 0);
   const missing = new Set(
@@ -1069,7 +1078,7 @@ function SellList({
   return (
     <div className="space-y-2">
       <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        Can it be bought?
+        {yours ? 'Can it be bought in your shops?' : 'Can it be bought?'}
       </h3>
       {types.length === 0 ? (
         <p className="text-sm text-muted-foreground">There are no shops yet.</p>
@@ -1213,7 +1222,6 @@ function ShallowSubscribe<State, Selected extends Record<string, unknown>>({
   return children(selected);
 }
 
-/** Says a product comes from Kontor and is read-only here. */
 /** What a shop manager can change here. */
 function ManagerNote() {
   return (
@@ -1227,6 +1235,7 @@ function ManagerNote() {
   );
 }
 
+/** Says a product comes from Kontor and is read-only here. */
 function KontorNote({
   product,
   manager,

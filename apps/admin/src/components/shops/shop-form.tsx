@@ -219,7 +219,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 const errors = visibleErrors(field.state.meta, submitted);
                 return (
                   <Field data-invalid={errors.length > 0}>
-                    <FieldLabel htmlFor={field.name}>
+                    <FieldLabel htmlFor={admin ? field.name : undefined}>
                       Kontor shop{' '}
                       {admin && (
                         <span className="font-normal text-muted-foreground">
@@ -242,7 +242,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                         </FieldDescription>
                       </>
                     ) : (
-                      <FieldDescription id={field.name}>
+                      <FieldDescription>
                         {field.state.value ? (
                           <KontorShopName id={field.state.value} />
                         ) : (

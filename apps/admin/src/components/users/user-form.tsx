@@ -8,6 +8,7 @@ import {
   adminDisplayName,
   adminUserUpdateSchema,
 } from '@ecomshop/shared';
+import { useRouter } from '@tanstack/react-router';
 import { Fragment, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { visibleErrors } from '@/components/forms/field-errors';
@@ -47,6 +48,7 @@ import {
 } from '@/components/ui/select';
 import { ROLE_LABELS } from '@/lib/access';
 import { deleteAdminUser, saveAdminUser } from '@/lib/admin-users';
+import { refreshAdmin } from '@/lib/auth';
 import { SHOP_TYPE_LABELS } from '@/lib/labels';
 
 type Values = {
@@ -83,6 +85,7 @@ export function UserForm({
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   // Both take these values (the update's password may be empty).
@@ -121,6 +124,12 @@ export function UserForm({
       );
       onDirtyChange(false);
       onDone();
+      // Your own name or email: the sidebar shows them.
+      if (user?.you) {
+        void refreshAdmin().then(async (changed) => {
+          if (changed) await router.invalidate();
+        });
+      }
     },
   });
 
@@ -374,8 +383,12 @@ function ShopsPicker({
   errors: { message?: string }[];
 }) {
   const anchor = useComboboxAnchor();
+  const [open, setOpen] = useState(false);
   const wanted = new Set(value.map((id) => id.toLowerCase()));
   const selected = shops.filter((shop) => wanted.has(shop.id.toLowerCase()));
+  // Shops past the first 100 aren't offered here: keep them as they are.
+  const listed = new Set(shops.map((shop) => shop.id.toLowerCase()));
+  const unlisted = value.filter((id) => !listed.has(id.toLowerCase()));
   return (
     <Field data-invalid={errors.length > 0}>
       <FieldLabel htmlFor="user-shops">Shops</FieldLabel>
@@ -386,7 +399,11 @@ function ShopsPicker({
         value={selected}
         itemToStringLabel={(shop: Shop) => shop.name}
         isItemEqualToValue={(a: Shop, b: Shop) => a.id === b.id}
-        onValueChange={(next: Shop[]) => onChange(next.map((shop) => shop.id))}
+        open={open}
+        onOpenChange={setOpen}
+        onValueChange={(next: Shop[]) =>
+          onChange([...unlisted, ...next.map((shop) => shop.id)])
+        }
       >
         <ComboboxChips ref={anchor}>
           <ComboboxValue>
@@ -401,6 +418,13 @@ function ShopsPicker({
                   aria-invalid={errors.length > 0}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') event.preventDefault();
+                    if (event.key === 'Escape') {
+                      // With the list open, close only the list, not the
+                      // side panel around it. With it closed, Base UI would
+                      // clear every shop: let Escape close the panel instead.
+                      if (open) event.stopPropagation();
+                      else event.preventBaseUIHandler();
+                    }
                   }}
                   placeholder={chosen.length ? '' : 'Add a shop…'}
                 />
@@ -422,6 +446,13 @@ function ShopsPicker({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
+      {unlisted.length > 0 && (
+        <FieldDescription>
+          {unlisted.length === 1
+            ? 'And 1 more shop not listed here; it stays.'
+            : `And ${unlisted.length} more shops not listed here; they stay.`}
+        </FieldDescription>
+      )}
       <FieldError errors={errors} />
     </Field>
   );
