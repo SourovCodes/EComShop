@@ -30,6 +30,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { WordPressPreviewSheet } from '@/components/shops/wordpress-preview';
 import { formatCount } from '@/lib/format';
 import {
   removeWordPressConnection,
@@ -66,7 +67,8 @@ export function WordPressConnectionCard({ shopId }: { shopId: string }) {
         <CardDescription>
           Until our storefront is ready, the shop runs on WordPress
           (WooCommerce). Connect it, so its products and categories can be sent
-          from here later.
+          from here later; Preview takeover shows how they’d match the ones it
+          has.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -102,6 +104,7 @@ function ConnectionForm({
 }) {
   const [test, setTest] = useState<TestState>();
   const [removing, setRemoving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const runTest = async () => {
     setTest({ status: 'running' });
@@ -316,6 +319,18 @@ function ConnectionForm({
                   </Button>
                   <Button
                     type="button"
+                    variant="outline"
+                    // Reads with the saved connection, like the test.
+                    disabled={isSubmitting || removing || changed}
+                    title={
+                      changed ? 'Save first: it reads what’s saved' : undefined
+                    }
+                    onClick={() => setPreviewOpen(true)}
+                  >
+                    Preview takeover
+                  </Button>
+                  <Button
+                    type="button"
                     variant="ghost"
                     className="text-destructive"
                     disabled={isSubmitting || removing}
@@ -329,6 +344,13 @@ function ConnectionForm({
           </div>
         )}
       </form.Subscribe>
+      {connection && (
+        <WordPressPreviewSheet
+          shopId={shopId}
+          open={previewOpen}
+          onOpenChange={setPreviewOpen}
+        />
+      )}
     </form>
   );
 }

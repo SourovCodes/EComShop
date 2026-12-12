@@ -1,9 +1,11 @@
-// A shop's WordPress (WooCommerce) site: connecting it and testing it.
+// A shop's WordPress (WooCommerce) site: connecting it, testing it and
+// previewing the takeover.
 import type {
   WordPressConnection,
   WordPressConnectionAnswer,
   WordPressConnectionInputData,
   WordPressConnectionTest,
+  WordPressPreview,
 } from '@ecomshop/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { api } from './api';
@@ -45,3 +47,16 @@ export function testWordPressConnection(
     method: 'POST',
   });
 }
+
+/**
+ * How the shop's products and categories would take over WooCommerce's.
+ * Always read afresh (WooCommerce changes outside this admin).
+ */
+export const wordpressPreviewQuery = (shopId: string) =>
+  queryOptions({
+    queryKey: ['shops', shopId, 'wordpress', 'preview'],
+    queryFn: () => api<WordPressPreview>(`/shops/${shopId}/wordpress/preview`),
+    staleTime: 0,
+    gcTime: 60_000,
+    retry: false,
+  });

@@ -95,3 +95,66 @@ export type WordPressConnectionTest = {
   products: number;
   categories: number;
 };
+
+/** How many items of each list a takeover preview sends (counts are whole). */
+export const WORDPRESS_PREVIEW_LIST_MAX = 200;
+
+/** A list in a preview: its whole count, and its first items. */
+export type WordPressPreviewList<T> = { total: number; items: T[] };
+
+/** A product here, as the preview shows it. */
+export type WordPressPreviewOurProduct = {
+  id: string;
+  sku: string;
+  /** Its title for the shop's type. */
+  name: string;
+  active: boolean;
+};
+
+/** A WooCommerce product, as the preview shows it. */
+export type WordPressPreviewWooProduct = {
+  id: number;
+  /** Empty when it has none. */
+  sku: string;
+  name: string;
+  /** publish, draft, pending, private… */
+  status: string;
+  /** simple, variable, grouped, external… */
+  type: string;
+};
+
+/** A category here or in WooCommerce: its names from the top, down to it. */
+export type WordPressPreviewCategory = {
+  path: string[];
+  /** Ours, when it is one of ours (else null). */
+  id: string | null;
+  /** WooCommerce's, when WooCommerce has it (else null). */
+  wooId: number | null;
+};
+
+/**
+ * `GET /shops/:shopId/wordpress/preview`: how this shop's products and
+ * categories would take over its WooCommerce ones. Reading only: nothing
+ * changes here or in WordPress.
+ */
+export type WordPressPreview = {
+  products: {
+    /** Matched by SKU (case ignored): they'd be updated from here. */
+    matched: WordPressPreviewList<{
+      ours: WordPressPreviewOurProduct;
+      woo: WordPressPreviewWooProduct;
+    }>;
+    /** Ours with no WooCommerce product of their SKU: they'd be created. */
+    toCreate: WordPressPreviewList<WordPressPreviewOurProduct>;
+    /** WooCommerce's with no SKU of ours (or none at all): left alone. */
+    unknown: WordPressPreviewList<WordPressPreviewWooProduct>;
+  };
+  categories: {
+    /** Matched by their names from the top (case ignored). */
+    matched: WordPressPreviewList<WordPressPreviewCategory>;
+    toCreate: WordPressPreviewList<WordPressPreviewCategory>;
+    unknown: WordPressPreviewList<WordPressPreviewCategory>;
+  };
+  warnings: string[];
+  fetchedAt: string;
+};

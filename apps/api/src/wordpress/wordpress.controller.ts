@@ -17,9 +17,11 @@ import {
   type WordPressConnectionAnswer,
   type WordPressConnectionInputData,
   type WordPressConnectionTest,
+  type WordPressPreview,
 } from '@ecomshop/shared';
 import { AccessPolicy } from '../auth/access.policy.js';
 import { WordPressConnectionsService } from './wordpress-connections.service.js';
+import { WordPressPreviewService } from './wordpress-preview.service.js';
 
 /**
  * A shop's WordPress (WooCommerce) site. Admins only: the keys can change
@@ -28,7 +30,10 @@ import { WordPressConnectionsService } from './wordpress-connections.service.js'
 @Controller('shops/:shopId/wordpress')
 @Can(AccessPolicy, 'admin')
 export class WordPressController {
-  constructor(private readonly connections: WordPressConnectionsService) {}
+  constructor(
+    private readonly connections: WordPressConnectionsService,
+    private readonly previews: WordPressPreviewService,
+  ) {}
 
   /** The connection, without its keys (`{ connection: null }` for none). */
   @Get()
@@ -64,5 +69,16 @@ export class WordPressController {
     @Param('shopId', ParseUUIDPipe) shopId: string,
   ): Promise<WordPressConnectionTest> {
     return this.connections.test(shopId);
+  }
+
+  /**
+   * How this shop's products and categories would take over WooCommerce's
+   * (by SKU, and by category names from the top). Reads only.
+   */
+  @Get('preview')
+  preview(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<WordPressPreview> {
+    return this.previews.preview(shopId);
   }
 }

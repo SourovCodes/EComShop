@@ -134,3 +134,94 @@ describe('WooCommerceClient.test', () => {
     );
   });
 });
+
+describe('WooCommerceClient lists', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** 250 products in pages of 100, the last moved to page 3 meanwhile too. */
+  const products = Array.from({ length: 250 }, (_, n) => ({
+    id: n + 1,
+    sku: n === 0 ? null : ` S-${n + 1} `,
+    name: `Shirt &amp; Tie ${n + 1}`,
+    status: 'publish',
+    type: 'simple',
+  }));
+
+  it('reads every page by id, and keeps an item once', async () => {
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        const url = new URL(href(input));
+        const page = Number(url.searchParams.get('page'));
+        const items = products.slice((page - 1) * 100, page * 100);
+        // An item seen twice (moved between pages while reading).
+        if (page === 3) items.push(products[99]);
+        return json(items, {
+          headers: { 'x-wp-total': '250', 'x-wp-totalpages': '3' },
+        });
+      });
+    const read = await new WooCommerceClient().products(site);
+    expect(read).toHaveLength(250);
+    expect(read[0]).toEqual({
+      id: 1,
+      sku: '',
+      name: 'Shirt & Tie 1',
+      status: 'publish',
+      type: 'simple',
+    });
+    expect(read[1].sku).toBe('S-2');
+    const first = new URL(href(fetch.mock.calls[0][0]));
+    expect(first.pathname).toBe('/wp-json/wc/v3/products');
+    expect(Object.fromEntries(first.searchParams)).toEqual({
+      per_page: '100',
+      page: '1',
+      orderby: 'id',
+      order: 'asc',
+      _fields: 'id,sku,name,status,type',
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads categories with their parents', async () => {
+    serve({
+      '/wp-json/wc/v3/products/categories': () =>
+        json(
+          [
+            { id: 1, name: 'Bücher', parent: 0 },
+            { id: 2, name: 'Romane &amp; Krimis', parent: 1 },
+          ],
+          { headers: { 'x-wp-total': '2', 'x-wp-totalpages': '1' } },
+        ),
+    });
+    await expect(new WooCommerceClient().categories(site)).resolves.toEqual([
+      { id: 1, name: 'Bücher', parent: 0 },
+      { id: 2, name: 'Romane & Krimis', parent: 1 },
+    ]);
+  });
+
+  it.each([
+    ['no totals', {}, 'didn’t say how many there are'],
+    [
+      'too many',
+      { 'x-wp-total': '50001', 'x-wp-totalpages': '501' },
+      'more than 50000 that are read',
+    ],
+  ])('refuses a list with %s (502)', async (_case, headers, message) => {
+    serve({ '/wp-json/wc/v3/products': () => json([], { headers }) });
+    await expect(new WooCommerceClient().products(site)).rejects.toThrow(
+      message,
+    );
+  });
+
+  it('refuses items without an id (502)', async () => {
+    serve({
+      '/wp-json/wc/v3/products': () =>
+        json([{ sku: 'X' }], {
+          headers: { 'x-wp-total': '1', 'x-wp-totalpages': '1' },
+        }),
+    });
+    await expect(new WooCommerceClient().products(site)).rejects.toThrow(
+      'without an id',
+    );
+  });
+});
