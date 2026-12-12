@@ -432,7 +432,7 @@ function RunDetails({
             {formatCount(run.problems.length)}{' '}
             {run.problems.length === 1 ? 'problem' : 'problems'}
             {run.problems.length >= KONTOR_SYNC_PROBLEMS_MAX &&
-              ' (the first ones)'}
+              ` (only the first ${formatCount(KONTOR_SYNC_PROBLEMS_MAX)} are kept)`}
           </summary>
           <ul
             className={cn(
@@ -577,15 +577,14 @@ function Settings() {
  * (the running one is shown above, with its progress).
  */
 function Runs({ runs }: { runs: KontorSyncRun[] }) {
-  // The run shown stays set while the panel slides shut, so it doesn't empty.
-  const [shownId, setShownId] = useState<string>();
+  // The run shown stays set while the panel slides shut, so it doesn't
+  // empty; read again from the list while listed (refetches), and kept as
+  // it was once past the last 20.
+  const [opened, setOpened] = useState<KontorSyncRun>();
   const [panelOpen, setPanelOpen] = useState(false);
-  // Read from the list, so it follows refetches; gone (past the last 20) closes it.
-  const shown = runs.find(
-    (run) => run.id === shownId && run.status !== 'running',
-  );
-  const openRun = (id: string) => {
-    setShownId(id);
+  const shown = opened && (runs.find((run) => run.id === opened.id) ?? opened);
+  const openRun = (run: KontorSyncRun) => {
+    setOpened(run);
     setPanelOpen(true);
   };
   if (runs.length === 0) return null;
@@ -620,7 +619,7 @@ function Runs({ runs }: { runs: KontorSyncRun[] }) {
                         ? () => {
                             // Not when text is being selected.
                             if (!window.getSelection()?.isCollapsed) return;
-                            openRun(run.id);
+                            openRun(run);
                           }
                         : undefined
                     }
@@ -632,7 +631,7 @@ function Runs({ runs }: { runs: KontorSyncRun[] }) {
                           className="text-left underline-offset-3 hover:underline"
                           onClick={(event) => {
                             event.stopPropagation();
-                            openRun(run.id);
+                            openRun(run);
                           }}
                         >
                           {formatDateTime(run.startedAt)}
@@ -648,9 +647,7 @@ function Runs({ runs }: { runs: KontorSyncRun[] }) {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={STATUS[run.status].variant}>
-                        {STATUS[run.status].label}
-                      </Badge>
+                      <StatusBadge run={run} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">
                       {run.finishedAt
@@ -691,7 +688,8 @@ function Runs({ runs }: { runs: KontorSyncRun[] }) {
                 </SheetDescription>
               </SheetHeader>
               <div className="space-y-3 px-4 pb-4">
-                <RunDetails run={shown} open />
+                {/* Keyed, so each run's problems start open. */}
+                <RunDetails key={shown.id} run={shown} open />
                 {shown.problems.length === 0 && !shown.error && (
                   <p className="text-sm text-muted-foreground">No problems.</p>
                 )}
