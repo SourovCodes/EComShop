@@ -360,6 +360,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       inStock: true,
       thumbnailUrl: `https://media.test/products/${made.id}/0-thumb.webp`,
       manufacturerName: null,
+      manufacturerLogo: null,
       shortDescription: '<p>Kurz</p>',
       longDescription: '<p>Lang</p>',
       images: [

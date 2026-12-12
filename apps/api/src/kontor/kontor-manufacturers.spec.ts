@@ -9,7 +9,9 @@ import {
   ManufacturersService,
 } from '../catalog/manufacturers.service.js';
 import { ProductsService } from '../catalog/products.service.js';
-import { manufacturers, products } from '../db/schema.js';
+import { ShopsService } from '../catalog/shops.service.js';
+import { StorefrontService } from '../storefront/storefront.service.js';
+import { manufacturers, products, shops } from '../db/schema.js';
 import { KontorManufacturersService } from './kontor-manufacturers.service.js';
 import type { KontorClient, KontorManufacturer } from './kontor.client.js';
 
@@ -41,6 +43,7 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
   let realKept: string[] = [];
   let mine: KontorManufacturer[] = [];
   const productIds: string[] = [];
+  const shopIds: string[] = [];
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: url });
@@ -67,6 +70,9 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
   afterAll(async () => {
     if (productIds.length) {
       await db.delete(products).where(inArray(products.id, productIds));
+    }
+    if (shopIds.length) {
+      await db.delete(shops).where(inArray(shops.id, shopIds));
     }
     await db
       .delete(manufacturers)
@@ -255,5 +261,55 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
     await manufacturersService.removeImage(made.id);
     await sync();
     expect((await mineHere()).some((m) => m.id === made.id)).toBe(false);
+  });
+
+  it('shows its logo on the storefront’s product page', async () => {
+    mine = [{ id: kontorId(6), name: 'Test Logo Maker' }];
+    await sync();
+    const [maker] = (await mineHere()).filter(
+      (m) => m.kontorId === kontorId(6),
+    );
+    const shop = await new ShopsService(db).create({
+      name: `Logo test ${run}`,
+      type: 'b2c',
+      domain: null,
+      kontorShopId: null,
+      paymentMethods: ['invoice'],
+      headerVariant: 'wide',
+      footerVariant: 'default',
+    });
+    shopIds.push(shop.id);
+    const product = await productsService.create({
+      sku: `LOGO-${run}`.toUpperCase(),
+      name: { b2c: `With logo ${run}`, b2b: '', edu: '' },
+      shortDescription: { b2c: '', b2b: '', edu: '' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
+      prices: { b2c: null, b2b: null, edu: null },
+      stock: 0,
+      active: true,
+      categoryIds: [],
+      manufacturerId: maker.id,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
+    });
+    productIds.push(product.id);
+    const storefront = new StorefrontService(db, disk);
+    const page = () => storefront.product(shop.id, product.sku, 'de');
+
+    expect(await page()).toMatchObject({
+      manufacturerName: 'Test Logo Maker',
+      manufacturerLogo: null,
+    });
+    const set = await manufacturersService.setImage(
+      maker.id,
+      await picture(400, 100),
+    );
+    expect((await page()).manufacturerLogo).toEqual({
+      url: set.image!.thumbnailUrl,
+      width: 400,
+      height: 100,
+    });
   });
 });

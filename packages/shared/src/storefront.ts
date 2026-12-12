@@ -132,8 +132,18 @@ export type StorefrontProductImage = {
   height: number;
 };
 
+/** A manufacturer's logo: its picture's thumbnail (WebP, 320px at most). */
+export type StorefrontManufacturerLogo = {
+  url: string;
+  /** In pixels, the picture as uploaded: for its shape only. */
+  width: number;
+  height: number;
+};
+
 /** One product's page. */
 export type StorefrontProduct = StorefrontProductListItem & {
+  /** Its manufacturer's logo; null without a manufacturer or a picture. */
+  manufacturerLogo: StorefrontManufacturerLogo | null;
   /** HTML, cleaned by the API when saved: show as returned. */
   shortDescription: string;
   longDescription: string;

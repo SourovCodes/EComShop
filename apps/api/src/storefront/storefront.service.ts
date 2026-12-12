@@ -28,6 +28,7 @@ import {
 } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
+  manufacturers,
   productImages,
   productTranslations,
   products,
@@ -202,9 +203,13 @@ export class StorefrontService {
         mpn: products.mpn,
         minQuantity: products.minQuantity,
         quantityStep: products.quantityStep,
+        logoKey: manufacturers.imageThumbnailKey,
+        logoWidth: manufacturers.imageWidth,
+        logoHeight: manufacturers.imageHeight,
       })
       .from(products)
       .leftJoin(productTranslations, translationOf(language))
+      .leftJoin(manufacturers, eq(manufacturers.id, products.manufacturerId))
       .where(
         and(
           eq(products.active, true),
@@ -229,6 +234,14 @@ export class StorefrontService {
     ]);
     return {
       ...this.toListItem(row),
+      manufacturerLogo:
+        row.logoKey && row.logoWidth && row.logoHeight
+          ? {
+              url: this.disk.url(row.logoKey),
+              width: row.logoWidth,
+              height: row.logoHeight,
+            }
+          : null,
       shortDescription: row.shortDescription,
       longDescription: row.longDescription,
       images: images.map((image) => ({
