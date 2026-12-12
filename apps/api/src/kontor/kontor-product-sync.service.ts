@@ -394,7 +394,15 @@ export class KontorProductSyncService
       writtenAt: 0,
     };
     try {
-      const cursor = run.kind === 'changes' ? await this.lastCursor() : null;
+      // A changes run reads only what changed since the last run, unless no
+      // product is linked to any of Kontor's categories here (they were all
+      // made again, as after migration 0031): then it reads every article,
+      // so the links come back without waiting for someone to run a full
+      // sync. It still makes nothing inactive.
+      const cursor =
+        run.kind === 'changes' && !(await this.kontorLinksMissing())
+          ? await this.lastCursor()
+          : null;
       // Manufacturers first: products name theirs by Kontor id.
       const made = await this.manufacturerSync.sync(null);
       progress.counts.manufacturers =
@@ -443,6 +451,29 @@ export class KontorProductSyncService
           this.logger.error(`Could not end the sync: ${message(writeError)}`),
         );
     }
+  }
+
+  /**
+   * Whether Kontor's categories exist here but no product is linked to any
+   * of them: the links need every article read again.
+   */
+  private async kontorLinksMissing(): Promise<boolean> {
+    const { rows } = await this.db.execute<{ missing: boolean }>(sql`
+      select exists (
+        select 1 from categories where kontor_category_id is not null
+      ) and not exists (
+        select 1 from product_categories link
+        join categories category on category.id = link.category_id
+        where category.kontor_category_id is not null
+      ) as missing
+    `);
+    const missing = rows[0]?.missing ?? false;
+    if (missing) {
+      this.logger.log(
+        'No product is linked to Kontor’s categories: this changes run reads every article',
+      );
+    }
+    return missing;
   }
 
   /** The cursor of the last good run: where a changes run starts. */
