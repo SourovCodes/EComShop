@@ -69,7 +69,42 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     shopId = shop.id;
   });
 
+  // Each test starts with the shop not connected.
+  beforeEach(async () => {
+    await db.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
+  });
+
   afterEach(() => vi.restoreAllMocks());
+
+  /** Connects the shop to https://shop.example.ch with `key` and `secret`. */
+  const connect = () =>
+    http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'https://shop.example.ch',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+
+  /** The Authorization header of the first call with one. */
+  const sentAuth = (fetch: { mock: { calls: [unknown, RequestInit?][] } }) =>
+    fetch.mock.calls
+      .map(
+        ([, init]) =>
+          (init?.headers as Record<string, string> | undefined)?.Authorization,
+      )
+      .find(Boolean);
+
+  /** Stands in for a WooCommerce site named `name` with 7 of everything. */
+  const wooCommerce = (name: string) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = new URL(href(input)).pathname;
+      return path === '/wp-json/'
+        ? Response.json({ name, namespaces: ['wc/v3'] })
+        : Response.json([], { headers: { 'x-wp-total': '7' } });
+    });
 
   afterAll(async () => {
     if (shopId) {
@@ -99,7 +134,7 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .put(`/shops/${shopId}/wordpress`)
       .set('Cookie', cookie)
       .send({
-        url: 'shop.example.ch/',
+        url: 'shop.example.ch/wp-admin/',
         consumerKey: key,
         consumerSecret: secret,
       })
@@ -118,60 +153,80 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     expect(row.consumerKey.startsWith('v1.')).toBe(true);
   });
 
-  it('keeps saved keys when they are left empty, and changes one alone', async () => {
+  it('keeps a saved secret when only the key changes', async () => {
+    await connect();
+    const changed = await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'https://shop.example.ch',
+        consumerKey: otherKey,
+        consumerSecret: '',
+      })
+      .expect(200);
+    expect(changed.body.consumerKeyHint).toBe('ck_…c3c3');
+    const fetch = wooCommerce('Shop');
+    await http()
+      .post(`/shops/${shopId}/wordpress/test`)
+      .set('Cookie', cookie)
+      .expect(200, { siteName: 'Shop', products: 7, categories: 7 });
+    expect(sentAuth(fetch)).toBe(
+      `Basic ${Buffer.from(`${otherKey}:${secret}`).toString('base64')}`,
+    );
+  });
+
+  it('never sends saved keys to a new address: they are needed again', async () => {
+    await connect();
+    const refused = await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'https://shop-example.ch',
+        consumerKey: '',
+        consumerSecret: '',
+      })
+      .expect(400);
+    expect(refused.body.message).toContain('enter the consumer key and secret');
+    await http()
+      .get(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .expect((response) =>
+        expect(response.body.connection.url).toBe('https://shop.example.ch'),
+      );
+    // With both keys, the new address is taken.
     await http()
       .put(`/shops/${shopId}/wordpress`)
       .set('Cookie', cookie)
       .send({
         url: 'https://shop2.example.ch',
         consumerKey: otherKey,
-        consumerSecret: '',
+        consumerSecret: secret,
       })
-      .expect(200)
-      .expect((response) =>
-        expect(response.body).toMatchObject({
-          url: 'https://shop2.example.ch',
-          consumerKeyHint: 'ck_…c3c3',
-        }),
-      );
-    const fetch = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async (input) => {
-        const path = new URL(href(input)).pathname;
-        return path === '/wp-json/'
-          ? Response.json({ name: 'Shop 2', namespaces: ['wc/v3'] })
-          : Response.json([], { headers: { 'x-wp-total': '7' } });
-      });
+      .expect(200);
+    const fetch = wooCommerce('Shop 2');
     await http()
       .post(`/shops/${shopId}/wordpress/test`)
       .set('Cookie', cookie)
-      .expect(200, { siteName: 'Shop 2', products: 7, categories: 7 });
-    // The new key with the secret saved before.
-    const auth = fetch.mock.calls
-      .map(
-        ([, init]) =>
-          (init?.headers as Record<string, string> | undefined)?.Authorization,
-      )
-      .find(Boolean);
-    expect(auth).toBe(
-      `Basic ${Buffer.from(`${otherKey}:${secret}`).toString('base64')}`,
+      .expect(200);
+    expect(String(href(fetch.mock.calls[0][0]))).toContain(
+      'https://shop2.example.ch/',
     );
   });
 
   it('passes WooCommerce’s refusals on as 502', async () => {
+    await connect();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ code: 'rest_no_route' }, { status: 404 }),
     );
-    await http()
+    const failed = await http()
       .post(`/shops/${shopId}/wordpress/test`)
       .set('Cookie', cookie)
-      .expect(502)
-      .expect((response) =>
-        expect(response.body.message).toContain('No WordPress REST API'),
-      );
+      .expect(502);
+    expect(failed.body.message).toContain('No WordPress REST API');
   });
 
   it('disconnects, and then has nothing to test (409)', async () => {
+    await connect();
     await http()
       .delete(`/shops/${shopId}/wordpress`)
       .set('Cookie', cookie)
@@ -185,6 +240,16 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .set('Cookie', cookie)
       .expect(409);
     expect(untested.body.message).toContain('isn’t connected');
+    // Saving with kept keys after a disconnect asks for them again.
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'https://shop.example.ch',
+        consumerKey: '',
+        consumerSecret: '',
+      })
+      .expect(400);
   });
 
   it('answers 404 for an unknown shop and 400 for a bad address', async () => {

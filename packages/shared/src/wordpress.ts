@@ -8,7 +8,9 @@ import { z } from 'zod';
 /**
  * The site's address as stored: https, no user, query or hash, no trailing
  * slash ("https://shop.example.ch", or "https://example.ch/shop" when
- * WordPress lives in a folder). Null for anything else.
+ * WordPress lives in a folder). A pasted dashboard or API address
+ * (…/wp-admin/…, …/wp-json/…, …/wp-login.php) is cut back to the site's.
+ * Null for anything else.
  */
 export function normalizeWordPressUrl(input: string): string | null {
   const text = input.trim();
@@ -25,7 +27,10 @@ export function normalizeWordPressUrl(input: string): string | null {
   if (url.protocol !== 'https:') return null;
   if (url.username || url.password || url.search || url.hash) return null;
   if (!url.hostname.includes('.')) return null;
-  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  const path = url.pathname
+    .replace(/\/(wp-admin|wp-json|wp-login\.php)(\/.*)?$/i, '')
+    .replace(/\/+$/, '');
+  return `${url.origin}${path}`;
 }
 
 /** WooCommerce keys: "ck_" or "cs_" and 40 hex digits. */

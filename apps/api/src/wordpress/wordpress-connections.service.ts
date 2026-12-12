@@ -10,7 +10,7 @@ import type {
   WordPressConnectionInputData,
   WordPressConnectionTest,
 } from '@ecomshop/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { shops, shopWordPress, type ShopWordPressRow } from '../db/schema.js';
 import { SecretBox } from './secret-box.js';
@@ -57,9 +57,17 @@ export class WordPressConnectionsService {
   ): Promise<WordPressConnection> {
     await this.assertShop(shopId);
     const saved = await this.row(shopId);
-    if (!saved && (!input.consumerKey || !input.consumerSecret)) {
+    const bothKeys = Boolean(input.consumerKey && input.consumerSecret);
+    if (!saved && !bothKeys) {
       throw new BadRequestException(
         'Enter the consumer key and secret to connect the shop',
+      );
+    }
+    // Saved keys only ever go to the address they were entered for: a new
+    // address (a typo, another site) needs them again.
+    if (saved && saved.url !== input.url && !bothKeys) {
+      throw new BadRequestException(
+        'The address changed: enter the consumer key and secret again',
       );
     }
     const key = input.consumerKey
@@ -83,7 +91,14 @@ export class WordPressConnectionsService {
       ? await this.db
           .update(shopWordPress)
           .set({ url: input.url, ...key, ...secret })
-          .where(eq(shopWordPress.shopId, shopId))
+          .where(
+            and(
+              eq(shopWordPress.shopId, shopId),
+              // Keeping a saved key: only while the address is still the
+              // one checked above (not changed or removed meanwhile).
+              bothKeys ? undefined : eq(shopWordPress.url, input.url),
+            ),
+          )
           .returning()
       : await this.db
           .insert(shopWordPress)
@@ -100,6 +115,11 @@ export class WordPressConnectionsService {
             set: { url: input.url, ...key, ...secret },
           })
           .returning();
+    if (!row) {
+      throw new BadRequestException(
+        'The connection was changed or removed meanwhile: enter the consumer key and secret again',
+      );
+    }
     return toConnection(row);
   }
 

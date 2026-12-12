@@ -14,6 +14,10 @@ describe('normalizeWordPressUrl', () => {
     ['shop.example.ch', 'https://shop.example.ch'],
     ['  https://example.ch/shop//  ', 'https://example.ch/shop'],
     ['https://bücher.ch', 'https://xn--bcher-kva.ch'],
+    ['https://shop.example.ch/wp-admin/', 'https://shop.example.ch'],
+    ['https://shop.example.ch/wp-admin/edit.php', 'https://shop.example.ch'],
+    ['https://example.ch/shop/wp-json/wc/v3', 'https://example.ch/shop'],
+    ['https://shop.example.ch/wp-login.php', 'https://shop.example.ch'],
   ])('keeps %j as %j', (input, expected) => {
     expect(normalizeWordPressUrl(input)).toBe(expected);
   });

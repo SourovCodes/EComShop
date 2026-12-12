@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { visibleErrors } from '@/components/forms/field-errors';
 import { FormError } from '@/components/forms/form-error';
 import { errorMessage, saveErrorMessage } from '@/components/forms/save-error';
+import { ApiError } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -126,7 +127,15 @@ function ConnectionForm({
             wordpressConnectionInputSchema.parse(value),
           );
         } catch (error) {
-          return { form: saveErrorMessage(error), fields: {} };
+          // A 503 is the server's setup (no SECRETS_KEY): trying again won't
+          // help, so its message is shown as it is.
+          return {
+            form:
+              error instanceof ApiError && error.status === 503
+                ? error.message
+                : saveErrorMessage(error),
+            fields: {},
+          };
         }
         return undefined;
       },
@@ -251,7 +260,12 @@ function ConnectionForm({
                 </form.Field>
               ))}
               <FieldDescription className="sm:col-span-2">
-                {connection && <>Saved key: {connection.consumerKeyHint}. </>}
+                {connection && (
+                  <>
+                    Saved key: {connection.consumerKeyHint}; a new address needs
+                    the keys again.{' '}
+                  </>
+                )}
                 In WordPress: WooCommerce → Settings → Advanced → REST API → Add
                 key, with Read/Write permissions. The keys are stored encrypted
                 and never shown again.
@@ -281,8 +295,18 @@ function ConnectionForm({
                   <Button
                     type="button"
                     variant="outline"
+                    // It tests what's saved: save the form's changes first
+                    // (saving tests them).
                     disabled={
-                      isSubmitting || removing || test?.status === 'running'
+                      isSubmitting ||
+                      removing ||
+                      changed ||
+                      test?.status === 'running'
+                    }
+                    title={
+                      changed
+                        ? 'Save first: saving tests the changes'
+                        : undefined
                     }
                     onClick={() => void runTest()}
                   >
