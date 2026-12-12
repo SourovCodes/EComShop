@@ -197,6 +197,13 @@
       "when": 1797064335535,
       "tag": "0027_wordpress_products",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797065874591,
+      "tag": "0028_remove_wordpress",
+      "breakpoints": true
     }
   ]
 }

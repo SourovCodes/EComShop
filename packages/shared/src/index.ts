@@ -12,4 +12,3 @@ export * from './product-image.js';
 export * from './product-list.js';
 export * from './shop.js';
 export * from './shop-list.js';
-export * from './wordpress.js';
