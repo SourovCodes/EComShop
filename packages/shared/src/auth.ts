@@ -124,6 +124,17 @@ export type AdminUserListItem = Admin & {
   you: boolean;
 };
 
+/**
+ * `PUT /auth/profile`: your own name (empty for none) and, for an admin,
+ * email (left out: unchanged; a shop manager can't change theirs).
+ */
+export const profileSchema = z.object({
+  name: adminUserFields.name,
+  email: emailSchema.optional(),
+});
+export type ProfileInput = z.input<typeof profileSchema>;
+export type ProfileData = z.output<typeof profileSchema>;
+
 /** `PUT /auth/password`: your own password. */
 export const changePasswordSchema = z.object({
   currentPassword: z

@@ -12,6 +12,7 @@ import { useRouter } from '@tanstack/react-router';
 import { Fragment, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { visibleErrors } from '@/components/forms/field-errors';
+import { escapeKeepsChoices } from '@/components/forms/combobox-escape';
 import { FormError } from '@/components/forms/form-error';
 import {
   errorMessage,
@@ -383,7 +384,6 @@ function ShopsPicker({
   errors: { message?: string }[];
 }) {
   const anchor = useComboboxAnchor();
-  const [open, setOpen] = useState(false);
   const wanted = new Set(value.map((id) => id.toLowerCase()));
   const selected = shops.filter((shop) => wanted.has(shop.id.toLowerCase()));
   // Shops past the first 100 aren't offered here: keep them as they are.
@@ -399,8 +399,6 @@ function ShopsPicker({
         value={selected}
         itemToStringLabel={(shop: Shop) => shop.name}
         isItemEqualToValue={(a: Shop, b: Shop) => a.id === b.id}
-        open={open}
-        onOpenChange={setOpen}
         onValueChange={(next: Shop[]) =>
           onChange([...unlisted, ...next.map((shop) => shop.id)])
         }
@@ -418,13 +416,7 @@ function ShopsPicker({
                   aria-invalid={errors.length > 0}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') event.preventDefault();
-                    if (event.key === 'Escape') {
-                      // With the list open, close only the list, not the
-                      // side panel around it. With it closed, Base UI would
-                      // clear every shop: let Escape close the panel instead.
-                      if (open) event.stopPropagation();
-                      else event.preventBaseUIHandler();
-                    }
+                    escapeKeepsChoices(event);
                   }}
                   placeholder={chosen.length ? '' : 'Add a shop…'}
                 />

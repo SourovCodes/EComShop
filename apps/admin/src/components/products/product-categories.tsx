@@ -1,3 +1,4 @@
+import { escapeKeepsChoices } from '@/components/forms/combobox-escape';
 import type { Shop } from '@ecomshop/shared';
 import { useSuspenseQueries, useSuspenseQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -172,6 +173,7 @@ function ShopPicker({
                     // match) it would submit the product form.
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') event.preventDefault();
+                      escapeKeepsChoices(event);
                     }}
                     placeholder={chosen.length ? '' : 'Add a category…'}
                   />

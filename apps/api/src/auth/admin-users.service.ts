@@ -189,6 +189,22 @@ export class AdminUsersService implements OnApplicationBootstrap {
     await this.updatePasswordHash(id, newPassword);
   }
 
+  /** Sets someone's name (empty for none) and email (when given; 409 when taken). */
+  async setProfile(
+    id: string,
+    profile: { name: string; email?: string },
+  ): Promise<void> {
+    await this.write(() =>
+      this.db
+        .update(adminUsers)
+        .set({
+          name: profile.name,
+          ...(profile.email !== undefined && { email: profile.email }),
+        })
+        .where(eq(adminUsers.id, id)),
+    );
+  }
+
   /** Links a shop manager to their shops; 400 for a shop that doesn't exist. */
   private async setShops(tx: Tx, userId: string, shopIds: string[]) {
     if (shopIds.length === 0) return;

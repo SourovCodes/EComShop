@@ -1,3 +1,4 @@
+import { escapeKeepsChoices } from '@/components/forms/combobox-escape';
 import type { Manufacturer } from '@ecomshop/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -76,6 +77,7 @@ export function ManufacturerPicker({
         // Enter picks the highlighted one; with none it would submit a form.
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.preventDefault();
+          escapeKeepsChoices(event);
         }}
       />
       <ComboboxContent>
