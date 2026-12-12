@@ -2,7 +2,7 @@ import { StorageFileNotFoundError, type StorageDisk } from '@nestjs/storage';
 
 export interface CopyMissingResult {
   /** Copied from the source. */
-  copied: number;
+  copied: string[];
   /** Already in the target, left alone. */
   present: number;
   /** In neither: nothing to copy. */
@@ -30,7 +30,7 @@ export async function copyMissing(
   { concurrency = 8, onProgress }: CopyMissingOptions = {},
 ): Promise<CopyMissingResult> {
   const result: CopyMissingResult = {
-    copied: 0,
+    copied: [],
     present: 0,
     missing: [],
     failed: [],
@@ -50,7 +50,7 @@ export async function copyMissing(
             cacheControl: file.cacheControl,
             contentLength: file.size,
           });
-          result.copied++;
+          result.copied.push(key);
         }
       } catch (error) {
         if (error instanceof StorageFileNotFoundError) {

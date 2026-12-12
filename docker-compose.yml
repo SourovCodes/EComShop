@@ -34,9 +34,10 @@ services:
       # volume and the API serves them at /media.
       MEDIA_ROOT: /data/media
       MEDIA_URL: ${MEDIA_URL:-https://ecomshop-api.sourov.me/media}
-      # Optional, only while moving off Cloudflare R2: with these set, each
-      # start copies the files still missing here from the old bucket (see
-      # the API's log). Remove them once it says every file is here.
+      # Optional, only while moving off Cloudflare R2: with these set, the
+      # API copies the files still missing here from the old bucket (at
+      # start, then every 10 minutes; see its log). Remove them once it
+      # says every file is on the server.
       R2_ENDPOINT: ${R2_ENDPOINT:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}

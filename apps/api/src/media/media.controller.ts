@@ -15,6 +15,10 @@ export class MediaController {
 
   @Get('*key')
   get(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // For the 404s: a file missing now may come later (while files are
+    // copied over), so Cloudflare mustn't keep the 404. A file found
+    // replaces this with its own year-long caching.
+    res.setHeader('Cache-Control', 'no-store');
     const key = [req.params.key].flat().join('/');
     // Only uploads: the folder also holds the disk's own files (.nest-storage).
     if (key.split('/').some((part) => part.startsWith('.'))) {

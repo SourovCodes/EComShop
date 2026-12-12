@@ -21,7 +21,7 @@ describe('copyMissing', () => {
     );
 
     expect(result).toEqual({
-      copied: 1,
+      copied: ['products/a/1.jpg'],
       present: 1,
       missing: ['products/a/3.webp'],
       failed: [],
@@ -51,7 +51,7 @@ describe('copyMissing', () => {
       concurrency: 1,
     });
 
-    expect(result.copied).toBe(1);
+    expect(result.copied).toEqual(['ok.jpg']);
     expect(result.failed).toEqual([{ key: 'down.jpg', error: 'no answer' }]);
     expect(await target.exists('ok.jpg')).toBe(true);
   });
@@ -62,7 +62,7 @@ describe('copyMissing', () => {
     await source.put('a.jpg', Buffer.from('a'));
     await copyMissing(source, target, ['a.jpg']);
     expect(await copyMissing(source, target, ['a.jpg'])).toMatchObject({
-      copied: 0,
+      copied: [],
       present: 1,
     });
   });

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { LocalDisk, S3Disk, type StorageModuleOptions } from '@nestjs/storage';
 
@@ -18,6 +19,13 @@ export function storageOptions(config: ConfigService): StorageModuleOptions {
   if (production && (!root || !publicUrl)) {
     // A folder inside the container would lose every upload on redeploy.
     throw new Error('Set MEDIA_ROOT (a volume) and MEDIA_URL to store uploads');
+  }
+  if (production) {
+    // Explains StorageModule's warning that follows ("Use S3Disk in
+    // production, unless the root is a persistent volume"): it is one.
+    new Logger('Storage').log(
+      `Uploaded files are kept in ${root}, the media volume; the warning about LocalDisk is expected`,
+    );
   }
   const port = config.get<string>('PORT') || '4000';
   return {
