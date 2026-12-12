@@ -27,7 +27,7 @@ import {
   type CategoryLink,
 } from './wordpress-category-send-plan.js';
 import { WordPressConnectionsService } from './wordpress-connections.service.js';
-import { wordpressWriteAccess } from './wordpress-writes.js';
+import { isLocalAddress, wordpressWriteAccess } from './wordpress-writes.js';
 
 /**
  * How long a send may take, from the request's start (reading WooCommerce
@@ -164,16 +164,27 @@ export class WordPressCategorySendService {
           ),
         ),
     ]);
+    // WordPress fetches each picture from its address, and refuses a local
+    // one (development's localhost): pictures are left out then.
+    const pictured = ours.find((c) => c.imageKey);
+    const localPictures =
+      !!pictured?.imageKey && isLocalAddress(this.disk.url(pictured.imageKey));
     const plan = planWordPressCategorySend({
       categories: ours.map(({ imageKey, ...category }) => ({
         ...category,
-        image: imageKey
-          ? { key: imageKey, url: this.disk.url(imageKey) }
-          : null,
+        image:
+          imageKey && !localPictures
+            ? { key: imageKey, url: this.disk.url(imageKey) }
+            : null,
       })),
       wooCategories: woo.items,
       links,
     });
+    if (localPictures) {
+      plan.warnings.push(
+        'Pictures aren’t sent: they’re served from a local address, which WordPress refuses to fetch from.',
+      );
+    }
     return { plan, links, short: woo.items.length < woo.total };
   }
 

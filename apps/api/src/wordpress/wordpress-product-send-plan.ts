@@ -91,7 +91,7 @@ export const wooPrice = (rappen: number | null) =>
  * product sent before goes to the same WooCommerce product (taken out of
  * the trash if it's there); one never sent takes the WooCommerce product
  * with its SKU (case ignored; the lowest id when several share it), else
- * a trashed one with it (restored), else a new one. WooCommerce's
+ * a trashed one with it (restored, its old address name too), else a new one. WooCommerce's
  * products we never sent are left alone. Only simple products are taken
  * over: another type is a problem, left as it is. Inactive products
  * become private. Prices go as they are. Our images replace WooCommerce's;
@@ -169,12 +169,27 @@ export function planWordPressProductSend(
       sku: product.sku,
       action,
       wooId: target?.id ?? null,
-      write: action === 'create' ? { type: 'simple', ...write } : write,
+      write:
+        action === 'create'
+          ? { type: 'simple', ...write }
+          : action === 'restore'
+            ? { ...write, ...untrashedSlug(target?.slug ?? '') }
+            : write,
       hash,
       imageIds,
     });
   }
   return { items, unchanged, problems, staleLinks };
+}
+
+/**
+ * WordPress adds `__trashed` to a trashed product's address name, and only
+ * its own Restore takes it off: restored by its status, the old address
+ * is set again.
+ */
+function untrashedSlug(slug: string): { slug?: string } {
+  const restored = slug.replace(/__trashed(-\d+)?$/, '');
+  return restored && restored !== slug ? { slug: restored } : {};
 }
 
 /** The fields sent for a product, and a hash of what they say. */

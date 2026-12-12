@@ -41,6 +41,8 @@ export type WooProduct = {
   name: string;
   status: string;
   type: string;
+  /** Its address name (a trashed one's ends in `__trashed`). */
+  slug: string;
 };
 
 /** Writing takes WooCommerce longer than reading. */
@@ -66,6 +68,8 @@ export type WooProductWrite = {
   name?: string;
   type?: 'simple';
   status?: 'publish' | 'private';
+  /** Its address name (sent only to take `__trashed` off a restored one). */
+  slug?: string;
   sku?: string;
   regular_price?: string;
   description?: string;
@@ -89,6 +93,8 @@ export type WooProductBatchItem =
 export type WooListOptions = {
   /** How long the whole list may take (default 80 s, for the admin's wait). */
   deadlineMs?: number;
+  /** Stops reading (its reason is thrown). */
+  signal?: AbortSignal;
 };
 
 export type WooCategoryBatch = {
@@ -172,13 +178,17 @@ export class WooCommerceClient {
   async batchProducts(
     site: WooCommerceSite,
     batch: WooProductBatch,
-    { timeoutMs = WRITE_TIMEOUT_MS }: { timeoutMs?: number } = {},
+    {
+      timeoutMs = WRITE_TIMEOUT_MS,
+      signal,
+    }: { timeoutMs?: number; signal?: AbortSignal } = {},
   ): Promise<Record<'create' | 'update', WooProductBatchItem[]>> {
     const answer = await this.batch(
       site,
       '/wp-json/wc/v3/products/batch',
       batch,
       timeoutMs,
+      signal,
     );
     const product = (value: unknown): WooProductBatchItem => {
       const item = batchItem(value);
@@ -206,17 +216,45 @@ export class WooCommerceClient {
    * "Prices entered with tax" setting), or null when it can't be read.
    */
   async pricesIncludeTax(site: WooCommerceSite): Promise<boolean | null> {
-    try {
-      const { body } = await this.request(
-        site,
-        '/wp-json/wc/v3/settings/tax/woocommerce_prices_include_tax',
-        { auth: true },
-      );
-      const value = (body as { value?: unknown } | null)?.value;
-      return value === 'yes' ? true : value === 'no' ? false : null;
-    } catch {
-      return null;
-    }
+    const setting = async (path: string) => {
+      try {
+        const { body } = await this.request(site, path, { auth: true });
+        const value = (body as { value?: unknown } | null)?.value;
+        return value === 'yes' ? true : value === 'no' ? false : null;
+      } catch {
+        return null;
+      }
+    };
+    const [taxes, included] = await Promise.all([
+      setting('/wp-json/wc/v3/settings/general/woocommerce_calc_taxes'),
+      setting('/wp-json/wc/v3/settings/tax/woocommerce_prices_include_tax'),
+    ]);
+    // Without taxes the setting does nothing (null: can't tell).
+    return taxes === false ? null : included;
+  }
+
+  /**
+   * The products with these SKUs (at most 100) and their pictures' media
+   * ids, in their order: to find what a batch that got no answer did.
+   */
+  async productsBySku(
+    site: WooCommerceSite,
+    skus: string[],
+  ): Promise<Array<{ id: number; sku: string; images: number[] }>> {
+    if (!skus.length) return [];
+    const { body } = await this.request(
+      site,
+      `/wp-json/wc/v3/products?per_page=100&sku=${encodeURIComponent(skus.join(','))}&_fields=id,sku,images`,
+      { auth: true, timeoutMs: LIST_TIMEOUT_MS },
+    );
+    if (!Array.isArray(body)) return [];
+    return (body as Array<Record<string, unknown>>).map((row) => ({
+      id: integer(row.id),
+      sku: text(row.sku).trim(),
+      images: Array.isArray(row.images)
+        ? row.images.map((image) => integer((image as { id?: unknown })?.id))
+        : [],
+    }));
   }
 
   /** Sends one batch call; its answer lists, checked for their lengths. */
@@ -225,6 +263,7 @@ export class WooCommerceClient {
     path: string,
     batch: { create?: unknown[]; update?: unknown[]; delete?: unknown[] },
     timeoutMs: number,
+    signal?: AbortSignal,
   ) {
     if (
       wordpressWriteAccess(site.url, {
@@ -245,6 +284,7 @@ export class WooCommerceClient {
     const { body } = await this.request(site, path, {
       auth: true,
       timeoutMs,
+      signal,
       method: 'POST',
       body: batch,
     });
@@ -309,7 +349,7 @@ export class WooCommerceClient {
       trashed
         ? '/wp-json/wc/v3/products?status=trash'
         : '/wp-json/wc/v3/products',
-      'id,sku,name,status,type',
+      'id,sku,name,status,type,slug',
       options,
     );
     return {
@@ -320,6 +360,7 @@ export class WooCommerceClient {
         name: decodeHtml(text(row.name)).trim(),
         status: text(row.status),
         type: text(row.type),
+        slug: text(row.slug),
       })),
     };
   }
@@ -356,12 +397,16 @@ export class WooCommerceClient {
     site: WooCommerceSite,
     path: string,
     fields: string,
-    { deadlineMs = LIST_DEADLINE_MS }: WooListOptions = {},
+    { deadlineMs = LIST_DEADLINE_MS, signal }: WooListOptions = {},
   ): Promise<{
     rows: Array<Record<string, unknown> & { id: number }>;
     total: number;
   }> {
     const stop = new AbortController();
+    if (signal?.aborted) stop.abort(signal.reason);
+    signal?.addEventListener('abort', () => stop.abort(signal.reason), {
+      once: true,
+    });
     let read = 0;
     let pages = 1;
     const deadline = setTimeout(

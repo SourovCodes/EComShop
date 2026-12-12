@@ -23,12 +23,18 @@ const ours = (
   images: [],
   ...extra,
 });
-const woo = (id: number, sku: string, type = 'simple'): WooProduct => ({
+const woo = (
+  id: number,
+  sku: string,
+  type = 'simple',
+  slug = sku.toLowerCase(),
+): WooProduct => ({
   id,
   sku,
   name: sku,
   status: 'publish',
   type,
+  slug,
 });
 const plan = (input: Partial<ProductSendInput>) =>
   planWordPressProductSend({
@@ -145,6 +151,20 @@ describe('planWordPressProductSend', () => {
     expect(actions(result)).toEqual([
       ['A', 'update', 3],
       ['A2', 'create', null],
+    ]);
+  });
+
+  it('gives a restored product its address back without __trashed', () => {
+    const result = plan({
+      products: [ours('a', 'A'), ours('b', 'B')],
+      trashed: [
+        woo(4, 'A', 'simple', 'bleistift__trashed'),
+        woo(5, 'B', 'simple', 'heft'),
+      ],
+    });
+    expect(result.items.map((i) => [i.action, i.write.slug])).toEqual([
+      ['restore', 'bleistift'],
+      ['restore', undefined],
     ]);
   });
 

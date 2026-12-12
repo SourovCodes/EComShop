@@ -23,6 +23,7 @@ const woo = (
   name: `Woo ${id}`,
   status: 'publish',
   type: 'simple',
+  slug: `woo-${id}`,
   ...extra,
 });
 const plan = (input: Partial<WordPressTakeoverInput>) =>

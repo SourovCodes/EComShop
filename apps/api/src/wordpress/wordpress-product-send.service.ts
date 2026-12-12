@@ -54,7 +54,7 @@ import {
   type SendProduct,
   taxSettingMismatch,
 } from './wordpress-product-send-plan.js';
-import { wordpressWriteAccess } from './wordpress-writes.js';
+import { isLocalAddress, wordpressWriteAccess } from './wordpress-writes.js';
 
 type Db = NodePgDatabase;
 
@@ -98,11 +98,26 @@ const RUNS_LISTED = 10;
 /** Thrown inside a run when Stop was pressed. */
 class Stopped extends Error {}
 
+/**
+ * Thrown inside a run whose row is no longer running (another process
+ * found it unstamped and closed it): it stops without writing.
+ */
+class Lost extends Error {}
+
 type Running = {
   runId: string;
   stop: boolean;
+  /** Its row was closed meanwhile (see Lost). */
+  lost: boolean;
+  /** Reading WooCommerce, which Stop cuts short. */
+  reading: boolean;
+  /** Cuts requests short: reading on Stop, anything on shutdown. */
+  abort: AbortController;
   promise: Promise<void>;
 };
+
+/** How long shutting down waits for runs to stop. */
+const SHUTDOWN_WAIT_MS = 5000;
 
 type Progress = {
   id: string;
@@ -148,8 +163,17 @@ export class WordPressProductSendService
 
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.timer);
-    for (const run of this.running.values()) run.stop = true;
-    await Promise.all([...this.running.values()].map((run) => run.promise));
+    const runs = [...this.running.values()];
+    for (const run of runs) {
+      run.stop = true;
+      run.abort.abort(new Stopped());
+    }
+    // A run closes its row once its request is cut; one that doesn't in
+    // time is marked interrupted by the next process.
+    await Promise.race([
+      Promise.all(runs.map((run) => run.promise)),
+      new Promise((resolve) => setTimeout(resolve, SHUTDOWN_WAIT_MS).unref()),
+    ]);
   }
 
   /** Marks interrupted the runs whose process stopped stamping them. */
@@ -209,6 +233,9 @@ export class WordPressProductSendService
     const run: Running = {
       runId: row.id,
       stop: false,
+      lost: false,
+      reading: false,
+      abort: new AbortController(),
       promise: Promise.resolve(),
     };
     const heartbeat = setInterval(() => {
@@ -221,6 +248,10 @@ export class WordPressProductSendService
             eq(wordpressProductRuns.status, 'running'),
           ),
         )
+        .returning({ id: wordpressProductRuns.id })
+        .then((rows) => {
+          if (rows.length === 0) run.lost = true;
+        })
         .catch((error: unknown) =>
           this.logger.warn(`Product send heartbeat failed: ${message(error)}`),
         );
@@ -237,7 +268,11 @@ export class WordPressProductSendService
   /** Asks the shop's run to stop (between batches). */
   async stop(shopId: string): Promise<WordPressProductRun | null> {
     const run = this.running.get(shopId);
-    if (run) run.stop = true;
+    if (run) {
+      run.stop = true;
+      // Reading is cut at once; a batch being sent is let finish.
+      if (run.reading) run.abort.abort(new Stopped());
+    }
     return this.current(shopId);
   }
 
@@ -306,25 +341,33 @@ export class WordPressProductSendService
       writtenAt: 0,
     };
     try {
+      run.reading = true;
+      const reading = {
+        deadlineMs: READ_DEADLINE_MS,
+        signal: run.abort.signal,
+      };
       const [woo, trashed, includesTax] = await Promise.all([
-        this.woocommerce.products(site, { deadlineMs: READ_DEADLINE_MS }),
-        this.woocommerce.products(site, {
-          trashed: true,
-          deadlineMs: READ_DEADLINE_MS,
-        }),
+        this.woocommerce.products(site, reading),
+        this.woocommerce.products(site, { ...reading, trashed: true }),
         this.woocommerce.pricesIncludeTax(site),
-      ]);
+      ]).finally(() => (run.reading = false));
       this.check(run);
       const shopType = await this.shopType(row.shopId);
       const mismatch = taxSettingMismatch(shopType, includesTax);
       if (mismatch) problem(progress, mismatch);
       await this.forgetOtherSites(row.shopId, site);
-      const reading = await this.read(row.shopId, site, shopType);
+      const ours = await this.read(row.shopId, site, shopType);
+      if (ours.picturesLeftOut) {
+        problem(
+          progress,
+          `Pictures aren’t sent: they’re served from ${ours.picturesLeftOut}, a local address WordPress refuses to fetch from. Products keep WooCommerce’s pictures.`,
+        );
+      }
       const plan = planWordPressProductSend({
         kind: row.kind as WordPressProductSendKind,
         wooProducts: woo.items,
         trashed: trashed.items,
-        ...reading,
+        ...ours,
       });
       if (plan.staleLinks.length) {
         await this.db
@@ -346,11 +389,11 @@ export class WordPressProductSendService
       progress.phase = 'products';
       progress.total = plan.items.length;
       await this.save(progress, true);
-      const productOf = new Map(reading.products.map((p) => [p.id, p]));
+      const productOf = new Map(ours.products.map((p) => [p.id, p]));
       const retry: PlannedProduct[] = [];
       for (const chunk of batches(plan.items)) {
         this.check(run);
-        await this.send(row.shopId, site, chunk, progress, (item) => {
+        await this.send(row.shopId, site, chunk, progress, run, (item) => {
           // Media deleted in WordPress: send its pictures again by address.
           const product = productOf.get(item.productId);
           if (!product) return false;
@@ -370,12 +413,18 @@ export class WordPressProductSendService
       }
       for (const chunk of batches(retry)) {
         this.check(run);
-        await this.send(row.shopId, site, chunk, progress, () => false);
+        await this.send(row.shopId, site, chunk, progress, run, () => false);
         await this.save(progress);
       }
       await this.finish(progress, 'done');
     } catch (error) {
-      if (error instanceof Stopped) {
+      if (error instanceof Lost) {
+        this.logger.warn(
+          `A product send to ${site.url} was closed by another process: stopped`,
+        );
+        return;
+      }
+      if (error instanceof Stopped || run.stop) {
         await this.finish(progress, 'stopped');
         return;
       }
@@ -387,6 +436,7 @@ export class WordPressProductSendService
   }
 
   private check(run: Running) {
+    if (run.lost) throw new Lost();
     if (run.stop) throw new Stopped();
   }
 
@@ -400,21 +450,30 @@ export class WordPressProductSendService
     site: WooCommerceSite,
     chunk: PlannedProduct[],
     progress: Progress,
+    run: Running,
     retry: (item: PlannedProduct) => boolean,
   ) {
     const creates = chunk.filter((item) => item.action === 'create');
     const updates = chunk.filter((item) => item.action !== 'create');
-    const answer = await this.woocommerce.batchProducts(
-      site,
-      {
-        create: creates.map((item) => item.write),
-        update: updates.map((item) => ({
-          ...item.write,
-          id: item.wooId as number,
-        })),
-      },
-      { timeoutMs: BATCH_TIMEOUT_MS },
-    );
+    let answer: Awaited<ReturnType<WooCommerceClient['batchProducts']>>;
+    try {
+      answer = await this.woocommerce.batchProducts(
+        site,
+        {
+          create: creates.map((item) => item.write),
+          update: updates.map((item) => ({
+            ...item.write,
+            id: item.wooId as number,
+          })),
+        },
+        { timeoutMs: BATCH_TIMEOUT_MS, signal: run.abort.signal },
+      );
+    } catch (error) {
+      // No answer (a timeout, say): WordPress may have made some anyway.
+      if (!(error instanceof Stopped))
+        await this.recover(shopId, site, creates);
+      throw error;
+    }
     const outcomes = [
       ...creates.map((item, n) => ({ item, result: answer.create[n] })),
       ...updates.map((item, n) => ({ item, result: answer.update[n] })),
@@ -423,8 +482,10 @@ export class WordPressProductSendService
     const media: Array<typeof shopWordPressImages.$inferInsert> = [];
     for (const { item, result } of outcomes) {
       if ('error' in result) {
+        // Only a media id WordPress no longer has (deleted there): a
+        // picture that couldn't be fetched says so in other words.
         const byMediaId = item.write.images?.some((image) => 'id' in image);
-        if (byMediaId && /image|media|attachment/i.test(result.error)) {
+        if (byMediaId && /invalid image id/i.test(result.error)) {
           await this.forgetImages(shopId, site, item.imageIds);
           if (retry(item)) continue;
         }
@@ -464,7 +525,14 @@ export class WordPressProductSendService
       );
       progress.done++;
     }
-    // One statement each for the whole batch.
+    await this.saveLinks(linked, media);
+  }
+
+  /** Saves products' links and their pictures' media ids, one statement each. */
+  private async saveLinks(
+    linked: Array<typeof shopWordPressProducts.$inferInsert>,
+    media: Array<typeof shopWordPressImages.$inferInsert>,
+  ) {
     if (linked.length) {
       await this.db
         .insert(shopWordPressProducts)
@@ -494,6 +562,58 @@ export class WordPressProductSendService
           ],
           set: { wooMediaId: sql`excluded.woo_media_id` },
         });
+    }
+  }
+
+  /**
+   * After a batch got no answer: links the products it was creating that
+   * WooCommerce has now (found by SKU), with their pictures' media ids, so
+   * the next send doesn't upload those pictures again. Changed ones can't
+   * be told apart from before, so they're sent again then.
+   */
+  private async recover(
+    shopId: string,
+    site: WooCommerceSite,
+    creates: PlannedProduct[],
+  ) {
+    try {
+      const found = await this.woocommerce.productsBySku(
+        site,
+        creates.map((item) => item.sku),
+      );
+      const bySku = new Map(found.map((p) => [p.sku.toLowerCase(), p]));
+      const linked: Array<typeof shopWordPressProducts.$inferInsert> = [];
+      const media: Array<typeof shopWordPressImages.$inferInsert> = [];
+      for (const item of creates) {
+        const made = bySku.get(item.sku.toLowerCase());
+        if (!made || made.id <= 0) continue;
+        linked.push({
+          shopId,
+          siteUrl: site.url,
+          wooId: made.id,
+          productId: item.productId,
+          sentHash: item.hash,
+        });
+        if (
+          item.imageIds.length &&
+          made.images.length === item.imageIds.length &&
+          made.images.every((id) => id > 0)
+        ) {
+          item.imageIds.forEach((imageId, n) =>
+            media.push({
+              shopId,
+              siteUrl: site.url,
+              imageId,
+              wooMediaId: made.images[n],
+            }),
+          );
+        }
+      }
+      await this.saveLinks(linked, media);
+    } catch (error) {
+      this.logger.warn(
+        `Couldn’t read back a product batch that got no answer: ${message(error)}`,
+      );
     }
   }
 
@@ -645,8 +765,16 @@ export class WordPressProductSendService
         categoryId,
       ]);
     }
+    // WordPress fetches each picture from its address: one it would refuse
+    // (development's localhost) leaves pictures out, rather than failing
+    // every product that has one.
+    const mediaOrigin = new URL(this.disk.url('x'), 'http://localhost').origin;
+    const picturesLeftOut =
+      images.length > 0 && isLocalAddress(this.disk.url(images[0].key))
+        ? mediaOrigin
+        : null;
     const imagesOf = new Map<string, SendProduct['images']>();
-    for (const image of images) {
+    for (const image of picturesLeftOut ? [] : images) {
       imagesOf.set(image.productId, [
         ...(imagesOf.get(image.productId) ?? []),
         { id: image.id, url: this.disk.url(image.key), alt: image.alt },
@@ -690,6 +818,7 @@ export class WordPressProductSendService
       links,
       categoryWoo,
       imageMedia: new Map(media.map((m) => [m.imageId, m.wooMediaId])),
+      picturesLeftOut,
     };
   }
 

@@ -31,3 +31,32 @@ export function isTestSite(siteUrl: string): boolean {
     return false;
   }
 }
+
+/**
+ * Whether WordPress would refuse to fetch a file from this address: it
+ * fetches pictures with `wp_safe_remote_get`, which refuses this computer
+ * and private networks (as our media are in development,
+ * http://localhost:4000/media/…).
+ */
+export function isLocalAddress(address: string): boolean {
+  let host: string;
+  try {
+    host = new URL(address).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  } catch {
+    return true;
+  }
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1') {
+    return true;
+  }
+  const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
+  if (!ip) return false;
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  return (
+    a === 127 ||
+    a === 10 ||
+    a === 0 ||
+    (a === 192 && b === 168) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 169 && b === 254)
+  );
+}

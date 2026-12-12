@@ -171,6 +171,7 @@ describe('WooCommerceClient lists', () => {
       name: 'Shirt & Tie 1',
       status: 'publish',
       type: 'simple',
+      slug: '',
     });
     expect(read[1].sku).toBe('S-2');
     const first = new URL(href(fetch.mock.calls[0][0]));
@@ -180,7 +181,7 @@ describe('WooCommerceClient lists', () => {
       page: '1',
       orderby: 'id',
       order: 'asc',
-      _fields: 'id,sku,name,status,type',
+      _fields: 'id,sku,name,status,type,slug',
     });
     expect(fetch).toHaveBeenCalledTimes(3);
   });
@@ -411,5 +412,67 @@ describe('WooCommerceClient.batchCategories', () => {
         create: [{ name: 'A' }],
       }),
     ).rejects.toThrow('answered 0 of 1 category creates');
+  });
+});
+
+describe('WooCommerceClient product helpers', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads the tax setting, null when taxes are off or it can’t be read', async () => {
+    const setting = (taxes: string, included: string) =>
+      serve({
+        '/wp-json/wc/v3/settings/general/woocommerce_calc_taxes': () =>
+          json({ value: taxes }),
+        '/wp-json/wc/v3/settings/tax/woocommerce_prices_include_tax': () =>
+          json({ value: included }),
+      });
+    const client = new WooCommerceClient();
+    setting('yes', 'yes');
+    await expect(client.pricesIncludeTax(site)).resolves.toBe(true);
+    vi.restoreAllMocks();
+    setting('yes', 'no');
+    await expect(client.pricesIncludeTax(site)).resolves.toBe(false);
+    vi.restoreAllMocks();
+    setting('no', 'no');
+    await expect(client.pricesIncludeTax(site)).resolves.toBeNull();
+    vi.restoreAllMocks();
+    serve({});
+    await expect(client.pricesIncludeTax(site)).resolves.toBeNull();
+  });
+
+  it('finds products by SKU with their pictures’ media ids', async () => {
+    const fetch = serve({
+      '/wp-json/wc/v3/products': () =>
+        json([{ id: 4, sku: 'A-1', images: [{ id: 9 }, { id: 10 }] }]),
+    });
+    await expect(
+      new WooCommerceClient().productsBySku(site, ['A-1', 'B 2']),
+    ).resolves.toEqual([{ id: 4, sku: 'A-1', images: [9, 10] }]);
+    const url = new URL(href(fetch.mock.calls[0][0]));
+    expect(url.searchParams.get('sku')).toBe('A-1,B 2');
+  });
+
+  it('stops reading a list when told to, with the reason given', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (_input, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('aborted')),
+          ),
+        ),
+    );
+    const stop = new AbortController();
+    const reading = new WooCommerceClient().products(site, {
+      signal: stop.signal,
+    });
+    const reason = new Error('Stop pressed');
+    stop.abort(reason);
+    let error: unknown;
+    try {
+      await reading;
+    } catch (failure) {
+      error = failure;
+    }
+    expect(error).toBe(reason);
   });
 });

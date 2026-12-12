@@ -664,7 +664,9 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
   function wooProducts(
     start: Array<{ id: number; sku: string; status?: string; type?: string }>,
     pricesIncludeTax: 'yes' | 'no',
+    { failFirstBatch = false } = {},
   ) {
+    let batchCalls = 0;
     const store = new Map<number, Record<string, unknown> & { id: number }>(
       start.map((p) => [
         p.id,
@@ -676,6 +678,15 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     const sent: Array<Record<string, unknown>> = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = new URL(href(input));
+      if (
+        url.pathname === '/wp-json/wc/v3/products' &&
+        url.searchParams.has('sku')
+      ) {
+        const skus = (url.searchParams.get('sku') ?? '').split(',');
+        return Response.json(
+          [...store.values()].filter((p) => skus.includes(String(p.sku))),
+        );
+      }
       if (url.pathname === '/wp-json/wc/v3/products') {
         const trashed = url.searchParams.get('status') === 'trash';
         const all = [...store.values()].filter(
@@ -693,6 +704,12 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
         '/wp-json/wc/v3/settings/tax/woocommerce_prices_include_tax'
       ) {
         return Response.json({ value: pricesIncludeTax });
+      }
+      if (
+        url.pathname ===
+        '/wp-json/wc/v3/settings/general/woocommerce_calc_taxes'
+      ) {
+        return Response.json({ value: 'yes' });
       }
       if (url.pathname === '/wp-json/wc/v3/products/batch') {
         const body = JSON.parse(init?.body as string) as {
@@ -720,6 +737,10 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
             return { id: product.id, images };
           }),
         };
+        // Done, but the answer is lost (a timeout on the way back).
+        if (failFirstBatch && batchCalls++ === 0) {
+          return Response.json({ message: 'Gateway Timeout' }, { status: 504 });
+        }
         return Response.json(answer);
       }
       throw new Error(`unexpected request: ${url.href}`);
@@ -839,6 +860,36 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     expect(ours(woo.sent)).toEqual([`wp-${run}-a`]);
     expect(woo.store.get(7)).toMatchObject({ stock_quantity: 2 });
     // Every product in the database is sent: a dev database's take a while.
+  }, 120_000);
+
+  it('links what a batch made when its answer got lost', async () => {
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://my-shop.local',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    // Sorted first by SKU, so it's in the first batch.
+    const a = await product(`0wp-${run}`);
+    try {
+      const woo = wooProducts([], 'yes', { failFirstBatch: true });
+      const failed = await productRun('full');
+      expect(failed.status).toBe('failed');
+      const made = [...woo.store.values()].find((p) => p.sku === `0wp-${run}`);
+      const [link] = await db
+        .select()
+        .from(shopWordPressProducts)
+        .where(eq(shopWordPressProducts.productId, a));
+      expect(link?.wooId).toBe(made?.id);
+    } finally {
+      await db
+        .delete(shopWordPressProducts)
+        .where(eq(shopWordPressProducts.productId, a));
+      await db.delete(products).where(eq(products.id, a));
+    }
   }, 120_000);
 
   it('wants the categories sent first, and refuses a real site (403)', async () => {
