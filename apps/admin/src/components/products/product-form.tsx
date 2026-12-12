@@ -86,15 +86,18 @@ const emptyProduct: ProductInput = {
 
 /**
  * Create a product (no `product`) or edit one: the whole page, with its
- * title and actions in a bar that stays in view. `images` goes in the left
- * column, under the texts (it saves on its own).
+ * title and actions in a bar that stays in view. `images` and then
+ * `translations` go in the left column, under the texts (each saves on
+ * its own).
  */
 export function ProductForm({
   product,
   images,
+  translations,
 }: {
   product?: Product;
   images: ReactNode;
+  translations?: ReactNode;
 }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<ShopType>('b2c');
@@ -633,6 +636,7 @@ export function ProductForm({
                 </Card>
 
                 {images}
+                {translations}
               </div>
 
               <div className="min-w-0 space-y-6">

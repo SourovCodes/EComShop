@@ -18,8 +18,8 @@ async function HomePageContent({ params }: PageProps<'/[lang]/[shop]'>) {
   const context = await pageContext(params);
   const { shop, language, t } = context;
   const [categories, products] = await Promise.all([
-    getCategories(shop.id),
-    getProducts(shop.id, { limit: 8 }),
+    getCategories(shop.id, language),
+    getProducts(shop.id, language, { limit: 8 }),
   ]);
   const { roots } = categoryTree(categories, language);
   return (

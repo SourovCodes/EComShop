@@ -1,6 +1,6 @@
 // The storefront's own texts in its four languages. Product and category
-// names and descriptions come from the catalog as they are stored there:
-// they are not translated here.
+// names and descriptions come from the API, in the page's language where
+// the catalog has a translation (see lib/api.ts).
 
 export const LANGUAGES = ['de', 'fr', 'it', 'en'] as const;
 export type Language = (typeof LANGUAGES)[number];

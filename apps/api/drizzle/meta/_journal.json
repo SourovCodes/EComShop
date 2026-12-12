@@ -204,6 +204,13 @@
       "when": 1797065874591,
       "tag": "0028_remove_wordpress",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797068871763,
+      "tag": "0029_translations",
+      "breakpoints": true
     }
   ]
 }

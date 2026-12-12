@@ -9,12 +9,15 @@ import { inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { CategoriesService } from '../catalog/categories.service.js';
+import { CategoryTranslationsService } from '../catalog/category-translations.service.js';
+import { ProductTranslationsService } from '../catalog/product-translations.service.js';
 import { ProductsService } from '../catalog/products.service.js';
 import { ShopsService } from '../catalog/shops.service.js';
 import {
   categories,
   productCategories,
   productImages,
+  productTranslations,
   products,
   shops,
 } from '../db/schema.js';
@@ -32,6 +35,8 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
   let shopsService: ShopsService;
   let categoriesService: CategoriesService;
   let productsService: ProductsService;
+  let productTranslationsService: ProductTranslationsService;
+  let categoryTranslationsService: CategoryTranslationsService;
   const shopIds: string[] = [];
   const productIds: string[] = [];
   let shopCount = 0;
@@ -102,6 +107,8 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     shopsService = new ShopsService(db);
     categoriesService = new CategoriesService(db, disk);
     productsService = new ProductsService(db, disk);
+    productTranslationsService = new ProductTranslationsService(db);
+    categoryTranslationsService = new CategoryTranslationsService(db);
   });
 
   afterAll(async () => {
@@ -112,6 +119,9 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       await db
         .delete(productImages)
         .where(inArray(productImages.productId, productIds));
+      await db
+        .delete(productTranslations)
+        .where(inArray(productTranslations.productId, productIds));
       await db.delete(products).where(inArray(products.id, productIds));
     }
     if (shopIds.length) {
@@ -164,7 +174,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     await newCategory(shop.id, 'Aus', maths.id, false);
     await newCategory(other.id, 'Fremd');
 
-    expect(await storefront.categories(shop.id)).toEqual([
+    expect(await storefront.categories(shop.id, 'de')).toEqual([
       {
         id: maths.id,
         parentId: null,
@@ -251,7 +261,9 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       expect(page.items.map((item) => item.name)).toEqual(names);
       expect(page.items.map((item) => item.price)).toEqual([null, null]);
     }
-    expect((await storefront.product(b2b.id, cheap.sku)).price).toBeNull();
+    expect(
+      (await storefront.product(b2b.id, cheap.sku, 'de')).price,
+    ).toBeNull();
   });
 
   it('pages through a search', async () => {
@@ -307,7 +319,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     }
 
     // Its categories: this shop's visible ones only.
-    const product = await storefront.product(shop.id, both.sku);
+    const product = await storefront.product(shop.id, both.sku, 'de');
     expect(product.categoryIds).toEqual([maths.id, geo.id].toSorted());
   });
 
@@ -335,7 +347,11 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       })),
     );
 
-    const product = await storefront.product(shop.id, made.sku.toLowerCase());
+    const product = await storefront.product(
+      shop.id,
+      made.sku.toLowerCase(),
+      'de',
+    );
     expect(product).toEqual({
       id: made.id,
       sku: made.sku,
@@ -371,9 +387,87 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
 
     const inactive = await newProduct('Weg', { active: false });
     for (const sku of [inactive.sku, `nope-${run}`]) {
-      await expect(storefront.product(shop.id, sku)).rejects.toThrow(
+      await expect(storefront.product(shop.id, sku, 'de')).rejects.toThrow(
         NotFoundException,
       );
     }
+  });
+
+  it('names categories in the language asked for, where translated', async () => {
+    const shop = await newShop();
+    const games = await newCategory(shop.id, 'Spiele');
+    const maths = await newCategory(shop.id, 'Mathe');
+    await categoryTranslationsService.save(shop.id, games.id, {
+      fr: 'Jeux',
+      it: '',
+      en: 'Games',
+    });
+    const names = async (language: 'de' | 'fr' | 'it' | 'en') =>
+      (await storefront.categories(shop.id, language)).map((c) => c.name);
+    expect(await names('de')).toEqual(['Spiele', 'Mathe']);
+    expect(await names('fr')).toEqual(['Jeux', 'Mathe']);
+    expect(await names('it')).toEqual(['Spiele', 'Mathe']);
+    expect(await names('en')).toEqual(['Games', 'Mathe']);
+    // The address stays the catalog's in every language.
+    expect(
+      (await storefront.categories(shop.id, 'fr')).map((c) => c.slug),
+    ).toEqual([games.slug, maths.slug]);
+  });
+
+  it('shows products in the language asked for, text by text', async () => {
+    const shop = await newShop('b2c');
+    const edu = await newShop('edu');
+    const empty = { b2c: '', b2b: '', edu: '' };
+    const category = await newCategory(shop.id, 'Sprachen');
+    const made = await newProduct('Zirkel', {
+      categoryIds: [category.id],
+      shortDescription: { ...empty, b2c: '<p>Kurz</p>' },
+      longDescription: { b2c: '<p>Lang</p>', b2b: '', edu: '<p>Schule</p>' },
+    });
+    await newProduct('Lineal', { categoryIds: [category.id] });
+    await productTranslationsService.save(made.id, 'fr', {
+      name: { ...empty, b2c: `${run} Compas` },
+      shortDescription: empty,
+      longDescription: { ...empty, b2c: '<p>Long</p>' },
+    });
+
+    const fr = await storefront.product(shop.id, made.sku, 'fr');
+    expect(fr.name).toBe(`${run} Compas`);
+    // Not translated: as the catalog stores it.
+    expect(fr.shortDescription).toBe('<p>Kurz</p>');
+    expect(fr.longDescription).toBe('<p>Long</p>');
+    for (const language of ['de', 'it'] as const) {
+      expect(
+        await storefront.product(shop.id, made.sku, language),
+      ).toMatchObject({
+        name: `${run} Zirkel`,
+        longDescription: '<p>Lang</p>',
+      });
+    }
+    // The edu shop shows its own description: the b2c translation is of
+    // another text, so it isn't used. The title has one version: translated.
+    expect(await storefront.product(edu.id, made.sku, 'fr')).toMatchObject({
+      name: `${run} Compas`,
+      longDescription: '<p>Schule</p>',
+    });
+
+    // Lists: translated titles, sorted as shown, found under both titles.
+    const inCategory = { category: category.id };
+    expect(titles(await list(shop.id, { ...inCategory, lang: 'fr' }))).toEqual([
+      'Compas',
+      'Lineal',
+    ]);
+    expect(titles(await list(shop.id, inCategory))).toEqual([
+      'Lineal',
+      'Zirkel',
+    ]);
+    for (const q of [`${run} compas`, `${run} zirkel`]) {
+      const found = await list(shop.id, { ...inCategory, lang: 'fr', q });
+      expect(found.total).toBe(1);
+      expect(found.items[0].id).toBe(made.id);
+    }
+    expect(
+      (await list(shop.id, { ...inCategory, q: `${run} compas` })).total,
+    ).toBe(0);
   });
 });

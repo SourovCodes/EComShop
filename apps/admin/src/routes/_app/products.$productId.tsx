@@ -4,6 +4,7 @@ import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
 import { PageHeader } from '@/components/layout/page-header';
 import { ProductForm } from '@/components/products/product-form';
+import { ProductTranslations } from '@/components/products/product-translations';
 import {
   KontorProductImages,
   ProductImages,
@@ -67,6 +68,14 @@ function EditProductPage() {
     <ProductForm
       key={product.id}
       product={product}
+      translations={
+        // Kontor products too: Kontor owns only the German texts.
+        <ProductTranslations
+          key={`translations-${product.id}`}
+          productId={product.id}
+          readOnly={!admin}
+        />
+      }
       images={
         // A Kontor product's images come from Kontor: shown, not edited;
         // so are every product's for a shop manager.
