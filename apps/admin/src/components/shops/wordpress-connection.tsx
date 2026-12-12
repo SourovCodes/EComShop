@@ -225,8 +225,8 @@ function ConnectionForm({
                     />
                     <FieldDescription>
                       The shop’s address, with https:// (or http:// for a site
-                      without it: the keys are never sent then, but products and
-                      prices travel unencrypted).
+                      without it: the secret is never sent then, but the
+                      consumer key and the data travel unencrypted).
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>

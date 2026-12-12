@@ -17,6 +17,12 @@ const LIST_TIMEOUT_MS = 30_000;
 const PAGE_SIZE = 100;
 /** Pages read at once: quick, without crowding a small site. */
 const PAGES_AT_ONCE = 4;
+/**
+ * How long reading a whole list may take. The admin reaches the API through
+ * nginx and Cloudflare, which gives up after 100 s: past this, a clear 502
+ * instead of their bare 504.
+ */
+const LIST_DEADLINE_MS = 80_000;
 /** The most items a list is read up to (past it: a 502). */
 export const WOOCOMMERCE_LIST_MAX = 50_000;
 
@@ -29,6 +35,9 @@ export type WooProduct = {
   status: string;
   type: string;
 };
+
+/** A list as read, with the total WooCommerce gave for it. */
+export type WooList<T> = { items: T[]; total: number };
 
 /** A WooCommerce product category (`parent` 0 at the top). */
 export type WooCategory = { id: number; name: string; parent: number };
@@ -74,61 +83,103 @@ export class WooCommerceClient {
     };
   }
 
-  /** Every product (any status but trashed), with what matching needs. */
-  async products(site: WooCommerceSite): Promise<WooProduct[]> {
-    const rows = await this.list(
+  /**
+   * Every product (any status but trashed), with what matching needs, and
+   * how many WooCommerce said it has (fewer read: changed while reading).
+   */
+  async products(site: WooCommerceSite): Promise<WooList<WooProduct>> {
+    const { rows, total } = await this.list(
       site,
       '/wp-json/wc/v3/products',
       'id,sku,name,status,type',
     );
-    return rows.map((row) => ({
-      id: row.id,
-      sku: text(row.sku).trim(),
-      name: decodeHtml(text(row.name)).trim(),
-      status: text(row.status),
-      type: text(row.type),
-    }));
+    return {
+      total,
+      items: rows.map((row) => ({
+        id: row.id,
+        sku: text(row.sku).trim(),
+        name: decodeHtml(text(row.name)).trim(),
+        status: text(row.status),
+        type: text(row.type),
+      })),
+    };
   }
 
-  /** Every product category. */
-  async categories(site: WooCommerceSite): Promise<WooCategory[]> {
-    const rows = await this.list(
+  /** Every product category, and how many WooCommerce said it has. */
+  async categories(site: WooCommerceSite): Promise<WooList<WooCategory>> {
+    const { rows, total } = await this.list(
       site,
       '/wp-json/wc/v3/products/categories',
       'id,name,parent',
     );
-    return rows.map((row) => ({
-      id: row.id,
-      name: decodeHtml(text(row.name)).trim(),
-      parent:
-        typeof row.parent === 'number' && Number.isInteger(row.parent)
-          ? row.parent
-          : 0,
-    }));
+    return {
+      total,
+      items: rows.map((row) => ({
+        id: row.id,
+        name: decodeHtml(text(row.name)).trim(),
+        parent:
+          typeof row.parent === 'number' && Number.isInteger(row.parent)
+            ? row.parent
+            : 0,
+      })),
+    };
   }
 
   /**
    * Every item of a list, read in pages of 100 by id (a few at once); an
-   * item that moved between pages meanwhile is kept once.
+   * item that moved between pages meanwhile is kept once. The first failure,
+   * or the deadline, stops every page still being read or waiting.
    */
   private async list(
     site: WooCommerceSite,
     path: string,
     fields: string,
-  ): Promise<Array<Record<string, unknown> & { id: number }>> {
+  ): Promise<{
+    rows: Array<Record<string, unknown> & { id: number }>;
+    total: number;
+  }> {
+    const stop = new AbortController();
+    let read = 0;
+    let pages = 1;
+    const deadline = setTimeout(
+      () =>
+        stop.abort(
+          new BadGatewayException(
+            `Reading ${path} from WooCommerce took over ${LIST_DEADLINE_MS / 1000} seconds (${read} of ${pages} pages read): the site is too slow to preview at once`,
+          ),
+        ),
+      LIST_DEADLINE_MS,
+    );
     const page = async (n: number) => {
       const { body, headers } = await this.request(
         site,
         `${path}?per_page=${PAGE_SIZE}&page=${n}&orderby=id&order=asc&_fields=${fields}`,
-        { auth: true, timeoutMs: LIST_TIMEOUT_MS },
+        { auth: true, timeoutMs: LIST_TIMEOUT_MS, signal: stop.signal },
       );
       if (!Array.isArray(body)) {
         throw new BadGatewayException(
           `WooCommerce didn’t answer ${path} with a list`,
         );
       }
+      read++;
       return { items: body as unknown[], headers };
     };
+    try {
+      return await this.readPages(path, page, stop, (n) => (pages = n));
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
+  private async readPages(
+    path: string,
+    page: (n: number) => Promise<{ items: unknown[]; headers: Headers }>,
+    stop: AbortController,
+    setPages: (pages: number) => void,
+  ): Promise<{
+    rows: Array<Record<string, unknown> & { id: number }>;
+    total: number;
+  }> {
     const first = await page(1);
     // Number(null) would be 0: a missing header must not read as none.
     const total = Number(first.headers.get('x-wp-total') ?? Number.NaN);
@@ -148,12 +199,19 @@ export class WooCommerceClient {
         `WooCommerce has ${total} of ${path}, more than ${WOOCOMMERCE_LIST_MAX} that are read`,
       );
     }
+    setPages(pages);
     const results: unknown[][] = [first.items];
     let next = 2;
     const worker = async () => {
-      while (next <= pages) {
+      while (next <= pages && !stop.signal.aborted) {
         const n = next++;
-        results[n - 1] = (await page(n)).items;
+        try {
+          results[n - 1] = (await page(n)).items;
+        } catch (error) {
+          // The others stop too: their requests are cut, none more start.
+          stop.abort(error);
+          throw error;
+        }
       }
     };
     await Promise.all(Array.from({ length: PAGES_AT_ONCE }, worker));
@@ -169,7 +227,7 @@ export class WooCommerceClient {
         byId.set(id, item as Record<string, unknown> & { id: number });
       }
     }
-    return [...byId.values()];
+    return { rows: [...byId.values()], total };
   }
 
   /** A list's total (WordPress's X-WP-Total), reading one item. */
@@ -191,7 +249,11 @@ export class WooCommerceClient {
   private async request(
     site: WooCommerceSite,
     path: string,
-    { auth, timeoutMs = TIMEOUT_MS }: { auth: boolean; timeoutMs?: number },
+    {
+      auth,
+      timeoutMs = TIMEOUT_MS,
+      signal,
+    }: { auth: boolean; timeoutMs?: number; signal?: AbortSignal },
   ): Promise<{ body: unknown; headers: Headers }> {
     // Over https the key pair goes as Basic auth; over http WooCommerce
     // takes only OAuth 1.0a signatures (the secret is never sent).
@@ -215,9 +277,16 @@ export class WooCommerceClient {
         // A redirect would drop the key on the way (or send it elsewhere):
         // the saved address must be the site's own.
         redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+          : AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
+      // Stopped from outside (the deadline, another page's failure): its
+      // reason says why.
+      if (signal?.aborted && signal.reason instanceof Error) {
+        throw signal.reason;
+      }
       throw new BadGatewayException(
         error instanceof Error && error.name === 'TimeoutError'
           ? `${site.url} didn’t answer within ${timeoutMs / 1000} seconds`

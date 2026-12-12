@@ -72,9 +72,21 @@ export class WordPressPreviewService {
         active: product.active,
       })),
       categories: ourCategories,
-      wooProducts,
-      wooCategories,
+      wooProducts: wooProducts.items,
+      wooCategories: wooCategories.items,
     });
+    // Offset pages shift when items change while reading: fewer than
+    // WooCommerce's total means some may be missing (shown as new).
+    for (const [list, name] of [
+      [wooProducts, 'products'],
+      [wooCategories, 'categories'],
+    ] as const) {
+      if (list.items.length < list.total) {
+        plan.warnings.unshift(
+          `WooCommerce said it has ${list.total} ${name}, but ${list.items.length} were read (changed while reading?): read again before relying on this.`,
+        );
+      }
+    }
     return { ...plan, fetchedAt: new Date().toISOString() };
   }
 }

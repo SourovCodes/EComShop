@@ -158,7 +158,9 @@ function walk<T extends { name: string }, Id>(
       orphans.push(item);
       up = null;
     }
-    children.set(up, [...(children.get(up) ?? []), item]);
+    const siblings = children.get(up);
+    if (siblings) siblings.push(item);
+    else children.set(up, [item]);
   }
   const paths: Array<{ item: T; path: string[] }> = [];
   const seen = new Set<Id>();

@@ -161,7 +161,8 @@ describe('WooCommerceClient lists', () => {
           headers: { 'x-wp-total': '250', 'x-wp-totalpages': '3' },
         });
       });
-    const read = await new WooCommerceClient().products(site);
+    const { items: read, total } = await new WooCommerceClient().products(site);
+    expect(total).toBe(250);
     expect(read).toHaveLength(250);
     expect(read[0]).toEqual({
       id: 1,
@@ -194,10 +195,13 @@ describe('WooCommerceClient lists', () => {
           { headers: { 'x-wp-total': '2', 'x-wp-totalpages': '1' } },
         ),
     });
-    await expect(new WooCommerceClient().categories(site)).resolves.toEqual([
-      { id: 1, name: 'Bücher', parent: 0 },
-      { id: 2, name: 'Romane & Krimis', parent: 1 },
-    ]);
+    await expect(new WooCommerceClient().categories(site)).resolves.toEqual({
+      total: 2,
+      items: [
+        { id: 1, name: 'Bücher', parent: 0 },
+        { id: 2, name: 'Romane & Krimis', parent: 1 },
+      ],
+    });
   });
 
   it.each([
@@ -212,6 +216,56 @@ describe('WooCommerceClient lists', () => {
     await expect(new WooCommerceClient().products(site)).rejects.toThrow(
       message,
     );
+  });
+
+  it('stops reading every page once one fails', async () => {
+    const asked: number[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const n = Number(new URL(href(input)).searchParams.get('page'));
+      asked.push(n);
+      if (n === 2) return json({ message: 'boom' }, { status: 500 });
+      // The others take a while, and end when their request is cut.
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, n === 1 ? 0 : 50);
+        init?.signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+      return json([{ id: n }], {
+        headers: { 'x-wp-total': '5000', 'x-wp-totalpages': '50' },
+      });
+    });
+    await expect(new WooCommerceClient().products(site)).rejects.toThrow(
+      'answered HTTP 500',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Page 1, then the first four at once; none after the failure.
+    expect(asked.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('gives up with a clear message past the deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(
+        (_input, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError')),
+            );
+          }),
+      );
+      const reading = new WooCommerceClient().products(site);
+      const caught = reading.catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(80_000);
+      const error = await caught;
+      expect(error).toBeInstanceOf(BadGatewayException);
+      expect((error as Error).message).toContain(
+        'took over 80 seconds (0 of 1 pages read)',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses items without an id (502)', async () => {
