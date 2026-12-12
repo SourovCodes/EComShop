@@ -223,7 +223,7 @@ export const products = pgTable(
 
 /**
  * A product's images, in `position` order (0 is the main one). The files
- * live in object storage (R2), under `key` (the original as uploaded) and
+ * live in storage (the media folder), under `key` (the original as uploaded) and
  * `thumbnail_key` (a small WebP copy for the admin).
  */
 export const productImages = pgTable(

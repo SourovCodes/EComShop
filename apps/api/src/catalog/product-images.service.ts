@@ -28,7 +28,7 @@ type Db = NodePgDatabase;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /**
- * A product's images: the files in storage (R2), the order and alt texts in
+ * A product's images: the files in storage (the media folder), the order and alt texts in
  * the database. Every change applies at once (no draft state).
  */
 @Injectable()
