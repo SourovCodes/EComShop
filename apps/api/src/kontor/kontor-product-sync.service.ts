@@ -69,7 +69,7 @@ const IMAGE_PRODUCTS_AT_ONCE = 12;
  * Limits for the image step, over all products. Measured from the server:
  * a download takes about 30 ms (8 at once serve over 200 files a second),
  * processing about 44 ms of CPU (its own limit, `PROCESSING`), and the
- * two uploads to R2 most of the rest, so uploads get the most places.
+ * two uploads to storage most of the rest, so uploads get the most places.
  * Each step frees its place when done, so a slow upload doesn't hold up
  * downloads. `IMAGES_IN_FLIGHT` bounds how many are under way, and so in
  * memory, at once.

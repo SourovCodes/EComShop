@@ -40,6 +40,9 @@ ENV NODE_ENV=production
 ENV PORT=4000
 WORKDIR /app
 COPY --from=api-builder --chown=node:node /prod/api .
+# Uploaded files: the media volume is mounted here. A new volume copies this
+# folder's owner, so the API (user node) can write to it.
+RUN mkdir -p /data/media && chown node:node /data/media
 USER node
 EXPOSE 4000
 # Bring the database schema up to date, then start the API. A failed
