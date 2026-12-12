@@ -122,6 +122,26 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     expect(boss.body).toMatchObject({ role: 'admin', shopIds: [] });
   });
 
+  it('serves the storefront catalog without signing in, the admin routes not', async () => {
+    const http = request(app.getHttpServer());
+    const shop = await http.get(`/storefront/shops/${shopA}`).expect(200);
+    expect(shop.body).toMatchObject({ id: shopA, pricesShown: true });
+    await http.get(`/storefront/shops/${shopA}/categories`).expect(200);
+    const page = await http
+      .get(`/storefront/shops/${shopA}/products?limit=1`)
+      .expect(200);
+    expect(page.body.items.length).toBeLessThanOrEqual(1);
+    await http.get(`/storefront/shops/${shopA}/products?limit=0`).expect(400);
+    await http.get('/storefront/shops/not-an-id').expect(400);
+    await http
+      .get(`/storefront/shops/by-domain/nobody-${run}.example.ch`)
+      .expect(404);
+    // Reading only.
+    await http.post(`/storefront/shops/${shopA}/products`).expect(404);
+    await http.get(`/shops/${shopA}`).expect(401);
+    await http.get('/products').expect(401);
+  });
+
   it('shows a shop manager only their shops', async () => {
     const list = await request(app.getHttpServer())
       .get(`/shops?q=${run}`)

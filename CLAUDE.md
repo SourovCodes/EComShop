@@ -1,6 +1,6 @@
 # EComShop
 
-pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages; the storefront has no business logic yet.
+pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages, and a public read-only catalog (`/storefront/…`: a shop's active categories and products, no prices in b2b and edu shops, no stock counts) for the storefront, which has no pages for it yet.
 
 ## Layout
 
