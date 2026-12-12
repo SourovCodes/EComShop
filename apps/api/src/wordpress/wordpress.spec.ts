@@ -1,0 +1,229 @@
+import { randomBytes } from 'node:crypto';
+import { PasswordHasher } from '@nestjs/authentication';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { eq, inArray } from 'drizzle-orm';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../app.module.js';
+import { adminUsers, shops, shopWordPress } from '../db/schema.js';
+
+// Connecting a shop to WordPress, over HTTP against a real PostgreSQL, with
+// WooCommerce stood in for by a mocked fetch.
+const url = process.env.DATABASE_URL;
+const run = Math.random().toString(36).slice(2, 8);
+const password = 'a long test password';
+const key = `ck_${'a1'.repeat(20)}`;
+const secret = `cs_${'b2'.repeat(20)}`;
+const otherKey = `ck_${'c3'.repeat(20)}`;
+
+/** A fetch call's address, whatever form it came in. */
+const href = (input: string | URL | Request) =>
+  typeof input === 'string'
+    ? input
+    : input instanceof URL
+      ? input.href
+      : input.url;
+
+describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
+  let app: INestApplication<App>;
+  let pool: Pool;
+  let db: NodePgDatabase;
+  let cookie = '';
+  let userId = '';
+  let shopId = '';
+  const savedSecretsKey = process.env.SECRETS_KEY;
+
+  const http = () => request(app.getHttpServer());
+
+  beforeAll(async () => {
+    process.env.SECRETS_KEY = randomBytes(32).toString('base64');
+    pool = new Pool({ connectionString: url });
+    db = drizzle({ client: pool });
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication();
+    await app.init();
+    const passwordHash = await module.get(PasswordHasher).hash(password);
+    const [user] = await db
+      .insert(adminUsers)
+      .values({ email: `wp-${run}@test.ch`, passwordHash, role: 'admin' })
+      .returning();
+    userId = user.id;
+    const response = await http()
+      .post('/auth/sign-in')
+      .send({ email: user.email, password })
+      .expect(200);
+    cookie = (
+      ([] as string[])
+        .concat(response.headers['set-cookie'] ?? [])
+        .find((line) => line.startsWith('__Host-sid=')) ?? ''
+    ).split(';')[0];
+    const [shop] = await db
+      .insert(shops)
+      .values({ name: `WP ${run}`, type: 'b2c', paymentMethods: ['invoice'] })
+      .returning();
+    shopId = shop.id;
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  afterAll(async () => {
+    if (shopId) {
+      await db.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
+      await db.delete(shops).where(eq(shops.id, shopId));
+    }
+    if (userId) {
+      await db.delete(adminUsers).where(inArray(adminUsers.id, [userId]));
+    }
+    await app.close();
+    await pool.end();
+    process.env.SECRETS_KEY = savedSecretsKey;
+  });
+
+  it('connects a shop, keeping the keys encrypted and unanswered', async () => {
+    await http()
+      .get(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .expect(200, { connection: null });
+    // A new connection needs both keys.
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({ url: 'shop.example.ch', consumerKey: '', consumerSecret: '' })
+      .expect(400);
+    const saved = await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'shop.example.ch/',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    expect(saved.body).toMatchObject({
+      url: 'https://shop.example.ch',
+      consumerKeyHint: 'ck_…a1a1',
+    });
+    expect(JSON.stringify(saved.body)).not.toContain(secret);
+    const [row] = await db
+      .select()
+      .from(shopWordPress)
+      .where(eq(shopWordPress.shopId, shopId));
+    expect(row.consumerKey).not.toContain(key);
+    expect(row.consumerSecret).not.toContain(secret);
+    expect(row.consumerKey.startsWith('v1.')).toBe(true);
+  });
+
+  it('keeps saved keys when they are left empty, and changes one alone', async () => {
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'https://shop2.example.ch',
+        consumerKey: otherKey,
+        consumerSecret: '',
+      })
+      .expect(200)
+      .expect((response) =>
+        expect(response.body).toMatchObject({
+          url: 'https://shop2.example.ch',
+          consumerKeyHint: 'ck_…c3c3',
+        }),
+      );
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (input) => {
+        const path = new URL(href(input)).pathname;
+        return path === '/wp-json/'
+          ? Response.json({ name: 'Shop 2', namespaces: ['wc/v3'] })
+          : Response.json([], { headers: { 'x-wp-total': '7' } });
+      });
+    await http()
+      .post(`/shops/${shopId}/wordpress/test`)
+      .set('Cookie', cookie)
+      .expect(200, { siteName: 'Shop 2', products: 7, categories: 7 });
+    // The new key with the secret saved before.
+    const auth = fetch.mock.calls
+      .map(
+        ([, init]) =>
+          (init?.headers as Record<string, string> | undefined)?.Authorization,
+      )
+      .find(Boolean);
+    expect(auth).toBe(
+      `Basic ${Buffer.from(`${otherKey}:${secret}`).toString('base64')}`,
+    );
+  });
+
+  it('passes WooCommerce’s refusals on as 502', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ code: 'rest_no_route' }, { status: 404 }),
+    );
+    await http()
+      .post(`/shops/${shopId}/wordpress/test`)
+      .set('Cookie', cookie)
+      .expect(502)
+      .expect((response) =>
+        expect(response.body.message).toContain('No WordPress REST API'),
+      );
+  });
+
+  it('disconnects, and then has nothing to test (409)', async () => {
+    await http()
+      .delete(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .expect(204);
+    await http()
+      .get(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .expect(200, { connection: null });
+    const untested = await http()
+      .post(`/shops/${shopId}/wordpress/test`)
+      .set('Cookie', cookie)
+      .expect(409);
+    expect(untested.body.message).toContain('isn’t connected');
+  });
+
+  it('answers 404 for an unknown shop and 400 for a bad address', async () => {
+    const unknown = '00000000-0000-4000-8000-000000000000';
+    const missing = await http()
+      .get(`/shops/${unknown}/wordpress`)
+      .set('Cookie', cookie)
+      .expect(404);
+    expect(missing.body.message).toBe('Shop not found');
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://shop.example.ch',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(400);
+  });
+
+  it('stores nothing without SECRETS_KEY (503)', async () => {
+    process.env.SECRETS_KEY = '';
+    try {
+      await http()
+        .put(`/shops/${shopId}/wordpress`)
+        .set('Cookie', cookie)
+        .send({
+          url: 'shop.example.ch',
+          consumerKey: key,
+          consumerSecret: secret,
+        })
+        .expect(503);
+      const rows = await db
+        .select()
+        .from(shopWordPress)
+        .where(eq(shopWordPress.shopId, shopId));
+      expect(rows).toEqual([]);
+    } finally {
+      process.env.SECRETS_KEY = randomBytes(32).toString('base64');
+    }
+  });
+});

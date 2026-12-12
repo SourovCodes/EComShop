@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module.js';
 import { MediaController } from './media/media.controller.js';
 import { storageOptions } from './media/storage.config.js';
 import { KontorModule } from './kontor/kontor.module.js';
+import { WordPressModule } from './wordpress/wordpress.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { KontorModule } from './kontor/kontor.module.js';
     AuthModule,
     CatalogModule,
     KontorModule,
+    WordPressModule,
     HealthModule,
   ],
   controllers: [MediaController],
