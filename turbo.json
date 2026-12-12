@@ -35,7 +35,9 @@
         "KONTOR_API_URL",
         "KONTOR_IMAGES_URL",
         "KONTOR_USER_ID",
-        "KONTOR_WRITES"
+        "KONTOR_WRITES",
+        "API_INTERNAL_URL",
+        "STOREFRONT_FALLBACK_SHOP_ID"
       ]
     },
     "test": {

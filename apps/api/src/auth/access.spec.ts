@@ -122,6 +122,26 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     expect(boss.body).toMatchObject({ role: 'admin', shopIds: [] });
   });
 
+  it('serves the storefront catalog without signing in, the admin routes not', async () => {
+    const http = request(app.getHttpServer());
+    const shop = await http.get(`/storefront/shops/${shopA}`).expect(200);
+    expect(shop.body).toMatchObject({ id: shopA, pricesShown: true });
+    await http.get(`/storefront/shops/${shopA}/categories`).expect(200);
+    const page = await http
+      .get(`/storefront/shops/${shopA}/products?limit=1`)
+      .expect(200);
+    expect(page.body.items.length).toBeLessThanOrEqual(1);
+    await http.get(`/storefront/shops/${shopA}/products?limit=0`).expect(400);
+    await http.get('/storefront/shops/not-an-id').expect(400);
+    await http
+      .get(`/storefront/shops/by-domain/nobody-${run}.example.ch`)
+      .expect(404);
+    // Reading only.
+    await http.post(`/storefront/shops/${shopA}/products`).expect(404);
+    await http.get(`/shops/${shopA}`).expect(401);
+    await http.get('/products').expect(401);
+  });
+
   it('shows a shop manager only their shops', async () => {
     const list = await request(app.getHttpServer())
       .get(`/shops?q=${run}`)
@@ -258,6 +278,136 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .set('Cookie', manager)
       .send({})
       .expect(403);
+  });
+
+  it('lets admins translate products, and managers their shops’ categories', async () => {
+    const http = request(app.getHttpServer());
+    const empty = { b2c: '', b2b: '', edu: '' };
+    const created = await http
+      .post('/products')
+      .set('Cookie', admin)
+      .send({
+        sku: `ACCESS-TR-${run}`,
+        name: { ...empty, b2c: 'Zirkel' },
+        shortDescription: empty,
+        longDescription: empty,
+        prices: { b2c: null, b2b: null, edu: null },
+        stock: 0,
+        active: true,
+        categoryIds: [],
+        manufacturerId: null,
+        ean: '',
+        mpn: '',
+        minQuantity: null,
+        quantityStep: null,
+      })
+      .expect(201);
+    const id = created.body.id as string;
+    productIds.push(id);
+    const body = {
+      name: { ...empty, b2c: 'Compas' },
+      shortDescription: empty,
+      longDescription: empty,
+    };
+    const texts = `/products/${id}/translations`;
+
+    await http.put(`${texts}/fr`).send(body).expect(401);
+    await http.put(`${texts}/fr`).set('Cookie', manager).send(body).expect(403);
+    // German is the catalog's own language, not a translation.
+    await http.put(`${texts}/de`).set('Cookie', admin).send(body).expect(400);
+    await http
+      .put(`${texts}/fr`)
+      .set('Cookie', admin)
+      .send({ name: body.name })
+      .expect(400);
+    const saved = await http
+      .put(`${texts}/fr`)
+      .set('Cookie', admin)
+      .send(body)
+      .expect(200);
+    expect(saved.body.translation).toMatchObject({
+      name: body.name,
+      outdated: false,
+    });
+    // Managers may read them, like products.
+    const read = await http.get(texts).set('Cookie', manager).expect(200);
+    expect(read.body.translations.fr.name.b2c).toBe('Compas');
+    expect(read.body.translations.it).toBeNull();
+
+    // The to-do list isn't taken for a product's id.
+    const todo = await http
+      .get('/products/translations/todo?language=it&limit=1')
+      .set('Cookie', admin)
+      .expect(200);
+    expect(todo.body.total).toBeGreaterThanOrEqual(1);
+    await http
+      .get('/products/translations/todo')
+      .set('Cookie', admin)
+      .expect(400);
+    await http
+      .get('/products/translations/todo?language=it')
+      .set('Cookie', manager)
+      .expect(403);
+    const removed = await http
+      .put(`${texts}/fr`)
+      .set('Cookie', admin)
+      .send({ ...body, name: empty })
+      .expect(200);
+    expect(removed.body).toEqual({ translation: null });
+
+    const category = async (shopId: string) =>
+      (
+        await http
+          .post(`/shops/${shopId}/categories`)
+          .set('Cookie', admin)
+          .send({
+            name: 'Sprachen',
+            slug: 'sprachen',
+            parentId: null,
+            active: true,
+          })
+          .expect(201)
+      ).body.id as string;
+    const inA = await category(shopA);
+    const inB = await category(shopB);
+    const names = await http
+      .put(`/shops/${shopA}/category-translations/${inA}`)
+      .set('Cookie', manager)
+      .send({ fr: 'Langues' })
+      .expect(200);
+    expect(names.body.translations).toEqual({ fr: 'Langues', it: '', en: '' });
+    const listed = await http
+      .get(`/shops/${shopA}/category-translations`)
+      .set('Cookie', manager)
+      .expect(200);
+    expect(
+      listed.body.find((c: { categoryId: string }) => c.categoryId === inA)
+        .translations.fr,
+    ).toBe('Langues');
+    await http
+      .put(`/shops/${shopB}/category-translations/${inB}`)
+      .set('Cookie', manager)
+      .send({ fr: 'Langues' })
+      .expect(403);
+    await http
+      .get(`/shops/${shopB}/category-translations`)
+      .set('Cookie', manager)
+      .expect(403);
+    // Another shop's category, through their own shop.
+    await http
+      .put(`/shops/${shopA}/category-translations/${inB}`)
+      .set('Cookie', manager)
+      .send({ fr: 'Langues' })
+      .expect(404);
+
+    // The storefront answers in the language asked for.
+    const fr = await http
+      .get(`/storefront/shops/${shopA}/categories?lang=fr`)
+      .expect(200);
+    expect(fr.body.find((c: { id: string }) => c.id === inA).name).toBe(
+      'Langues',
+    );
+    await http.get(`/storefront/shops/${shopA}/categories?lang=es`).expect(400);
   });
 
   it('manages users, never leaving none or removing yourself', async () => {
