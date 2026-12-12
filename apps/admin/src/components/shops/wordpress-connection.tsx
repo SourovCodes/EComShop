@@ -223,7 +223,9 @@ function ConnectionForm({
                       aria-invalid={errors.length > 0}
                     />
                     <FieldDescription>
-                      The shop’s address, with https://.
+                      The shop’s address, with https:// (or http:// for a site
+                      without it: the keys are never sent then, but products and
+                      prices travel unencrypted).
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>

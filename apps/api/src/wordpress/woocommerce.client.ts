@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from 'node:crypto';
 import { BadGatewayException, Injectable } from '@nestjs/common';
 import type { WordPressConnectionTest } from '@ecomshop/shared';
 
@@ -37,8 +38,9 @@ type RestIndex = { name?: unknown; namespaces?: unknown };
 
 /**
  * Talks to a shop's WordPress site through WooCommerce's REST API
- * (`/wp-json/wc/v3`), with the key pair as HTTP Basic auth (WooCommerce
- * takes it over https). Every failure becomes a 502 with a message the
+ * (`/wp-json/wc/v3`), with the key pair as HTTP Basic auth over https, or
+ * signing each request with OAuth 1.0a over http (WooCommerce takes Basic
+ * auth only over https). Every failure becomes a 502 with a message the
  * admin shows as it is. Reads only, for now.
  */
 @Injectable()
@@ -191,13 +193,18 @@ export class WooCommerceClient {
     path: string,
     { auth, timeoutMs = TIMEOUT_MS }: { auth: boolean; timeoutMs?: number },
   ): Promise<{ body: unknown; headers: Headers }> {
-    const url = `${site.url}${path}`;
+    // Over https the key pair goes as Basic auth; over http WooCommerce
+    // takes only OAuth 1.0a signatures (the secret is never sent).
+    const signed = auth && site.url.startsWith('http:');
+    const url = signed
+      ? signOAuth(site, 'GET', `${site.url}${path}`)
+      : `${site.url}${path}`;
     let response: Response;
     try {
       response = await fetch(url, {
         headers: {
           Accept: 'application/json',
-          ...(auth
+          ...(auth && !signed
             ? {
                 Authorization: `Basic ${Buffer.from(
                   `${site.consumerKey}:${site.consumerSecret}`,
@@ -260,6 +267,52 @@ function failure(
       : `WooCommerce has no ${path} here (HTTP 404)${reason}`;
   }
   return `${siteUrl} answered HTTP ${response.status}${reason}`;
+}
+
+/** RFC 3986 encoding, as PHP's rawurlencode with ~ kept (WooCommerce's). */
+const rfc3986 = (value: string) =>
+  encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+
+/**
+ * The address with OAuth 1.0a "one-legged" parameters and signature in its
+ * query, as WooCommerce checks them over http (`WC_REST_Authentication::
+ * check_oauth_signature`): HMAC-SHA256 with the secret and "&" as the key,
+ * over METHOD&encoded(address without query)&params, each key and value
+ * encoded once, sorted by key and joined with encoded "=" and "&" (not
+ * encoded again as a whole, as plain OAuth would). The nonce and the
+ * timestamp make each signature good for one request within 15 minutes.
+ */
+export function signOAuth(
+  site: WooCommerceSite,
+  method: string,
+  address: string,
+  now = Date.now(),
+): string {
+  const url = new URL(address);
+  const params = new URLSearchParams(url.search);
+  params.set('oauth_consumer_key', site.consumerKey);
+  params.set('oauth_nonce', randomBytes(16).toString('hex'));
+  params.set('oauth_signature_method', 'HMAC-SHA256');
+  params.set('oauth_timestamp', String(Math.floor(now / 1000)));
+  const pairs = [...params]
+    .map(([key, value]) => [rfc3986(key), rfc3986(value)] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const base = [
+    method.toUpperCase(),
+    rfc3986(`${url.origin}${url.pathname}`),
+    pairs.map(([key, value]) => `${key}%3D${value}`).join('%26'),
+  ].join('&');
+  params.set(
+    'oauth_signature',
+    createHmac('sha256', `${site.consumerSecret}&`)
+      .update(base)
+      .digest('base64'),
+  );
+  url.search = params.toString();
+  return url.href;
 }
 
 /** A field that should be text, as text (else empty). */

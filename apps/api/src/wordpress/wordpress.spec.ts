@@ -269,7 +269,7 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .put(`/shops/${shopId}/wordpress`)
       .set('Cookie', cookie)
       .send({
-        url: 'http://shop.example.ch',
+        url: 'ftp://shop.example.ch',
         consumerKey: key,
         consumerSecret: secret,
       })

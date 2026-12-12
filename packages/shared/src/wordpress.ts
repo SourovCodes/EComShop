@@ -6,7 +6,7 @@ import { z } from 'zod';
  */
 
 /**
- * The site's address as stored: https, no user, query or hash, no trailing
+ * The site's address as stored: http or https, no user, query or hash, no trailing
  * slash ("https://shop.example.ch", or "https://example.ch/shop" when
  * WordPress lives in a folder). A pasted dashboard or API address
  * (…/wp-admin/…, …/wp-json/…, …/wp-login.php) is cut back to the site's.
@@ -24,7 +24,7 @@ export function normalizeWordPressUrl(input: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:') return null;
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   if (url.username || url.password || url.search || url.hash) return null;
   if (!url.hostname.includes('.')) return null;
   const path = url.pathname
@@ -49,7 +49,7 @@ export const wordpressConnectionInputSchema = z.object({
     .max(500, 'At most 500 characters')
     .refine(
       (value) => normalizeWordPressUrl(value) !== null,
-      'An https address, like https://shop.example.ch',
+      'An http or https address, like https://shop.example.ch',
     )
     .transform((value) => normalizeWordPressUrl(value) ?? value),
   consumerKey: z

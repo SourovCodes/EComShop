@@ -1,5 +1,6 @@
 import { BadGatewayException } from '@nestjs/common';
-import { WooCommerceClient } from './woocommerce.client.js';
+import { createHmac } from 'node:crypto';
+import { signOAuth, WooCommerceClient } from './woocommerce.client.js';
 
 const site = {
   url: 'https://shop.example.ch',
@@ -223,5 +224,67 @@ describe('WooCommerceClient lists', () => {
     await expect(new WooCommerceClient().products(site)).rejects.toThrow(
       'without an id',
     );
+  });
+});
+
+describe('WooCommerceClient over http (OAuth 1.0a)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const plain = { ...site, url: 'http://shop.example.ch' };
+
+  it('signs as WooCommerce checks it: params encoded once, sorted', () => {
+    const signed = new URL(
+      signOAuth(
+        plain,
+        'GET',
+        'http://shop.example.ch/wp-json/wc/v3/products?per_page=1&_fields=id,sku',
+        1_700_000_000_000,
+      ),
+    );
+    const params = Object.fromEntries(signed.searchParams);
+    expect(params).toMatchObject({
+      per_page: '1',
+      _fields: 'id,sku',
+      oauth_consumer_key: 'ck_key',
+      oauth_signature_method: 'HMAC-SHA256',
+      oauth_timestamp: '1700000000',
+    });
+    expect(params.oauth_nonce).toMatch(/^[0-9a-f]{32}$/);
+    // The string WooCommerce builds and signs (WC_REST_Authentication).
+    const base =
+      'GET&http%3A%2F%2Fshop.example.ch%2Fwp-json%2Fwc%2Fv3%2Fproducts&' +
+      [
+        '_fields%3Did%2Csku',
+        'oauth_consumer_key%3Dck_key',
+        `oauth_nonce%3D${params.oauth_nonce}`,
+        'oauth_signature_method%3DHMAC-SHA256',
+        'oauth_timestamp%3D1700000000',
+        'per_page%3D1',
+      ].join('%26');
+    expect(params.oauth_signature).toBe(
+      createHmac('sha256', 'cs_secret&').update(base).digest('base64'),
+    );
+  });
+
+  it('sends no key in the clear: no Basic auth, a signature instead', async () => {
+    const fetch = serve({
+      '/wp-json/': index(),
+      '/wp-json/wc/v3/products': total(3),
+      '/wp-json/wc/v3/products/categories': total(2),
+    });
+    await expect(new WooCommerceClient().test(plain)).resolves.toMatchObject({
+      products: 3,
+      categories: 2,
+    });
+    for (const [input, init] of fetch.mock.calls) {
+      const url = new URL(href(input));
+      expect(
+        (init?.headers as Record<string, string> | undefined)?.Authorization,
+      ).toBeUndefined();
+      expect(url.href).not.toContain('cs_secret');
+      expect(url.searchParams.has('oauth_signature')).toBe(
+        url.pathname !== '/wp-json/',
+      );
+    }
   });
 });
