@@ -2,7 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router';
 import { Construction } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 
 export const Route = createFileRoute('/_app/orders')({
   staticData: { crumb: 'Orders' },
@@ -29,9 +29,9 @@ function OrdersPage() {
             you'll be able to see and manage them here.
           </p>
         </div>
-        <Button variant="outline" render={<Link to="/" />}>
+        <Link to="/" className={buttonVariants({ variant: 'outline' })}>
           Back to the dashboard
-        </Button>
+        </Link>
       </div>
     </div>
   );
