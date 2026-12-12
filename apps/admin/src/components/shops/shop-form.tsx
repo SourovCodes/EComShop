@@ -19,6 +19,7 @@ import { visibleErrors } from '@/components/forms/field-errors';
 import { FormError } from '@/components/forms/form-error';
 import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
+import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -262,12 +263,22 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 const errors = visibleErrors(field.state.meta, submitted);
                 return (
                   <FieldSet data-invalid={errors.length > 0}>
-                    <FieldLegend variant="label">Payment methods</FieldLegend>
+                    <FieldLegend
+                      variant="label"
+                      className="flex items-center gap-2"
+                    >
+                      Payment methods <ComingLater />
+                    </FieldLegend>
                     <FieldGroup data-slot="checkbox-group" className="gap-3">
                       {PAYMENT_METHODS.map((method) => (
-                        <Field key={method} orientation="horizontal">
+                        <Field
+                          key={method}
+                          orientation="horizontal"
+                          data-disabled
+                        >
                           <Checkbox
                             id={`payment-${method}`}
+                            disabled
                             checked={field.state.value.includes(method)}
                             onCheckedChange={(next) => {
                               field.handleChange(
@@ -293,6 +304,10 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                         </Field>
                       ))}
                     </FieldGroup>
+                    <FieldDescription>
+                      Not in use yet: the storefront takes no payments. What the
+                      shop has saved is kept.
+                    </FieldDescription>
                     <FieldError errors={errors} />
                   </FieldSet>
                 );
@@ -303,11 +318,13 @@ export function ShopForm({ shop }: { shop?: Shop }) {
               {(['headerVariant', 'footerVariant'] as const).map((name) => (
                 <form.Field key={name} name={name}>
                   {(field) => (
-                    <Field>
+                    <Field data-disabled>
                       <FieldLabel htmlFor={field.name}>
-                        {name === 'headerVariant' ? 'Header' : 'Footer'}
+                        {name === 'headerVariant' ? 'Header' : 'Footer'}{' '}
+                        <ComingLater />
                       </FieldLabel>
                       <Select
+                        disabled
                         items={LAYOUT_VARIANTS}
                         value={field.state.value}
                         onValueChange={(value) => {
@@ -329,6 +346,10 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                   )}
                 </form.Field>
               ))}
+              <FieldDescription className="sm:col-span-2">
+                Not in use yet: the storefront has one header and footer for
+                now.
+              </FieldDescription>
             </div>
 
             <div className="flex gap-2">
@@ -354,5 +375,17 @@ export function ShopForm({ shop }: { shop?: Shop }) {
         )}
       </form.Subscribe>
     </form>
+  );
+}
+
+/**
+ * Marks a setting kept for later (payment methods, header and footer): shown
+ * and disabled, its saved value sent back unchanged.
+ */
+function ComingLater() {
+  return (
+    <Badge variant="secondary" className="font-normal">
+      Coming later
+    </Badge>
   );
 }
