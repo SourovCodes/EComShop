@@ -1,6 +1,7 @@
 import { adminsOnly } from '@/lib/access';
 import {
   KONTOR_AUTO_SYNC_HOURS,
+  KONTOR_SYNC_PROBLEMS_MAX,
   type KontorSyncCounts,
   type KontorSyncKind,
   type KontorSyncRun,
@@ -28,6 +29,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import {
   Select,
   SelectContent,
@@ -363,43 +371,82 @@ function Report({ run }: { run: KontorSyncRun }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          Last sync{' '}
-          <Badge variant={STATUS[run.status].variant}>
-            {STATUS[run.status].label}
-          </Badge>
+          Last sync <StatusBadge run={run} />
         </CardTitle>
         <CardDescription>
-          {run.kind === 'full' ? 'Full sync' : 'Changes'},{' '}
-          {run.trigger === 'auto' ? 'automatic' : 'started here'},{' '}
-          {formatDateTime(run.startedAt)}
-          {run.finishedAt && ` (${duration(run.startedAt, run.finishedAt)})`}.
-          {run.status === 'interrupted' &&
-            ' The API stopped while it ran; sync again to finish.'}
+          <RunSummary run={run} />
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {run.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {run.error}
-          </p>
-        )}
-        <CountList counts={run.counts} />
-        {run.problems.length > 0 && (
-          <details className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
-            <summary className="flex cursor-pointer items-center gap-2 font-medium">
-              <TriangleAlertIcon className="size-4 shrink-0" />
-              {formatCount(run.problems.length)}{' '}
-              {run.problems.length === 1 ? 'problem' : 'problems'}
-            </summary>
-            <ul className="mt-2 max-h-80 list-disc space-y-1 overflow-y-auto pl-5">
-              {run.problems.map((problem, index) => (
-                <li key={index}>{problem}</li>
-              ))}
-            </ul>
-          </details>
-        )}
+        <RunDetails run={run} />
       </CardContent>
     </Card>
+  );
+}
+
+function StatusBadge({ run }: { run: KontorSyncRun }) {
+  return (
+    <Badge variant={STATUS[run.status].variant}>
+      {STATUS[run.status].label}
+    </Badge>
+  );
+}
+
+/** "Full sync, started here, 12.12.2026 10:00 (3 min 20 s)." */
+function RunSummary({ run }: { run: KontorSyncRun }) {
+  return (
+    <>
+      {run.kind === 'full' ? 'Full sync' : 'Changes'},{' '}
+      {run.trigger === 'auto' ? 'automatic' : 'started here'},{' '}
+      {formatDateTime(run.startedAt)}
+      {run.finishedAt && ` (${duration(run.startedAt, run.finishedAt)})`}.
+      {run.status === 'interrupted' &&
+        ' The API stopped while it ran; sync again to finish.'}
+    </>
+  );
+}
+
+/** A run's error, counts and problems (open from the start in a panel). */
+function RunDetails({
+  run,
+  open = false,
+}: {
+  run: KontorSyncRun;
+  open?: boolean;
+}) {
+  return (
+    <>
+      {run.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {run.error}
+        </p>
+      )}
+      <CountList counts={run.counts} />
+      {run.problems.length > 0 && (
+        <details
+          open={open}
+          className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+        >
+          <summary className="flex cursor-pointer items-center gap-2 font-medium">
+            <TriangleAlertIcon className="size-4 shrink-0" />
+            {formatCount(run.problems.length)}{' '}
+            {run.problems.length === 1 ? 'problem' : 'problems'}
+            {run.problems.length >= KONTOR_SYNC_PROBLEMS_MAX &&
+              ' (the first ones)'}
+          </summary>
+          <ul
+            className={cn(
+              'mt-2 list-disc space-y-1 pl-5',
+              !open && 'max-h-80 overflow-y-auto',
+            )}
+          >
+            {run.problems.map((problem, index) => (
+              <li key={index}>{problem}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
   );
 }
 
@@ -525,65 +572,135 @@ function Settings() {
   );
 }
 
+/**
+ * The last 20 runs; a finished one's row opens its report in a side panel
+ * (the running one is shown above, with its progress).
+ */
 function Runs({ runs }: { runs: KontorSyncRun[] }) {
+  // The run shown stays set while the panel slides shut, so it doesn't empty.
+  const [shownId, setShownId] = useState<string>();
+  const [panelOpen, setPanelOpen] = useState(false);
+  // Read from the list, so it follows refetches; gone (past the last 20) closes it.
+  const shown = runs.find(
+    (run) => run.id === shownId && run.status !== 'running',
+  );
+  const openRun = (id: string) => {
+    setShownId(id);
+    setPanelOpen(true);
+  };
   if (runs.length === 0) return null;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recent syncs</CardTitle>
-      </CardHeader>
-      <CardContent className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Started</TableHead>
-              <TableHead>Kind</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Took</TableHead>
-              <TableHead className="text-right">Added</TableHead>
-              <TableHead className="text-right">Updated</TableHead>
-              <TableHead className="text-right">Problems</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {runs.map((run) => (
-              <TableRow key={run.id}>
-                <TableCell className="whitespace-nowrap">
-                  {formatDateTime(run.startedAt)}
-                </TableCell>
-                <TableCell>
-                  {run.kind === 'full' ? 'Full' : 'Changes'}
-                  {run.trigger === 'auto' && (
-                    <span className="text-muted-foreground"> · auto</span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Badge variant={STATUS[run.status].variant}>
-                    {STATUS[run.status].label}
-                  </Badge>
-                </TableCell>
-                <TableCell className="whitespace-nowrap tabular-nums">
-                  {run.finishedAt
-                    ? duration(run.startedAt, run.finishedAt)
-                    : '—'}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCount(run.counts.added ?? 0)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCount(
-                    (run.counts.updated ?? 0) + (run.counts.back ?? 0),
-                  )}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCount(run.problems.length)}
-                </TableCell>
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Recent syncs</CardTitle>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Started</TableHead>
+                <TableHead>Kind</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Took</TableHead>
+                <TableHead className="text-right">Added</TableHead>
+                <TableHead className="text-right">Updated</TableHead>
+                <TableHead className="text-right">Problems</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+            </TableHeader>
+            <TableBody>
+              {runs.map((run) => {
+                const finished = run.status !== 'running';
+                return (
+                  <TableRow
+                    key={run.id}
+                    className={cn(finished && 'cursor-pointer')}
+                    onClick={
+                      finished
+                        ? () => {
+                            // Not when text is being selected.
+                            if (!window.getSelection()?.isCollapsed) return;
+                            openRun(run.id);
+                          }
+                        : undefined
+                    }
+                  >
+                    <TableCell className="whitespace-nowrap">
+                      {finished ? (
+                        <button
+                          type="button"
+                          className="text-left underline-offset-3 hover:underline"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openRun(run.id);
+                          }}
+                        >
+                          {formatDateTime(run.startedAt)}
+                        </button>
+                      ) : (
+                        formatDateTime(run.startedAt)
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {run.kind === 'full' ? 'Full' : 'Changes'}
+                      {run.trigger === 'auto' && (
+                        <span className="text-muted-foreground"> · auto</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={STATUS[run.status].variant}>
+                        {STATUS[run.status].label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {run.finishedAt
+                        ? duration(run.startedAt, run.finishedAt)
+                        : '—'}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCount(run.counts.added ?? 0)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCount(
+                        (run.counts.updated ?? 0) + (run.counts.back ?? 0),
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCount(run.problems.length)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      <Sheet
+        open={panelOpen && shown !== undefined}
+        onOpenChange={setPanelOpen}
+      >
+        <SheetContent className="overflow-y-auto data-[side=right]:sm:max-w-lg">
+          {shown && (
+            <>
+              <SheetHeader>
+                <SheetTitle className="flex items-center gap-2">
+                  Sync report <StatusBadge run={shown} />
+                </SheetTitle>
+                <SheetDescription>
+                  <RunSummary run={shown} />
+                </SheetDescription>
+              </SheetHeader>
+              <div className="space-y-3 px-4 pb-4">
+                <RunDetails run={shown} open />
+                {shown.problems.length === 0 && !shown.error && (
+                  <p className="text-sm text-muted-foreground">No problems.</p>
+                )}
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
 
