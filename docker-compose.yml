@@ -3,7 +3,7 @@
 # FlyWP builds each service from this repo (Dockerfile targets) and routes a
 # domain to each service's internal port. No host ports are published.
 #   api        -> api:4000
-#   storefront -> storefront:3000
+#   storefront -> storefront:3000 (the 3ag Education shop, apps/shop-3ag-education)
 #   admin      -> admin:8080
 #   db         -> PostgreSQL, internal only (no domain), data in the pgdata volume
 #
@@ -75,9 +75,6 @@ services:
       HOSTNAME: 0.0.0.0
       # Server-side calls from Next.js to the API stay on the internal network.
       API_INTERNAL_URL: http://api:4000
-      # The shop shown on addresses that are no shop's domain (its id, from
-      # the admin's address bar when editing it); empty: "no shop here".
-      STOREFRONT_FALLBACK_SHOP_ID: ${STOREFRONT_FALLBACK_SHOP_ID:-}
     expose:
       - '3000'
     depends_on:

@@ -10,9 +10,3 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   stripe: 'Stripe',
   invoice: 'Invoice',
 };
-
-/**
- * Header and footer designs the storefront offers. Only "default" exists
- * until the storefront builds more; this list then moves to shared.
- */
-export const LAYOUT_VARIANTS = [{ value: 'default', label: 'Default' }];

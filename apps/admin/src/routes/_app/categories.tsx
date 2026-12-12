@@ -134,13 +134,7 @@ function CategoriesPage() {
       <PageHeader
         title="Categories"
         description={
-          <>
-            Each shop has its own categories.{' '}
-            <Link to="/shops/new" className="underline">
-              Create a shop
-            </Link>{' '}
-            first.
-          </>
+          'Each shop has its own categories. There is no shop here yet.'
         }
       />
     );

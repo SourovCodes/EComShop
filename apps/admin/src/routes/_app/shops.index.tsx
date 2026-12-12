@@ -1,9 +1,8 @@
-import { isAdmin, useAdmin } from '@/lib/access';
 import { displayDomain, type Shop } from '@ecomshop/shared';
 import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createFileRoute } from '@tanstack/react-router';
-import { Loader2, Plus } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { PageHeader } from '@/components/layout/page-header';
 import {
@@ -11,7 +10,7 @@ import {
   parseShopListSearch,
   rememberShopListSearch,
 } from '@/components/shops/shop-list';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -57,7 +56,6 @@ const typeItems = [
 ];
 
 function ShopsPage() {
-  const admin = isAdmin(useAdmin());
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   useEffect(() => rememberShopListSearch(search), [search]);
@@ -129,14 +127,6 @@ function ShopsPage() {
             : filtered
               ? `${formatQuantity(total, 'shop')} match.`
               : `${formatQuantity(total, 'shop')}.`)
-        }
-        actions={
-          admin && (
-            <Link to="/shops/new" className={buttonVariants()}>
-              <Plus />
-              New shop
-            </Link>
-          )
         }
       />
 

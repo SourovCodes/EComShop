@@ -2,12 +2,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { StorageDisk } from '@nestjs/storage';
 import {
-  normalizeDomain,
   PRICES_INCLUDE_VAT,
   PRICES_PUBLIC,
   type ShopType,
   type StorefrontCategory,
   type StorefrontLanguage,
+  type StorefrontManufacturer,
   type StorefrontProduct,
   type StorefrontProductListItem,
   type StorefrontProductPage,
@@ -55,15 +55,47 @@ export class StorefrontService {
     return toShop(await this.shopRow(id));
   }
 
-  /** The shop on this domain, written any way a browser sends it. */
-  async shopByDomain(host: string): Promise<StorefrontShop> {
-    const domain = normalizeDomain(host.replace(/:\d+$/, ''));
-    const [row] = await this.db
-      .select()
-      .from(shops)
-      .where(eq(shops.domain, domain));
+  /** The shop a storefront app is for, by its key in code (SHOPS). */
+  async shopByKey(key: string): Promise<StorefrontShop> {
+    const [row] = await this.db.select().from(shops).where(eq(shops.key, key));
     if (!row) throw shopNotFound();
     return toShop(row);
+  }
+
+  /**
+   * The manufacturers with at least one active product, by name: the
+   * shop's brands. Products are sold in every shop, so every shop has the
+   * same ones.
+   */
+  async manufacturers(shopId: string): Promise<StorefrontManufacturer[]> {
+    await this.shopRow(shopId);
+    // The table is named in full: in a select list Drizzle writes a lone
+    // table's columns without it, and "id" would be the product's.
+    const productCount = sql<number>`(
+      select count(*)::int from products
+      where products.manufacturer_id = manufacturers.id and products.active
+    )`;
+    const rows = await this.db
+      .select({
+        id: manufacturers.id,
+        name: manufacturers.name,
+        logoKey: manufacturers.imageThumbnailKey,
+        logoWidth: manufacturers.imageWidth,
+        logoHeight: manufacturers.imageHeight,
+        productCount,
+      })
+      .from(manufacturers)
+      .where(sql`${productCount} > 0`)
+      .orderBy(
+        sql`${manufacturers.name} collate "natural_de"`,
+        asc(manufacturers.id),
+      );
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      logo: this.logo(row),
+      productCount: row.productCount,
+    }));
   }
 
   /** The shop's tree, each parent before what is under it. */
@@ -153,6 +185,10 @@ export class StorefrontService {
         )`,
       );
     }
+    if (query.inStock) conditions.push(gt(products.stock, 0));
+    if (query.manufacturer) {
+      conditions.push(eq(products.manufacturerId, query.manufacturer));
+    }
     const where = and(...conditions);
     const byName = sql`${columns.name} collate "natural_de"`;
     const order =
@@ -234,14 +270,7 @@ export class StorefrontService {
     ]);
     return {
       ...this.toListItem(row),
-      manufacturerLogo:
-        row.logoKey && row.logoWidth && row.logoHeight
-          ? {
-              url: this.disk.url(row.logoKey),
-              width: row.logoWidth,
-              height: row.logoHeight,
-            }
-          : null,
+      manufacturerLogo: this.logo(row),
       shortDescription: row.shortDescription,
       longDescription: row.longDescription,
       images: images.map((image) => ({
@@ -284,6 +313,21 @@ export class StorefrontService {
     return row;
   }
 
+  /** A manufacturer's logo, when it has a picture. */
+  private logo(row: {
+    logoKey: string | null;
+    logoWidth: number | null;
+    logoHeight: number | null;
+  }) {
+    return row.logoKey && row.logoWidth && row.logoHeight
+      ? {
+          url: this.disk.url(row.logoKey),
+          width: row.logoWidth,
+          height: row.logoHeight,
+        }
+      : null;
+  }
+
   private toListItem(row: ListRow): StorefrontProductListItem {
     return {
       id: row.id,
@@ -292,6 +336,7 @@ export class StorefrontService {
       price: row.price,
       inStock: row.inStock,
       thumbnailUrl: row.thumbnailKey ? this.disk.url(row.thumbnailKey) : null,
+      manufacturerId: row.manufacturerId,
       manufacturerName: row.manufacturerName,
     };
   }
@@ -399,6 +444,7 @@ function listColumns(type: ShopType) {
       ? sql<number | null>`${priceColumn[type]}`
       : sql<null>`null`,
     inStock: sql<boolean>`${gt(products.stock, 0)}`,
+    manufacturerId: products.manufacturerId,
     manufacturerName: sql<string | null>`(
       select maker.name from manufacturers maker
       where maker.id = ${products.manufacturerId}
@@ -417,6 +463,7 @@ type ListRow = {
   name: string;
   price: number | null;
   inStock: boolean;
+  manufacturerId: string | null;
   manufacturerName: string | null;
   thumbnailKey: string | null;
 };
@@ -424,10 +471,10 @@ type ListRow = {
 function toShop(row: ShopRow): StorefrontShop {
   return {
     id: row.id,
+    key: row.key,
     name: row.name,
     type: row.type,
-    headerVariant: row.headerVariant,
-    footerVariant: row.footerVariant,
+    settings: row.settings,
     pricesShown: PRICES_PUBLIC[row.type],
     pricesIncludeVat: PRICES_INCLUDE_VAT[row.type],
   };

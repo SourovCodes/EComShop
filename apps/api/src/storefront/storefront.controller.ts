@@ -12,6 +12,7 @@ import {
   storefrontProductsQuerySchema,
   type StorefrontCategory,
   type StorefrontLanguageQueryData,
+  type StorefrontManufacturer,
   type StorefrontProduct,
   type StorefrontProductPage,
   type StorefrontProductsQueryData,
@@ -38,10 +39,10 @@ const validLanguageQuery = {
 export class StorefrontController {
   constructor(private readonly storefront: StorefrontService) {}
 
-  /** The shop on a domain, e.g. the request's Host. */
-  @Get('by-domain/:domain')
-  shopByDomain(@Param('domain') domain: string): Promise<StorefrontShop> {
-    return this.storefront.shopByDomain(domain);
+  /** The shop a storefront app is for, by its key in code. */
+  @Get('by-key/:key')
+  shopByKey(@Param('key') key: string): Promise<StorefrontShop> {
+    return this.storefront.shopByKey(key);
   }
 
   @Get(':shopId')
@@ -60,7 +61,15 @@ export class StorefrontController {
     return this.storefront.categories(shopId, query.lang);
   }
 
-  /** One page: ?lang=&q=&category=&sort=&offset=&limit= */
+  /** The shop's brands: manufacturers with active products, by name. */
+  @Get(':shopId/manufacturers')
+  manufacturers(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<StorefrontManufacturer[]> {
+    return this.storefront.manufacturers(shopId);
+  }
+
+  /** One page: ?lang=&q=&category=&manufacturer=&sort=&offset=&limit= */
   @Get(':shopId/products')
   products(
     @Param('shopId', ParseUUIDPipe) shopId: string,

@@ -39,10 +39,11 @@ export const domainSchema = z
     'Use a domain name, not an IP address',
   );
 
-/** What an admin fills in to create or edit a shop. */
+/**
+ * What is edited of a shop in the admin. Which shops exist, and each one's
+ * name and type, are written in code (SHOPS in shops.ts).
+ */
 export const shopInputSchema = z.object({
-  name: z.string().trim().min(1, 'Required').max(100),
-  type: shopTypeSchema,
   /**
    * The storefront domain (no https://, no path), as normalizeDomain stores
    * it; null (or empty) while the shop has none.
@@ -66,9 +67,12 @@ export const shopInputSchema = z.object({
     .array(paymentMethodSchema)
     .min(1, 'Pick at least one payment method')
     .refine(isUnique, 'Each payment method only once'),
-  /** Which coded header/footer design the storefront uses for this shop. */
-  headerVariant: z.string().trim().min(1).max(50).default('default'),
-  footerVariant: z.string().trim().min(1).max(50).default('default'),
+  /**
+   * The settings only this shop has. Checked against the shop's own schema
+   * (shopSettingsSchema(key)) by the API when saved; left out, the stored
+   * ones stay.
+   */
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 export type ShopInput = z.input<typeof shopInputSchema>;
 /** A shop input after validation (defaults filled in, domain normalised). */
@@ -77,6 +81,11 @@ export type ShopInputData = z.output<typeof shopInputSchema>;
 /** A shop as stored and returned by the API. */
 export const shopSchema = shopInputSchema.extend({
   id: z.string().min(1),
+  /** Names the shop in code (SHOPS); never changes. */
+  key: z.string().min(1),
+  name: z.string().min(1),
+  type: shopTypeSchema,
+  settings: z.record(z.string(), z.unknown()),
 });
 export type Shop = z.infer<typeof shopSchema>;
 

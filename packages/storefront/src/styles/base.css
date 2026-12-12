@@ -1,0 +1,68 @@
+/*
+ * What every shop's storefront shares. A shop's globals.css imports this
+ * after Tailwind and sets the theme the shared components use:
+ *
+ *   --color-heading, --color-body, --color-muted, --color-primary,
+ *   --color-primary-strong, --color-primary-soft, --color-line,
+ *   --color-surface, --color-page, --color-success,
+ *   --radius-card, --radius-control, --shadow-card,
+ *   --font-heading, --font-sans
+ */
+
+/* Rows that scroll sideways (cards, chips) without a scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Product descriptions: HTML from the admin's editor, shown as stored. */
+.rich {
+  line-height: 1.65;
+}
+.rich > * + * {
+  margin-top: 0.75em;
+}
+.rich h2 {
+  font-family: var(--font-heading);
+  color: var(--color-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-top: 1.5em;
+}
+.rich h3 {
+  font-family: var(--font-heading);
+  color: var(--color-heading);
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-top: 1.25em;
+}
+.rich ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.rich ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.rich a {
+  text-decoration: underline;
+}
+.rich table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.rich th,
+.rich td {
+  border: 1px solid var(--color-line);
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.rich th {
+  background: var(--color-surface);
+  font-weight: 600;
+}

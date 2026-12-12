@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -9,10 +10,15 @@ import {
 import { InjectDrizzle } from '@nestjs/drizzle';
 import {
   displayDomain,
+  isShopKey,
+  SHOP_KEYS,
+  SHOPS,
+  shopSettingsSchema,
   type Shop,
   type ShopInputData,
   type ShopListQueryData,
   type ShopPage,
+  type ShopType,
 } from '@ecomshop/shared';
 import {
   and,
@@ -31,6 +37,14 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { shops, type ShopRow } from '../db/schema.js';
 import { pgConstraint, pgErrorCode, UNIQUE_VIOLATION } from './db-errors.js';
 
+/** A shop's row when it is first made. */
+export type NewShop = Omit<ShopInputData, 'settings'> & {
+  key: string;
+  name: string;
+  type: ShopType;
+  settings?: Record<string, unknown>;
+};
+
 @Injectable()
 export class ShopsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(ShopsService.name);
@@ -39,13 +53,56 @@ export class ShopsService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     try {
+      await this.ensureCodedShops();
       await this.fillDomainDisplay();
     } catch (error) {
-      // The API still serves health checks; search waits for the database.
+      // The API still serves health checks; the shops wait for the database.
       this.logger.error(
-        `Could not fill in shop domains for search: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not prepare the shops: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  /**
+   * Every shop written in code (SHOPS) gets its row: a new one with its
+   * default settings, one already there with its name and type as the
+   * code has them now. What was edited in the admin stays.
+   */
+  async ensureCodedShops(): Promise<void> {
+    for (const key of SHOP_KEYS) {
+      const { name, type, defaults } = SHOPS[key];
+      await this.db
+        .insert(shops)
+        .values({
+          key,
+          name,
+          type,
+          paymentMethods: ['invoice'],
+          settings: defaults,
+        })
+        .onConflictDoUpdate({ target: shops.key, set: { name, type } });
+    }
+  }
+
+  /**
+   * The settings a save leaves the shop with: the stored ones when the
+   * input leaves them out, or when the shop is no longer in code (nothing
+   * of its own to edit, so a stale value never blocks saving its domain);
+   * otherwise the input, as the shop's schema allows (400 if not).
+   */
+  private nextSettings(
+    current: Shop,
+    input: Record<string, unknown> | undefined,
+  ): Record<string, unknown> {
+    if (input === undefined || !isShopKey(current.key)) return current.settings;
+    const parsed = shopSettingsSchema(current.key).safeParse(input);
+    if (!parsed.success) {
+      const [issue] = parsed.error.issues;
+      throw new BadRequestException(
+        `Settings: ${[...issue.path, issue.message].join(': ')}`,
+      );
+    }
+    return parsed.data;
   }
 
   /** Fills in `domainDisplay` for shops saved without it (the seed). */
@@ -103,15 +160,27 @@ export class ShopsService implements OnApplicationBootstrap {
     return toShop(row);
   }
 
-  async create(input: ShopInputData): Promise<Shop> {
+  /**
+   * Adds a shop's row. Not an endpoint: shops are written in code, and
+   * only the tests make others.
+   */
+  async create(shop: NewShop): Promise<Shop> {
     const [row] = await this.write(() =>
-      this.db.insert(shops).values(toColumns(input)).returning(),
+      this.db
+        .insert(shops)
+        .values({
+          ...shop,
+          settings: shop.settings ?? {},
+          domainDisplay: displayDomain(shop.domain),
+        })
+        .returning(),
     );
     return toShop(row);
   }
 
   /**
-   * Replaces every field. With `kontorShopLocked` (a shop manager), the
+   * Replaces everything edited in the admin; the shop's own settings, when
+   * sent, must be what its schema in SHOPS allows (400 otherwise). With `kontorShopLocked` (a shop manager), the
    * Kontor shop must stay as it is (403 otherwise).
    */
   async update(
@@ -124,15 +193,22 @@ export class ShopsService implements OnApplicationBootstrap {
     const kontorShopKept = kontorShopLocked
       ? sql`lower(coalesce(${shops.kontorShopId}, '')) = lower(${input.kontorShopId ?? ''})`
       : undefined;
+    const current = await this.get(id);
+    const settings = this.nextSettings(current, input.settings);
     const [row] = await this.write(() =>
       this.db
         .update(shops)
-        .set(toColumns(input))
+        .set({
+          domain: input.domain,
+          domainDisplay: displayDomain(input.domain),
+          kontorShopId: input.kontorShopId,
+          paymentMethods: input.paymentMethods,
+          settings,
+        })
         .where(and(eq(shops.id, id), kontorShopKept))
         .returning(),
     );
     if (!row) {
-      await this.get(id); // 404 when there is no such shop
       throw new ForbiddenException(
         'Only an admin can change the shop’s Kontor shop',
       );
@@ -173,10 +249,6 @@ function listFilter(query: ShopListQueryData): SQL | undefined {
   return and(...conditions);
 }
 
-function toColumns(input: ShopInputData) {
-  return { ...input, domainDisplay: displayDomain(input.domain) };
-}
-
 function notFound() {
   return new NotFoundException('Shop not found');
 }
@@ -184,12 +256,12 @@ function notFound() {
 function toShop(row: ShopRow): Shop {
   return {
     id: row.id,
+    key: row.key,
     name: row.name,
     type: row.type,
     domain: row.domain,
     kontorShopId: row.kontorShopId,
     paymentMethods: row.paymentMethods,
-    headerVariant: row.headerVariant,
-    footerVariant: row.footerVariant,
+    settings: row.settings,
   };
 }

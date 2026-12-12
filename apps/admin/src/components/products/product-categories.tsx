@@ -55,11 +55,7 @@ export function ProductCategories({
   if (shops.items.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No shops yet, so no categories.{' '}
-        <Link to="/shops/new" className="underline">
-          Create a shop
-        </Link>
-        .
+        No shops yet, so no categories.
       </p>
     );
   }
