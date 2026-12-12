@@ -9,7 +9,7 @@ export const Route = createFileRoute('/_app/orders')({
   component: OrdersPage,
 });
 
-/** Orders aren't built yet: the storefront has no checkout. */
+/** Orders aren't built yet: the shops take them on WordPress for now. */
 function OrdersPage() {
   return (
     <div className="space-y-6">
@@ -25,8 +25,9 @@ function OrdersPage() {
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">Orders are coming soon</h2>
           <p className="max-w-md text-sm text-muted-foreground">
-            This page isn't implemented yet. Once the storefront takes orders,
-            you'll be able to see and manage them here.
+            This page isn’t implemented yet. Until our storefront is ready,
+            orders are handled on the shops’ WordPress sites; then you’ll see
+            and manage them here.
           </p>
         </div>
         <Link to="/" className={buttonVariants({ variant: 'outline' })}>

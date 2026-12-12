@@ -307,8 +307,8 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                     </FieldGroup>
                     <FieldDescription>
                       Not in use yet: our storefront is still in development.
-                      Until it replaces the shop's WordPress site, payments are
-                      set up there.
+                      Until then, the shops’ WordPress sites keep their own
+                      payment settings.
                     </FieldDescription>
                   </FieldSet>
                 );
@@ -348,9 +348,9 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 </form.Field>
               ))}
               <FieldDescription className="sm:col-span-2">
-                Not in use yet: our storefront is still in development. Until it
-                replaces the shop's WordPress site, its header and footer are
-                set up there.
+                Not in use yet: our storefront is still in development. Until
+                then, the shops’ WordPress sites keep their own header and
+                footer.
               </FieldDescription>
             </div>
 
