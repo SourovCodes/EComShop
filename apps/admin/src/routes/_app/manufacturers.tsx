@@ -141,7 +141,7 @@ function ManufacturersPage() {
                         <Badge
                           variant="outline"
                           className="ml-2"
-                          title="Kontor no longer has it; kept because products have it"
+                          title={keptReason(each)}
                         >
                           Not in Kontor
                         </Badge>
@@ -218,6 +218,20 @@ function ManufacturersPage() {
       </Sheet>
     </div>
   );
+}
+
+/** Why a manufacturer Kontor no longer has is still here. */
+function keptReason(manufacturer: Manufacturer): string {
+  const why =
+    manufacturer.productCount > 0 && manufacturer.image
+      ? 'products have it and it has a picture'
+      : manufacturer.productCount > 0
+        ? 'products have it'
+        : manufacturer.image
+          ? 'it has a picture'
+          : // Products or a picture it had when the sync kept it.
+            'it was in use when it was synced';
+  return `Kontor no longer has it; kept because ${why}`;
 }
 
 /** Its picture's thumbnail, or a placeholder. */

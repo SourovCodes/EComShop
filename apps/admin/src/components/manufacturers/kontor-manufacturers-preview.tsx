@@ -70,7 +70,7 @@ function manufacturerChanges(plan: KontorManufacturerPreviewAnswer) {
     counts.renamed && `${counts.renamed} renamed`,
     counts.returned && `${counts.returned} back in Kontor`,
     counts.deleted && `${counts.deleted} to delete`,
-    newlyKept && `${newlyKept} to keep (still used)`,
+    newlyKept && `${newlyKept} to keep (used or with a picture)`,
   ].filter((part): part is string => Boolean(part));
   return {
     changes:
