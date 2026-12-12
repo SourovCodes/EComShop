@@ -306,10 +306,9 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                       ))}
                     </FieldGroup>
                     <FieldDescription>
-                      Not in use yet: the storefront takes no payments.
-                      {shop
-                        ? ' What the shop has saved is kept.'
-                        : ' A new shop gets Invoice.'}
+                      Not in use yet: our storefront is still in development.
+                      Until it replaces the shop's WordPress site, payments are
+                      set up there.
                     </FieldDescription>
                   </FieldSet>
                 );
@@ -349,8 +348,9 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 </form.Field>
               ))}
               <FieldDescription className="sm:col-span-2">
-                Not in use yet: the storefront has one header and footer for
-                now.
+                Not in use yet: our storefront is still in development. Until it
+                replaces the shop's WordPress site, its header and footer are
+                set up there.
               </FieldDescription>
             </div>
 
