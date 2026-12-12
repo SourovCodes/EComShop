@@ -222,6 +222,15 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .set('Cookie', manager)
       .send({})
       .expect(403);
+    // Manufacturers' pictures: admins only.
+    await request(app.getHttpServer())
+      .delete('/manufacturers/00000000-0000-4000-8000-000000000000/image')
+      .set('Cookie', manager)
+      .expect(403);
+    await request(app.getHttpServer())
+      .delete('/manufacturers/00000000-0000-4000-8000-000000000000/image')
+      .set('Cookie', admin)
+      .expect(404);
     await request(app.getHttpServer())
       .get('/admin-users')
       .set('Cookie', admin)

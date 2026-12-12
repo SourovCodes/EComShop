@@ -3,9 +3,15 @@ import { InMemoryDisk } from '@nestjs/storage';
 import { inArray, like } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { listManufacturers } from '../catalog/manufacturers.service.js';
+import sharp from 'sharp';
+import {
+  listManufacturers,
+  ManufacturersService,
+} from '../catalog/manufacturers.service.js';
 import { ProductsService } from '../catalog/products.service.js';
-import { manufacturers, products } from '../db/schema.js';
+import { ShopsService } from '../catalog/shops.service.js';
+import { StorefrontService } from '../storefront/storefront.service.js';
+import { manufacturers, products, shops } from '../db/schema.js';
 import { KontorManufacturersService } from './kontor-manufacturers.service.js';
 import type { KontorClient, KontorManufacturer } from './kontor.client.js';
 
@@ -18,18 +24,26 @@ import type { KontorClient, KontorManufacturer } from './kontor.client.js';
 const url = process.env.DATABASE_URL;
 const run = Math.random().toString(36).slice(2, 8);
 const kontorId = (n: number) => `test-${run}-${n}`;
+const disk = new InMemoryDisk({ publicUrl: 'https://media.test' });
+const key = (url: string) => url.replace('https://media.test/', '');
+const picture = (width: number, height: number) =>
+  sharp({ create: { width, height, channels: 3, background: '#36c' } })
+    .png()
+    .toBuffer();
 
 describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
   let pool: Pool;
   let db: NodePgDatabase;
   let productsService: ProductsService;
   let service: KontorManufacturersService;
+  let manufacturersService: ManufacturersService;
   /** The real ones already here, sent by the stand-in as they are. */
   let existing: KontorManufacturer[] = [];
   /** Real ones marked not in Kontor, to mark again afterwards. */
   let realKept: string[] = [];
   let mine: KontorManufacturer[] = [];
   const productIds: string[] = [];
+  const shopIds: string[] = [];
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: url });
@@ -45,6 +59,7 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
       manufacturers: async () => [...existing, anchor, ...mine],
     } as unknown as KontorClient;
     service = new KontorManufacturersService(db, kontor);
+    manufacturersService = new ManufacturersService(db, disk);
     const real = (await listManufacturers(db)).filter(
       (m) => !m.kontorId.startsWith('test-'),
     );
@@ -55,6 +70,9 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
   afterAll(async () => {
     if (productIds.length) {
       await db.delete(products).where(inArray(products.id, productIds));
+    }
+    if (shopIds.length) {
+      await db.delete(shops).where(inArray(shops.id, shopIds));
     }
     await db
       .delete(manufacturers)
@@ -186,5 +204,112 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
         quantityStep: null,
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+  it('sets, replaces and removes a picture; a sync keeps one with a picture', async () => {
+    mine = [{ id: kontorId(5), name: 'Test Pictured' }];
+    await sync();
+    const [made] = (await mineHere()).filter((m) => m.kontorId === kontorId(5));
+    expect((await manufacturersService.get(made.id)).image).toBeNull();
+
+    const first = await manufacturersService.setImage(
+      made.id,
+      await picture(300, 200),
+    );
+    expect(first.image).toMatchObject({ width: 300, height: 200 });
+    expect(key(first.image!.url)).toMatch(
+      new RegExp(`^manufacturers/${made.id}/[0-9a-f-]+\\.png$`),
+    );
+    const firstKeys = [first.image!.url, first.image!.thumbnailUrl].map(key);
+    for (const each of firstKeys) expect(await disk.exists(each)).toBe(true);
+    expect(
+      (await manufacturersService.list()).find((m) => m.id === made.id)?.image,
+    ).toEqual(first.image);
+
+    const second = await manufacturersService.setImage(
+      made.id,
+      await picture(100, 100),
+    );
+    expect(second.image).toMatchObject({ width: 100, height: 100 });
+    for (const each of firstKeys) expect(await disk.exists(each)).toBe(false);
+
+    await manufacturersService.removeImage(made.id);
+    expect((await manufacturersService.get(made.id)).image).toBeNull();
+    expect(await disk.exists(key(second.image!.url))).toBe(false);
+
+    // Kontor drops it (no products), but it has a picture: kept, marked.
+    const third = await manufacturersService.setImage(
+      made.id,
+      await picture(50, 50),
+    );
+    mine = [];
+    const dropped = await sync();
+    expect(dropped.preview.removed).toContainEqual(
+      expect.objectContaining({
+        manufacturerId: made.id,
+        productCount: 0,
+        hasImage: true,
+        deletable: false,
+      }),
+    );
+    const kept = await manufacturersService.get(made.id);
+    expect(kept).toMatchObject({ inKontor: false, image: third.image });
+    for (const each of [third.image!.url, third.image!.thumbnailUrl]) {
+      expect(await disk.exists(key(each))).toBe(true);
+    }
+
+    // Without its picture, the next sync deletes it.
+    await manufacturersService.removeImage(made.id);
+    await sync();
+    expect((await mineHere()).some((m) => m.id === made.id)).toBe(false);
+  });
+
+  it('shows its logo on the storefront’s product page', async () => {
+    mine = [{ id: kontorId(6), name: 'Test Logo Maker' }];
+    await sync();
+    const [maker] = (await mineHere()).filter(
+      (m) => m.kontorId === kontorId(6),
+    );
+    const shop = await new ShopsService(db).create({
+      name: `Logo test ${run}`,
+      type: 'b2c',
+      domain: null,
+      kontorShopId: null,
+      paymentMethods: ['invoice'],
+      headerVariant: 'wide',
+      footerVariant: 'default',
+    });
+    shopIds.push(shop.id);
+    const product = await productsService.create({
+      sku: `LOGO-${run}`.toUpperCase(),
+      name: { b2c: `With logo ${run}`, b2b: '', edu: '' },
+      shortDescription: { b2c: '', b2b: '', edu: '' },
+      longDescription: { b2c: '', b2b: '', edu: '' },
+      prices: { b2c: null, b2b: null, edu: null },
+      stock: 0,
+      active: true,
+      categoryIds: [],
+      manufacturerId: maker.id,
+      ean: '',
+      mpn: '',
+      minQuantity: null,
+      quantityStep: null,
+    });
+    productIds.push(product.id);
+    const storefront = new StorefrontService(db, disk);
+    const page = () => storefront.product(shop.id, product.sku, 'de');
+
+    expect(await page()).toMatchObject({
+      manufacturerName: 'Test Logo Maker',
+      manufacturerLogo: null,
+    });
+    const set = await manufacturersService.setImage(
+      maker.id,
+      await picture(400, 100),
+    );
+    expect((await page()).manufacturerLogo).toEqual({
+      url: set.image!.thumbnailUrl,
+      width: 400,
+      height: 100,
+    });
   });
 });

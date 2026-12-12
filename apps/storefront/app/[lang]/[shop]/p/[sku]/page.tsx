@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { PageSkeleton } from '@/components/page-skeleton';
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { Gallery } from '@/components/gallery';
@@ -66,10 +67,22 @@ async function ProductPageContent({ params }: Props) {
           showLabel={t.showImage(0).replace('0', '{n}')}
         />
         <div>
-          {product.manufacturerName && (
-            <p className="text-sm text-neutral-500">
-              {product.manufacturerName}
-            </p>
+          {product.manufacturerLogo ? (
+            // Already a small WebP: shown as it is. Its name is in the details.
+            <Image
+              src={product.manufacturerLogo.url}
+              alt={product.manufacturerName ?? ''}
+              width={product.manufacturerLogo.width}
+              height={product.manufacturerLogo.height}
+              unoptimized
+              className="h-10 w-auto max-w-40 object-contain object-left"
+            />
+          ) : (
+            product.manufacturerName && (
+              <p className="text-sm text-neutral-500">
+                {product.manufacturerName}
+              </p>
+            )
           )}
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">
             {product.name}
