@@ -166,11 +166,6 @@ function refreshAndThrow(shopId: string) {
 }
 
 export function refreshCategories(shopId: string) {
-  // Their translated names too (read when a panel next shows them): the
-  // list may lack a new category, or not know a renamed one is outdated.
-  void queryClient.invalidateQueries({
-    queryKey: [...categoriesQuery(shopId).queryKey, 'translations'],
-  });
   return queryClient.refetchQueries({
     queryKey: categoriesQuery(shopId).queryKey,
     exact: true,

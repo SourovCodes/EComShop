@@ -23,6 +23,7 @@ import { Route as AppProductsProductIdRouteImport } from './routes/_app/products
 import { Route as AppProductsNewRouteImport } from './routes/_app/products.new'
 import { Route as AppShopsIndexRouteImport } from './routes/_app/shops.index'
 import { Route as AppShopsShopIdRouteImport } from './routes/_app/shops.$shopId'
+import { Route as AppShopsNewRouteImport } from './routes/_app/shops.new'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -93,6 +94,11 @@ const AppShopsShopIdRoute = AppShopsShopIdRouteImport.update({
   path: '/shops/$shopId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppShopsNewRoute = AppShopsNewRouteImport.update({
+  id: '/shops/new',
+  path: '/shops/new',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
   '/shops/$shopId': typeof AppShopsShopIdRoute
+  '/shops/new': typeof AppShopsNewRoute
   '/products/': typeof AppProductsIndexRoute
   '/shops/': typeof AppShopsIndexRoute
 }
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
   '/shops/$shopId': typeof AppShopsShopIdRoute
+  '/shops/new': typeof AppShopsNewRoute
   '/products': typeof AppProductsIndexRoute
   '/shops': typeof AppShopsIndexRoute
 }
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/_app/products/$productId': typeof AppProductsProductIdRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/shops/$shopId': typeof AppShopsShopIdRoute
+  '/_app/shops/new': typeof AppShopsNewRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_app/shops/': typeof AppShopsIndexRoute
 }
@@ -155,6 +164,7 @@ export interface FileRouteTypes {
     | '/products/$productId'
     | '/products/new'
     | '/shops/$shopId'
+    | '/shops/new'
     | '/products/'
     | '/shops/'
   fileRoutesByTo: FileRoutesByTo
@@ -170,6 +180,7 @@ export interface FileRouteTypes {
     | '/products/$productId'
     | '/products/new'
     | '/shops/$shopId'
+    | '/shops/new'
     | '/products'
     | '/shops'
   id:
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/_app/products/$productId'
     | '/_app/products/new'
     | '/_app/shops/$shopId'
+    | '/_app/shops/new'
     | '/_app/products/'
     | '/_app/shops/'
   fileRoutesById: FileRoutesById
@@ -295,6 +307,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppShopsShopIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/shops/new': {
+      id: '/_app/shops/new'
+      path: '/shops/new'
+      fullPath: '/shops/new'
+      preLoaderRoute: typeof AppShopsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -309,6 +328,7 @@ interface AppRouteChildren {
   AppProductsProductIdRoute: typeof AppProductsProductIdRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
   AppShopsShopIdRoute: typeof AppShopsShopIdRoute
+  AppShopsNewRoute: typeof AppShopsNewRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppShopsIndexRoute: typeof AppShopsIndexRoute
 }
@@ -324,6 +344,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProductsProductIdRoute: AppProductsProductIdRoute,
   AppProductsNewRoute: AppProductsNewRoute,
   AppShopsShopIdRoute: AppShopsShopIdRoute,
+  AppShopsNewRoute: AppShopsNewRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
   AppShopsIndexRoute: AppShopsIndexRoute,
 }

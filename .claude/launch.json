@@ -2,18 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "shop-3ag-education",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "turbo",
-        "run",
-        "dev",
-        "--filter=shop-3ag-education",
-        "--ui=stream"
-      ],
-      "port": 3000
-    },
-    {
       "name": "admin",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["turbo", "run", "dev", "--filter=admin", "--ui=stream"],

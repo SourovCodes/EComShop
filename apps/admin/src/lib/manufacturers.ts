@@ -1,13 +1,12 @@
-// Manufacturers: imported from Kontor (the CRM) only; never renamed here,
-// but each may have a picture. A sync shows a preview first and applies
-// exactly that.
+// Manufacturers: imported from Kontor (the CRM) only; read here, never
+// edited. A sync shows a preview first and applies exactly that.
 import type {
   KontorManufacturerPreviewAnswer,
   KontorManufacturerSyncResult,
   Manufacturer,
 } from '@ecomshop/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { api, upload } from './api';
+import { api } from './api';
 import { queryClient } from './query-client';
 
 /** Every manufacturer by name, with how many products have it. */
@@ -47,31 +46,4 @@ export async function syncManufacturersFromKontor(
       queryClient.invalidateQueries({ queryKey: ['products', 'list'] }),
     ]);
   }
-}
-
-/** Sets or replaces a manufacturer's picture; refetch the list afterwards. */
-export function uploadManufacturerImage(
-  id: string,
-  file: File,
-  onProgress?: (sent: number) => void,
-  signal?: AbortSignal,
-): Promise<Manufacturer> {
-  return upload<Manufacturer>(
-    `/manufacturers/${encodeURIComponent(id)}/image`,
-    file,
-    onProgress,
-    signal,
-    'PUT',
-  );
-}
-
-export async function removeManufacturerImage(id: string) {
-  await api<void>(`/manufacturers/${encodeURIComponent(id)}/image`, {
-    method: 'DELETE',
-  });
-}
-
-/** Reads the manufacturers again (the list and the pickers). */
-export function refreshManufacturers() {
-  return queryClient.invalidateQueries({ queryKey: ['manufacturers'] });
 }

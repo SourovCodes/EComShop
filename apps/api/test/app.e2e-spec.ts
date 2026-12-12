@@ -23,13 +23,6 @@ describe('App (e2e)', () => {
       .expect({ status: 'ok', info: {}, error: {}, details: {} });
   });
 
-  it('opens the storefront catalog without a session', () => {
-    // 400 for the id, not 401: the route is public.
-    return request(app.getHttpServer())
-      .get('/storefront/shops/not-an-id/products')
-      .expect(400);
-  });
-
   it('has no route at /', () => {
     return request(app.getHttpServer()).get('/').expect(404);
   });

@@ -5,7 +5,7 @@ dist
 .turbo
 coverage
 apps/admin/src/routeTree.gen.ts
-apps/shop-3ag-education/next-env.d.ts
+apps/storefront/next-env.d.ts
 .tanstack
 # Written by drizzle-kit; reformatting them would only churn.
 apps/api/drizzle/meta

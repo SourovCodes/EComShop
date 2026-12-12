@@ -3,10 +3,7 @@
 // ./drizzle (commit it), and `pnpm db:migrate` applies it locally.
 import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { AdminRole } from '@ecomshop/shared';
-import type {
-  PaymentMethod,
-  TranslationLanguage,
-} from '@ecomshop/shared/constants';
+import type { PaymentMethod } from '@ecomshop/shared/constants';
 import type { KontorImageSkip } from '@ecomshop/shared';
 import { sql } from 'drizzle-orm';
 import {
@@ -92,17 +89,11 @@ export type AdminUserRow = typeof adminUsers.$inferSelect;
 export const shopType = pgEnum('shop_type', SHOP_TYPES);
 export const paymentMethod = pgEnum('payment_method', PAYMENT_METHODS);
 
-/**
- * The shops. Which ones exist is written in code (SHOPS in shared): the
- * API adds a row for a new one when it starts, with its name and type,
- * and keeps those as the code has them. The rest is edited in the admin.
- */
+/** The storefronts: each sells at its type's price, on its own domain once it has one. */
 export const shops = pgTable(
   'shops',
   {
     id: uuid().primaryKey().defaultRandom(),
-    /** Names the shop in code (SHOPS in shared); never changes. */
-    key: text().notNull(),
     name: text().notNull(),
     type: shopType().notNull(),
     /**
@@ -123,15 +114,12 @@ export const shops = pgTable(
       .array()
       .notNull()
       .$type<PaymentMethod[]>(),
-    /** The settings only this shop has, as its schema in SHOPS checks. */
-    settings: jsonb().notNull().$type<Record<string, unknown>>().default({}),
+    headerVariant: text('header_variant').notNull().default('default'),
+    footerVariant: text('footer_variant').notNull().default('default'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [
-    uniqueIndex('shops_domain_key').on(table.domain),
-    uniqueIndex('shops_key_key').on(table.key),
-  ],
+  (table) => [uniqueIndex('shops_domain_key').on(table.domain)],
 );
 
 /**
@@ -150,11 +138,6 @@ export const manufacturers = pgTable(
      * so the sync kept it.
      */
     inKontor: boolean('in_kontor').notNull().default(true),
-    /** Its picture (logo), if any: set together, like a category's. */
-    imageKey: text('image_key'),
-    imageThumbnailKey: text('image_thumbnail_key'),
-    imageWidth: integer('image_width'),
-    imageHeight: integer('image_height'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -187,7 +170,7 @@ export const products = pgTable(
     longDescriptionEdu: text('long_description_edu').notNull().default(''),
     active: boolean().notNull().default(false),
     /**
-     * In rappen. B2C and education include VAT; B2B excludes it. null: no
+     * In rappen. B2C includes VAT; B2B and education exclude it. null: no
      * price set, so shops of that type show the product but can't sell it.
      */
     priceB2c: integer('price_b2c'),
@@ -335,68 +318,6 @@ export const productCategories = pgTable(
   (table) => [
     primaryKey({ columns: [table.productId, table.categoryId] }),
     index('product_categories_category_idx').on(table.categoryId),
-  ],
-);
-
-/**
- * A product's texts in another language than the catalog's (fr, it, en),
- * in the same versions as the product's own; '' for a version not
- * translated. Typed in the admin or sent by a translation tool.
- */
-export const productTranslations = pgTable(
-  'product_translations',
-  {
-    productId: uuid('product_id')
-      .notNull()
-      .references(() => products.id),
-    language: text().$type<TranslationLanguage>().notNull(),
-    nameB2c: text('name_b2c').notNull().default(''),
-    nameB2b: text('name_b2b').notNull().default(''),
-    nameEdu: text('name_edu').notNull().default(''),
-    shortDescriptionB2c: text('short_description_b2c').notNull().default(''),
-    shortDescriptionB2b: text('short_description_b2b').notNull().default(''),
-    shortDescriptionEdu: text('short_description_edu').notNull().default(''),
-    longDescriptionB2c: text('long_description_b2c').notNull().default(''),
-    longDescriptionB2b: text('long_description_b2b').notNull().default(''),
-    longDescriptionEdu: text('long_description_edu').notNull().default(''),
-    /**
-     * A hash of the product's own nine texts when this was saved
-     * (productSourceHash): another one today means they changed since.
-     */
-    sourceHash: text('source_hash').notNull(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.productId, table.language] }),
-    check(
-      'product_translations_language_check',
-      sql`${table.language} in ('fr', 'it', 'en')`,
-    ),
-  ],
-);
-
-/**
- * A category's name in another language. Gone with its category (deleting
- * a branch, a Kontor sync).
- */
-export const categoryTranslations = pgTable(
-  'category_translations',
-  {
-    categoryId: uuid('category_id')
-      .notNull()
-      .references(() => categories.id, { onDelete: 'cascade' }),
-    language: text().$type<TranslationLanguage>().notNull(),
-    name: text().notNull(),
-    /** The category's own name when this was saved. */
-    sourceName: text('source_name').notNull(),
-    updatedAt: updatedAt(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.categoryId, table.language] }),
-    check(
-      'category_translations_language_check',
-      sql`${table.language} in ('fr', 'it', 'en')`,
-    ),
   ],
 );
 

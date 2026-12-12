@@ -1,8 +1,0 @@
-{
-  "extends": "@ecomshop/typescript-config/nextjs.json",
-  "compilerOptions": {
-    "plugins": []
-  },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["node_modules"]
-}

@@ -54,7 +54,8 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       domain: `cat-${n}-${run}.example.ch`,
       kontorShopId: null,
       paymentMethods: ['invoice'],
-      key: `test-${crypto.randomUUID()}`,
+      headerVariant: 'default',
+      footerVariant: 'default',
     });
     shopIds.push(shop.id);
     return shop.id;

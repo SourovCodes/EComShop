@@ -106,13 +106,8 @@ export type KontorRemovedManufacturer = {
   manufacturerId: string;
   name: string;
   kontorId: string;
-  /**
-   * Products that have it: deleted by a sync only when none, and when it
-   * has no picture.
-   */
+  /** Products that have it: deleted by a sync only when none. */
   productCount: number;
-  /** It has a picture set here, so a sync keeps it. */
-  hasImage: boolean;
   deletable: boolean;
   /**
    * Already marked not in Kontor here (kept by an earlier sync): keeping
@@ -131,9 +126,9 @@ export type KontorManufacturerPlan = {
     renamed: number;
     returned: number;
     unchanged: number;
-    /** Removed in Kontor, unused and without a picture: a sync deletes them. */
+    /** Removed in Kontor and unused here: a sync deletes them. */
     deleted: number;
-    /** Removed in Kontor but used here or with a picture: kept. */
+    /** Removed in Kontor but still used here: kept. */
     kept: number;
   };
   /** Problems in Kontor's data, e.g. an id sent twice. */
