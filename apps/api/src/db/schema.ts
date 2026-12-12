@@ -467,6 +467,8 @@ export const shopWordPressCategories = pgTable(
     categoryId: uuid('category_id').references(() => categories.id, {
       onDelete: 'set null',
     }),
+    /** The picture last sent (our file's key): another one is sent again. */
+    imageKey: text('image_key'),
     createdAt: createdAt(),
   },
   (table) => [
@@ -479,3 +481,94 @@ export const shopWordPressCategories = pgTable(
 );
 export type ShopWordPressCategoryRow =
   typeof shopWordPressCategories.$inferSelect;
+
+/**
+ * Which WooCommerce product each of our products was sent as, per shop and
+ * site address (as for categories), and a hash of what was last sent, so a
+ * "changes" send skips the ones that haven't changed.
+ */
+export const shopWordPressProducts = pgTable(
+  'shop_wordpress_products',
+  {
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    siteUrl: text('site_url').notNull(),
+    wooId: integer('woo_id').notNull(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id),
+    sentHash: text('sent_hash').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shopId, table.siteUrl, table.wooId] }),
+    uniqueIndex('shop_wordpress_products_product_key').on(
+      table.shopId,
+      table.siteUrl,
+      table.productId,
+    ),
+  ],
+);
+
+/**
+ * The WordPress media id each of our product images became on a site, so
+ * it's uploaded once and named by id after that.
+ */
+export const shopWordPressImages = pgTable(
+  'shop_wordpress_images',
+  {
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    siteUrl: text('site_url').notNull(),
+    imageId: uuid('image_id')
+      .notNull()
+      .references(() => productImages.id, { onDelete: 'cascade' }),
+    wooMediaId: integer('woo_media_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shopId, table.siteUrl, table.imageId] }),
+  ],
+);
+
+/** Sending a shop's products to its WordPress site, in the background. */
+export const wordpressProductRuns = pgTable(
+  'wordpress_product_runs',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    siteUrl: text('site_url').notNull(),
+    /** full | changes */
+    kind: text().notNull(),
+    /** running | done | failed | stopped | interrupted */
+    status: text().notNull().default('running'),
+    /** reading | products */
+    phase: text().notNull().default('reading'),
+    done: integer().notNull().default(0),
+    total: integer().notNull().default(0),
+    counts: jsonb().$type<Record<string, number>>().notNull().default({}),
+    problems: jsonb().$type<string[]>().notNull().default([]),
+    error: text(),
+    startedAt: timestamp('started_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /** Stamped by the process doing the run, as for Kontor syncs. */
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('wordpress_product_runs_one_running')
+      .on(table.shopId)
+      .where(sql`${table.status} = 'running'`),
+    index('wordpress_product_runs_shop_started_idx').on(
+      table.shopId,
+      table.startedAt,
+    ),
+  ],
+);
+export type WordPressProductRunRow = typeof wordpressProductRuns.$inferSelect;

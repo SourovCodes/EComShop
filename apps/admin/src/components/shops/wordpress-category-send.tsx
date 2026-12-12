@@ -291,6 +291,7 @@ function ItemRow({ item }: { item: WordPressCategorySendItem }) {
         )}
       {item.changes?.moved && <Badge variant="outline">Moved</Badge>}
       {item.changes?.reordered && <Badge variant="outline">Order</Badge>}
+      {item.changes?.picture && <Badge variant="outline">Picture</Badge>}
     </li>
   );
 }

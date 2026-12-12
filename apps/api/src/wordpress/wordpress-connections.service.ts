@@ -17,6 +17,8 @@ import {
   shops,
   shopWordPress,
   shopWordPressCategories,
+  shopWordPressImages,
+  shopWordPressProducts,
   type ShopWordPressRow,
 } from '../db/schema.js';
 import { SecretBox } from './secret-box.js';
@@ -130,10 +132,8 @@ export class WordPressConnectionsService {
     }
     if (saved && saved.url !== input.url) {
       // Another address may be another site: links to its ids are forgotten
-      // (a send finds the categories again by their names).
-      await this.db
-        .delete(shopWordPressCategories)
-        .where(eq(shopWordPressCategories.shopId, shopId));
+      // (a send finds categories again by their names, products by SKU).
+      await this.forgetLinks(this.db, shopId);
     }
     return this.toConnection(row);
   }
@@ -141,13 +141,27 @@ export class WordPressConnectionsService {
   /** Forgets the shop's connection (its keys too); nothing to forget is fine. */
   async remove(shopId: string): Promise<void> {
     await this.assertShop(shopId);
-    // Its category links name another site's ids: forgotten with it.
+    // Its links name another site's ids: forgotten with it.
     await this.db.transaction(async (tx) => {
-      await tx
-        .delete(shopWordPressCategories)
-        .where(eq(shopWordPressCategories.shopId, shopId));
+      await this.forgetLinks(tx, shopId);
       await tx.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
     });
+  }
+
+  /** The shop's category, product and picture links to its site. */
+  private async forgetLinks(
+    db: Pick<NodePgDatabase, 'delete'>,
+    shopId: string,
+  ): Promise<void> {
+    await db
+      .delete(shopWordPressCategories)
+      .where(eq(shopWordPressCategories.shopId, shopId));
+    await db
+      .delete(shopWordPressProducts)
+      .where(eq(shopWordPressProducts.shopId, shopId));
+    await db
+      .delete(shopWordPressImages)
+      .where(eq(shopWordPressImages.shopId, shopId));
   }
 
   /** Reads the saved site with the saved keys (409 without a connection). */

@@ -33,6 +33,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { WordPressCategorySendSheet } from '@/components/shops/wordpress-category-send';
 import { WordPressPreviewSheet } from '@/components/shops/wordpress-preview';
+import { WordPressProductSend } from '@/components/shops/wordpress-product-send';
 import { formatCount } from '@/lib/format';
 import {
   removeWordPressConnection,
@@ -68,9 +69,9 @@ export function WordPressConnectionCard({ shopId }: { shopId: string }) {
         </CardTitle>
         <CardDescription>
           Until our storefront is ready, the shop runs on WordPress
-          (WooCommerce). Connect it, so its products and categories can be sent
-          from here later; Preview takeover shows how they’d match the ones it
-          has.
+          (WooCommerce). Connect it to send it this shop’s categories and
+          products from here; Preview takeover shows how they’d match the ones
+          it has.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -364,6 +365,11 @@ function ConnectionForm({
       </form.Subscribe>
       {connection && (
         <>
+          <WordPressProductSend
+            shopId={shopId}
+            writeAccess={connection.writeAccess}
+            disabled={changed}
+          />
           <WordPressPreviewSheet
             shopId={shopId}
             open={previewOpen}

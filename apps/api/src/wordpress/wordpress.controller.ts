@@ -22,11 +22,15 @@ import {
   type WordPressCategorySendPreview,
   type WordPressCategorySendResult,
   wordpressCategorySendInputSchema,
+  wordpressProductSendInputSchema,
+  type WordPressProductRun,
+  type WordPressProductSendInput,
 } from '@ecomshop/shared';
 import { AccessPolicy } from '../auth/access.policy.js';
 import { WordPressConnectionsService } from './wordpress-connections.service.js';
 import { WordPressCategorySendService } from './wordpress-category-send.service.js';
 import { WordPressPreviewService } from './wordpress-preview.service.js';
+import { WordPressProductSendService } from './wordpress-product-send.service.js';
 
 /**
  * A shop's WordPress (WooCommerce) site. Admins only: the keys can change
@@ -39,6 +43,7 @@ export class WordPressController {
     private readonly connections: WordPressConnectionsService,
     private readonly previews: WordPressPreviewService,
     private readonly categorySends: WordPressCategorySendService,
+    private readonly productSends: WordPressProductSendService,
   ) {}
 
   /** The connection, without its keys (`{ connection: null }` for none). */
@@ -111,5 +116,44 @@ export class WordPressController {
     body: WordPressCategorySendInput,
   ): Promise<WordPressCategorySendResult> {
     return this.categorySends.send(shopId, body.fingerprint);
+  }
+
+  /** The shop's latest product sends, newest first. */
+  @Get('products/runs')
+  async productRuns(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<{ runs: WordPressProductRun[] }> {
+    return { runs: await this.productSends.runs(shopId) };
+  }
+
+  /** The shop's running product send (null: none). */
+  @Get('products/runs/current')
+  async currentProductRun(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<{ run: WordPressProductRun | null }> {
+    return { run: await this.productSends.current(shopId) };
+  }
+
+  /** Starts sending the shop's products in the background. */
+  @Post('products/runs')
+  @HttpCode(202)
+  startProductRun(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body({
+      schema: wordpressProductSendInputSchema,
+      pipes: [new StandardSchemaValidationPipe()],
+    })
+    body: WordPressProductSendInput,
+  ): Promise<WordPressProductRun> {
+    return this.productSends.start(shopId, body.kind);
+  }
+
+  /** Asks the running send to stop after its current batch. */
+  @Post('products/runs/current/stop')
+  @HttpCode(200)
+  async stopProductRun(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<{ run: WordPressProductRun | null }> {
+    return { run: await this.productSends.stop(shopId) };
   }
 }

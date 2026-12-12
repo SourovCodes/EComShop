@@ -20,6 +20,7 @@ const ours = (
   position,
   slug: name.toLowerCase(),
   active,
+  image: null,
 });
 const woo = (
   id: number,
@@ -79,6 +80,7 @@ describe('planWordPressCategorySend', () => {
       renamedFrom: 'bücher',
       moved: false,
       reordered: false,
+      picture: false,
     });
     expect(result.links).toEqual([
       { id: 'books', wooId: 1 },
@@ -113,10 +115,12 @@ describe('planWordPressCategorySend', () => {
       renamedFrom: 'Beta',
       moved: true,
       reordered: true,
+      picture: false,
     });
     expect(result.updates).toEqual([
       {
         id: 'b',
+        image: null,
         wooId: 2,
         parentId: 'a',
         name: 'Beta (new name)',
@@ -195,6 +199,43 @@ describe('planWordPressCategorySend', () => {
     ]);
     expect(result.links).toEqual([{ id: 'novels', wooId: 2 }]);
     expect(result.creates).toEqual([]);
+  });
+
+  it('sends a picture once: with a create, when new or changed, not again', () => {
+    const picture = (key: string) => ({ key, url: `https://media/${key}` });
+    const result = plan({
+      categories: [
+        { ...ours('books', 'Bücher'), image: picture('b1') },
+        { ...ours('toys', 'Spielzeug', null, 1), image: picture('t2') },
+        { ...ours('pens', 'Stifte', null, 2), image: picture('p1') },
+        { ...ours('maps', 'Karten', null, 3), image: null },
+      ],
+      wooCategories: [
+        woo(1, 'Spielzeug', 0, 1),
+        woo(2, 'Stifte', 0, 2),
+        woo(3, 'Karten', 0, 3),
+      ],
+      links: [
+        { wooId: 1, categoryId: 'toys', imageKey: 't1' },
+        { wooId: 2, categoryId: 'pens', imageKey: 'p1' },
+        { wooId: 3, categoryId: 'maps', imageKey: null },
+      ],
+    });
+    expect(actions(result)).toEqual([
+      ['Bücher', 'create'],
+      ['Spielzeug', 'update'],
+      ['Stifte', 'unchanged'],
+      ['Karten', 'unchanged'],
+    ]);
+    expect(result.creates[0].image).toEqual(picture('b1'));
+    expect(result.updates[0]).toMatchObject({
+      id: 'toys',
+      image: picture('t2'),
+    });
+    expect(result.items[1].changes).toMatchObject({
+      picture: true,
+      moved: false,
+    });
   });
 
   it('blocks two active siblings of one name', () => {

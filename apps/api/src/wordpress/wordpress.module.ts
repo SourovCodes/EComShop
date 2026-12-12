@@ -4,12 +4,14 @@ import { WooCommerceClient } from './woocommerce.client.js';
 import { WordPressConnectionsService } from './wordpress-connections.service.js';
 import { WordPressCategorySendService } from './wordpress-category-send.service.js';
 import { WordPressPreviewService } from './wordpress-preview.service.js';
+import { WordPressProductSendService } from './wordpress-product-send.service.js';
 import { WordPressController } from './wordpress.controller.js';
 
 /**
  * The shops' WordPress (WooCommerce) sites, which get our products and
  * categories until our own storefront replaces them. For now: connecting
- * a shop, testing the connection and previewing the takeover.
+ * a shop, testing it, previewing the takeover, and sending categories
+ * and products.
  */
 @Module({
   controllers: [WordPressController],
@@ -19,6 +21,7 @@ import { WordPressController } from './wordpress.controller.js';
     WordPressConnectionsService,
     WordPressPreviewService,
     WordPressCategorySendService,
+    WordPressProductSendService,
   ],
 })
 export class WordPressModule {}

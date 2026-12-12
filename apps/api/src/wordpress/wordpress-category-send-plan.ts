@@ -16,10 +16,20 @@ export type SendCategory = {
   name: string;
   slug: string;
   active: boolean;
+  /** Its picture (our file's key and public address); null: none. */
+  image: { key: string; url: string } | null;
 };
 
 /** A link saved by an earlier send (`category_id` null: deleted here). */
-export type CategoryLink = { wooId: number; categoryId: string | null };
+export type CategoryLink = {
+  wooId: number;
+  categoryId: string | null;
+  /** The picture last sent with it (our file's key). */
+  imageKey?: string | null;
+};
+
+/** A picture to send: our file's key (saved once sent) and address. */
+export type PlannedPicture = { key: string; url: string };
 
 export type CategorySendInput = {
   categories: SendCategory[];
@@ -35,6 +45,7 @@ export type PlannedCreate = {
   slug: string;
   position: number;
   path: string[];
+  image: PlannedPicture | null;
 };
 
 /** One to change in WooCommerce (sent in tree order, parents first). */
@@ -45,6 +56,8 @@ export type PlannedUpdate = {
   name: string;
   position: number;
   path: string[];
+  /** Sent only when new or changed (none here: WooCommerce keeps its own). */
+  image: PlannedPicture | null;
 };
 
 export type CategorySendPlan = {
@@ -101,6 +114,7 @@ export function planWordPressCategorySend(
   // Links: to a category still in WooCommerce, else forgotten.
   const staleLinks: number[] = [];
   const linkOf = new Map<string, number>();
+  const sentPicture = new Map<string, string | null>();
   const linkedWoo = new Set<number>();
   const deletedHere: number[] = [];
   for (const link of input.links) {
@@ -111,6 +125,7 @@ export function planWordPressCategorySend(
     linkedWoo.add(link.wooId);
     if (link.categoryId && byId.has(link.categoryId)) {
       linkOf.set(link.categoryId, link.wooId);
+      sentPicture.set(link.categoryId, link.imageKey ?? null);
     } else {
       deletedHere.push(link.wooId);
     }
@@ -186,6 +201,7 @@ export function planWordPressCategorySend(
         slug: category.slug,
         position: category.position,
         path,
+        image: category.image,
       });
       item({ id: category.id, wooId: null, path, action: 'create' });
       continue;
@@ -198,7 +214,11 @@ export function planWordPressCategorySend(
     const moved = parentWoo !== current.parent;
     const reordered = current.menuOrder !== category.position;
     const adoptedHere = !linkOf.has(category.id);
-    if (renamed || moved || reordered) {
+    // A picture here not yet sent (found by name: never sent from here).
+    const picture =
+      category.image !== null &&
+      (adoptedHere || sentPicture.get(category.id) !== category.image.key);
+    if (renamed || moved || reordered || picture) {
       updates.push({
         id: category.id,
         wooId,
@@ -206,6 +226,7 @@ export function planWordPressCategorySend(
         name: category.name,
         position: category.position,
         path,
+        image: picture ? category.image : null,
       });
       item({
         id: category.id,
@@ -216,6 +237,7 @@ export function planWordPressCategorySend(
           renamedFrom: renamed ? current.name : null,
           moved,
           reordered,
+          picture,
         },
       });
     } else {
@@ -301,6 +323,7 @@ export function categorySendFingerprint(plan: CategorySendPlan): string {
       c.name,
       c.slug,
       c.position,
+      c.image?.key ?? null,
     ]),
     updates: plan.updates.map((c) => [
       c.id,
@@ -308,6 +331,7 @@ export function categorySendFingerprint(plan: CategorySendPlan): string {
       c.parentId,
       c.name,
       c.position,
+      c.image?.key ?? null,
     ]),
     links: plan.links.map((c) => [c.id, c.wooId]),
     deletes: plan.deletes.map((c) => c.wooId),

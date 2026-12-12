@@ -198,6 +198,8 @@ export type WordPressCategorySendItem = {
     renamedFrom: string | null;
     moved: boolean;
     reordered: boolean;
+    /** Its picture here is sent (new, or changed since sent). */
+    picture: boolean;
   } | null;
 };
 
@@ -240,4 +242,48 @@ export type WordPressCategorySendResult = {
    * failed): what's done is kept; sending again does the rest.
    */
   stopped: string | null;
+};
+
+/** Sending products: every one, or only those changed since last sent. */
+export const WORDPRESS_PRODUCT_SEND_KINDS = ['changes', 'full'] as const;
+export type WordPressProductSendKind =
+  (typeof WORDPRESS_PRODUCT_SEND_KINDS)[number];
+export const wordpressProductSendInputSchema = z.object({
+  kind: z.enum(WORDPRESS_PRODUCT_SEND_KINDS),
+});
+export type WordPressProductSendInput = z.infer<
+  typeof wordpressProductSendInputSchema
+>;
+
+/** The most problems a run keeps (the count goes on). */
+export const WORDPRESS_PRODUCT_PROBLEMS_MAX = 500;
+
+export type WordPressProductRunCounts = {
+  /** New in WooCommerce. */
+  created: number;
+  /** Changed there, found by SKU the first time. */
+  updated: number;
+  /** Taken back out of WooCommerce's trash. */
+  restored: number;
+  /** Already as sent (a changes run skips them). */
+  unchanged: number;
+  /** Refused by WooCommerce, or left out (see problems). */
+  failed: number;
+};
+
+/** A run sending a shop's products to its WordPress site. */
+export type WordPressProductRun = {
+  id: string;
+  kind: WordPressProductSendKind;
+  status: 'running' | 'done' | 'failed' | 'stopped' | 'interrupted';
+  phase: 'reading' | 'products';
+  done: number;
+  total: number;
+  counts: Partial<WordPressProductRunCounts>;
+  problems: string[];
+  /** All of them, also past the ones kept. */
+  problemCount: number;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
 };

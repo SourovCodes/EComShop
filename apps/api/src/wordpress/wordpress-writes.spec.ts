@@ -1,4 +1,8 @@
-import { isTestSite, wordpressWriteAccess } from './wordpress-writes.js';
+import {
+  isLocalAddress,
+  isTestSite,
+  wordpressWriteAccess,
+} from './wordpress-writes.js';
 
 const settings = (values: Record<string, string>) => ({
   get: (name: string) => values[name],
@@ -32,5 +36,22 @@ describe('wordpressWriteAccess', () => {
     expect(isTestSite('https://shoplocal')).toBe(false);
     expect(isTestSite('https://shop.locals')).toBe(false);
     expect(isTestSite('not a url')).toBe(false);
+  });
+
+  it('knows the addresses WordPress won’t fetch pictures from', () => {
+    for (const address of [
+      'http://localhost:4000/media/a.jpg',
+      'http://127.0.0.1/a.jpg',
+      'http://[::1]/a.jpg',
+      'http://192.168.1.5/a.jpg',
+      'http://172.20.0.3/a.jpg',
+      'http://api.localhost/a.jpg',
+    ]) {
+      expect(isLocalAddress(address)).toBe(true);
+    }
+    expect(isLocalAddress('https://ecomshop-media.sourov.me/a.jpg')).toBe(
+      false,
+    );
+    expect(isLocalAddress('http://172.32.0.1/a.jpg')).toBe(false);
   });
 });
