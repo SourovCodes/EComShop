@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Post,
   Put,
   Query,
   StandardSchemaValidationPipe,
@@ -33,8 +34,7 @@ const validListQuery = {
 };
 
 /**
- * Shops. Which ones exist is written in code (SHOPS in shared), so there
- * is nothing to create or delete here. Admins see and change every shop; a shop manager sees only their
+ * Shops. Admins see and change every shop; a shop manager sees only their
  * shops and changes their settings, but not their Kontor shop (Send to
  * Kontor would then write to another Kontor shop).
  */
@@ -56,6 +56,12 @@ export class ShopsController {
   @Can(AccessPolicy, 'shop', shopParam('id'))
   get(@Param('id', ParseUUIDPipe) id: string): Promise<Shop> {
     return this.shops.get(id);
+  }
+
+  @Post()
+  @Can(AccessPolicy, 'admin')
+  create(@Body(validShop) body: ShopInputData): Promise<Shop> {
+    return this.shops.create(body);
   }
 
   @Put(':id')

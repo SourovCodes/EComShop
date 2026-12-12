@@ -96,15 +96,15 @@ export const productQuery = (id: string) =>
     queryFn: () => api<Product>(`/products/${encodeURIComponent(id)}`),
   });
 
-/**
- * Saves what is edited of a shop. Shops aren't created here: they are
- * written in code (SHOPS in shared).
- */
+/** Creates a shop, or replaces every field of one (`id`). */
 export async function saveShop(
   input: ShopInputData,
-  id: string,
+  id?: string,
 ): Promise<Shop> {
-  const shop = await api<Shop>(`/shops/${id}`, { method: 'PUT', body: input });
+  const shop = await api<Shop>(id ? `/shops/${id}` : '/shops', {
+    method: id ? 'PUT' : 'POST',
+    body: input,
+  });
   await shopChanged(shop);
   return shop;
 }
@@ -181,10 +181,6 @@ async function shopChanged(shop: Shop) {
 
 async function productChanged(product: Product) {
   queryClient.setQueryData(productQuery(product.id).queryKey, product);
-  // Its texts may have changed: translations made from them say so.
-  void queryClient.invalidateQueries({
-    queryKey: ['products', 'translations', product.id],
-  });
   // Every cached list (each search and filter) and the counts.
   await Promise.all([
     queryClient.invalidateQueries({

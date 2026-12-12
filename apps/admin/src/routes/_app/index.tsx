@@ -48,10 +48,18 @@ function DashboardPage() {
           description="What your shops can sell today, and what needs a look."
           actions={
             admin && (
-              <Link to="/products/new" className={buttonVariants()}>
-                <Plus />
-                New product
-              </Link>
+              <div className="flex gap-2">
+                <Link
+                  to="/shops/new"
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  New shop
+                </Link>
+                <Link to="/products/new" className={buttonVariants()}>
+                  <Plus />
+                  New product
+                </Link>
+              </div>
             )
           }
         />
@@ -345,7 +353,11 @@ function Shops({ stats }: { stats: ProductStats }) {
       />
       {data.items.length === 0 ? (
         <p className="border-t px-5 py-4 text-[13px] text-muted-foreground">
-          No shops here. Shops are added in the code.
+          No shops yet.{' '}
+          <Link to="/shops/new" className="text-foreground underline">
+            Add one
+          </Link>
+          .
         </p>
       ) : (
         <ul>

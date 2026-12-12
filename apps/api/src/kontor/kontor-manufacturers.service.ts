@@ -4,17 +4,14 @@ import type {
   KontorManufacturerPreviewAnswer,
   KontorManufacturerSyncResult,
 } from '@ecomshop/shared';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import {
   FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
   pgErrorCode,
 } from '../catalog/db-errors.js';
-import {
-  listManufacturers,
-  lockManufacturerSync,
-} from '../catalog/manufacturers.service.js';
+import { listManufacturers } from '../catalog/manufacturers.service.js';
 import { manufacturers } from '../db/schema.js';
 import {
   manufacturerPlanFingerprint,
@@ -62,9 +59,9 @@ export class KontorManufacturersService {
     const kontor = await this.kontor.manufacturers();
     try {
       return await this.db.transaction(async (tx) => {
-        // One sync at a time, and no picture changes meanwhile (so one
-        // with a picture is never deleted: the plan keeps it).
-        await lockManufacturerSync(tx);
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext('kontor-manufacturers'))`,
+        );
         const plan = planKontorManufacturers(
           kontor,
           await listManufacturers(tx),

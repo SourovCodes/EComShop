@@ -1,6 +1,5 @@
-// Puts sample products into the LOCAL dev database, for trying the admin
-// and the storefronts (the shops are written in code, and the API adds
-// their rows when it starts): `pnpm db:seed` (from apps/api). Rows with the same ids are
+// Puts sample shops and products into the LOCAL dev database, for trying
+// the admin: `pnpm db:seed` (from apps/api). Rows with the same ids are
 // left as they are, so running it again changes nothing. Refuses to run in
 // production or against any database but one on this computer.
 //
@@ -27,6 +26,17 @@ export function seedRefusal(
     : `${host || 'that database'} is not on this computer`;
 }
 
+type Shop = {
+  id: string;
+  name: string;
+  type: 'b2c' | 'b2b' | 'edu';
+  domain: string;
+  /** Its shop in Kontor (the CRM), to try the category sync; null: none. */
+  kontorShopId: string | null;
+  paymentMethods: string[];
+  headerVariant: string;
+  footerVariant: string;
+};
 type Texts = { b2c: string; b2b: string; edu: string };
 type Product = {
   id: string;
@@ -42,6 +52,40 @@ type Product = {
   stock: number;
   active: boolean;
 };
+
+const shops: Shop[] = [
+  {
+    id: '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b01',
+    name: 'Home Shop',
+    type: 'b2c',
+    domain: 'home-shop.example.ch',
+    // Kontor's test shop: Fetch from Kontor on its categories page.
+    kontorShopId: '3ab38157-7269-427c-a9eb-905244c10aaf',
+    paymentMethods: ['invoice'],
+    headerVariant: 'default',
+    footerVariant: 'default',
+  },
+  {
+    id: '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b02',
+    name: 'Office Supply',
+    type: 'b2b',
+    domain: 'office-supply.example.ch',
+    kontorShopId: null,
+    paymentMethods: ['invoice'],
+    headerVariant: 'default',
+    footerVariant: 'default',
+  },
+  {
+    id: '0b6f3c1e-5a2d-4e8b-9c41-6d2f7a8e1b03',
+    name: 'School Store',
+    type: 'edu',
+    domain: 'school-store.example.ch',
+    kontorShopId: null,
+    paymentMethods: ['stripe', 'invoice'],
+    headerVariant: 'default',
+    footerVariant: 'default',
+  },
+];
 
 const products: Product[] = [
   {
@@ -151,6 +195,24 @@ async function seed(url: string) {
   try {
     await client.query('begin');
     let added = 0;
+    for (const shop of shops) {
+      const result = await client.query(
+        `insert into shops (id, name, type, domain, kontor_shop_id, payment_methods, header_variant, footer_variant)
+         values ($1, $2, $3, $4, $5, $6::payment_method[], $7, $8)
+         on conflict do nothing`,
+        [
+          shop.id,
+          shop.name,
+          shop.type,
+          shop.domain,
+          shop.kontorShopId,
+          shop.paymentMethods,
+          shop.headerVariant,
+          shop.footerVariant,
+        ],
+      );
+      added += result.rowCount ?? 0;
+    }
     for (const product of products) {
       const result = await client.query(
         `insert into products (id, sku, name_b2c, name_b2b, name_edu,
@@ -178,7 +240,7 @@ async function seed(url: string) {
     console.log(
       added === 0
         ? 'Sample data is already there.'
-        : `Added ${added} sample products to ${host}.`,
+        : `Added ${added} sample shops and products to ${host}.`,
     );
   } catch (error) {
     await client.query('rollback');

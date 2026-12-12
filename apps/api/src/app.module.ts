@@ -10,7 +10,6 @@ import { HealthModule } from './health/health.module.js';
 import { MediaController } from './media/media.controller.js';
 import { storageOptions } from './media/storage.config.js';
 import { KontorModule } from './kontor/kontor.module.js';
-import { StorefrontModule } from './storefront/storefront.module.js';
 
 @Module({
   imports: [
@@ -30,7 +29,6 @@ import { StorefrontModule } from './storefront/storefront.module.js';
     AuthModule,
     CatalogModule,
     KontorModule,
-    StorefrontModule,
     HealthModule,
   ],
   controllers: [MediaController],

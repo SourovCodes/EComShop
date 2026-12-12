@@ -6,20 +6,18 @@ import {
 import {
   LONG_DESCRIPTION_MAX_LENGTH,
   productListQuerySchema,
-  normalizeDomain,
   shopInputSchema,
   shopListQuerySchema,
-  SHOPS,
   SHORT_DESCRIPTION_MAX_LENGTH,
 } from '@ecomshop/shared';
-import type { ProductInputData } from '@ecomshop/shared';
+import type { ProductInputData, ShopInputData } from '@ecomshop/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { InMemoryDisk } from '@nestjs/storage';
 import { Pool } from 'pg';
 import { productImages, products, shops } from '../db/schema.js';
 import { ProductsService } from './products.service.js';
-import { ShopsService, type NewShop } from './shops.service.js';
+import { ShopsService } from './shops.service.js';
 
 // Needs a real PostgreSQL: runs when DATABASE_URL is set (see
 // drizzle-session.store.spec.ts). Uses its own domains and SKUs and
@@ -36,13 +34,14 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
   const shopIds: string[] = [];
   const productIds: string[] = [];
 
-  const shop = (name: string): NewShop => ({
+  const shop = (name: string): ShopInputData => ({
     name,
     type: 'b2c',
     domain: `${name.toLowerCase()}-${run}.example.ch`,
     kontorShopId: null,
     paymentMethods: ['invoice'],
-    key: `test-${crypto.randomUUID()}`,
+    headerVariant: 'default',
+    footerVariant: 'default',
   });
   const product = (sku: string): ProductInputData => ({
     sku: `${sku}-${run}`.toUpperCase(),
@@ -90,86 +89,24 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     expect(listed.items.map((s) => s.id)).toEqual([created.id]);
 
     const edited = await shopsService.update(created.id, {
-      domain: `alpha2-${run}.example.ch`,
-      kontorShopId: null,
-      paymentMethods: ['stripe'],
-      settings: {},
+      ...shop('Alpha'),
+      name: 'Alpha 2',
     });
-    expect(edited).toMatchObject({
-      name: 'Alpha',
-      key: created.key,
-      domain: `alpha2-${run}.example.ch`,
-      paymentMethods: ['stripe'],
-    });
-    expect((await shopsService.get(created.id)).domain).toBe(
-      `alpha2-${run}.example.ch`,
-    );
-    // A shop that isn't in code has no settings of its own: what is sent
-    // is left aside, so saving its domain still works.
-    expect(
-      await shopsService.update(created.id, {
-        ...edited,
-        settings: { phone: '1' },
-      }),
-    ).toMatchObject({ settings: {} });
-  });
-
-  it('gives each shop in code its row, and keeps what was edited', async () => {
-    await shopsService.ensureCodedShops();
-    const [row] = await db
-      .select()
-      .from(shops)
-      .where(eq(shops.key, '3ag-education'));
-    expect(row).toMatchObject({ name: '3ag Education', type: 'edu' });
-    const settings = { ...SHOPS['3ag-education'].defaults, phone: '061 000' };
-    const input = {
-      domain: row.domain,
-      kontorShopId: row.kontorShopId,
-      paymentMethods: row.paymentMethods,
-    };
-    try {
-      await shopsService.update(row.id, { ...input, settings });
-      await db.update(shops).set({ name: 'Old' }).where(eq(shops.id, row.id));
-      await shopsService.ensureCodedShops();
-      expect(await shopsService.get(row.id)).toMatchObject({
-        name: '3ag Education',
-        settings,
-      });
-      await expect(
-        shopsService.update(row.id, {
-          ...input,
-          settings: { ...settings, email: 'nobody' },
-        }),
-      ).rejects.toThrow(/Settings: email/);
-      // Left out: the stored settings stay.
-      expect(await shopsService.update(row.id, input)).toMatchObject({
-        settings,
-      });
-    } finally {
-      await shopsService.update(row.id, { ...input, settings: row.settings });
-    }
+    expect(edited.name).toBe('Alpha 2');
+    expect((await shopsService.get(created.id)).name).toBe('Alpha 2');
   });
 
   it('keeps a Kontor shop id, and takes it away again', async () => {
-    const created = await shopsService.create({
-      ...shop('Kontor'),
-      kontorShopId: 'wc-12',
-    });
+    // As the controller passes it: trimmed.
+    const created = await shopsService.create(
+      shopInputSchema.parse({ ...shop('Kontor'), kontorShopId: ' wc-12 ' }),
+    );
     shopIds.push(created.id);
     expect(created.kontorShopId).toBe('wc-12');
     expect((await shopsService.get(created.id)).kontorShopId).toBe('wc-12');
-    // As the controller passes it: trimmed, empty for none.
-    expect(
-      (
-        await shopsService.update(
-          created.id,
-          shopInputSchema.parse({ ...created, kontorShopId: ' wc-13 ' }),
-        )
-      ).kontorShopId,
-    ).toBe('wc-13');
     const cleared = await shopsService.update(
       created.id,
-      shopInputSchema.parse({ ...created, kontorShopId: '' }),
+      shopInputSchema.parse({ ...shop('Kontor'), kontorShopId: '' }),
     );
     expect(cleared.kontorShopId).toBeNull();
   });
@@ -194,12 +131,11 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     expect(row.domainDisplay).toBeNull();
     // A domain can be added later, and taken away again.
     const named = await shopsService.update(first.id, {
-      ...first,
-      domain: `nodomain-${run}.example.ch`,
+      ...shop('Nodomain'),
     });
     expect(named.domain).toMatch(/^nodomain-/);
     const cleared = await shopsService.update(first.id, {
-      ...first,
+      ...shop('Nodomain'),
       domain: null,
     });
     expect(cleared.domain).toBeNull();
@@ -224,7 +160,7 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
         shopsService.create({
           ...shop(`${name.replace(' ', '')}${tag}`),
           name: `${tag} ${name}`,
-          type: type as NewShop['type'],
+          type: type as ShopInputData['type'],
         }),
       ),
     );
@@ -254,10 +190,12 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
 
   it('finds a domain by the letters it is shown with', async () => {
     // As the controller passes it: normalised to punycode.
-    const created = await shopsService.create({
-      ...shop('Umlaut'),
-      domain: normalizeDomain(`bücher-${run}.example.ch`),
-    });
+    const created = await shopsService.create(
+      shopInputSchema.parse({
+        ...shop('Umlaut'),
+        domain: `bücher-${run}.example.ch`,
+      }),
+    );
     shopIds.push(created.id);
     expect(created.domain).toMatch(/^xn--/);
     const found = await shopsService.list(
@@ -278,9 +216,9 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
   it('answers 404 for an unknown shop', async () => {
     const missing = '00000000-0000-4000-8000-000000000000';
     await expect(shopsService.get(missing)).rejects.toThrow(NotFoundException);
-    await expect(
-      shopsService.update(missing, { ...shop('Gamma'), settings: {} }),
-    ).rejects.toThrow(NotFoundException);
+    await expect(shopsService.update(missing, shop('Gamma'))).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('stores a product and replaces every field on edit', async () => {

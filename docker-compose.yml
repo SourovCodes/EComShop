@@ -3,7 +3,7 @@
 # FlyWP builds each service from this repo (Dockerfile targets) and routes a
 # domain to each service's internal port. No host ports are published.
 #   api        -> api:4000
-#   storefront -> storefront:3000 (the 3ag Education shop, apps/shop-3ag-education)
+#   storefront -> storefront:3000
 #   admin      -> admin:8080
 #   db         -> PostgreSQL, internal only (no domain), data in the pgdata volume
 #

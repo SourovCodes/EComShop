@@ -125,15 +125,6 @@ function UsersPage() {
                 <TableCell className="max-w-md text-sm">
                   {user.role === 'admin' ? (
                     <span className="text-muted-foreground">All</span>
-                  ) : user.shopIds.length === 0 ? (
-                    // E.g. after their shops were removed: they see nothing
-                    // until given one.
-                    <Badge
-                      variant="outline"
-                      className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                    >
-                      No shops: sees nothing yet
-                    </Badge>
                   ) : (
                     user.shopIds
                       .map(

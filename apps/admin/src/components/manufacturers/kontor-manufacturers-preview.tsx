@@ -70,7 +70,7 @@ function manufacturerChanges(plan: KontorManufacturerPreviewAnswer) {
     counts.renamed && `${counts.renamed} renamed`,
     counts.returned && `${counts.returned} back in Kontor`,
     counts.deleted && `${counts.deleted} to delete`,
-    newlyKept && `${newlyKept} to keep (used or with a picture)`,
+    newlyKept && `${newlyKept} to keep (still used)`,
   ].filter((part): part is string => Boolean(part));
   return {
     changes:
@@ -198,10 +198,7 @@ function Plan({
                   <Badge variant="destructive">Delete</Badge>
                 ) : (
                   <Badge variant="outline">
-                    Keep,{' '}
-                    {each.productCount > 0 || !each.hasImage
-                      ? formatQuantity(each.productCount, 'product')
-                      : 'has a picture'}
+                    Keep, {formatQuantity(each.productCount, 'product')}
                   </Badge>
                 )}
               </li>
