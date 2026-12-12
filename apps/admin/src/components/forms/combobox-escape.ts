@@ -1,10 +1,11 @@
 import type { KeyboardEvent } from 'react';
 
 /**
- * For a multiple Combobox's input `onKeyDown`. Escape with the list open
- * closes only the list, not a side panel around it. With the list closed,
- * Base UI would clear every chosen item: skip that, so nothing is lost by a
- * stray Escape (and a side panel around it closes as usual).
+ * For a Combobox input's `onKeyDown`. Escape with the list open closes only
+ * the list, not a side panel around it. With the list closed, Base UI would
+ * clear the choice (every chosen item, or the single one): skip that, so
+ * nothing is lost by a stray Escape (and a side panel around it closes as
+ * usual). Clearing stays with the picker's × or Backspace.
  */
 export function escapeKeepsChoices(
   event: KeyboardEvent<HTMLInputElement> & {

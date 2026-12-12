@@ -65,14 +65,18 @@ function AccountPage() {
 function ProfileForm({ admin }: { admin: Admin }) {
   const router = useRouter();
   const canChangeEmail = isAdmin(admin);
+  // A shop manager's form holds only the name: their email is never sent,
+  // so it isn't checked either.
   const form = useForm({
-    defaultValues: { name: admin.name, email: admin.email } as ProfileInput,
+    defaultValues: (canChangeEmail
+      ? { name: admin.name, email: admin.email }
+      : { name: admin.name }) as ProfileInput,
     validators: {
       onChange: profileSchema,
       onSubmitAsync: async ({ value }) => {
         const { name, email } = profileSchema.parse(value);
         try {
-          await saveProfile(canChangeEmail ? { name, email } : { name });
+          await saveProfile({ name, email });
         } catch (error) {
           return isConflict(error)
             ? { fields: { email: error.message } }
@@ -84,7 +88,9 @@ function ProfileForm({ admin }: { admin: Admin }) {
     onSubmit: async ({ value }) => {
       toast.success('Saved');
       const saved = profileSchema.parse(value);
-      form.reset({ name: saved.name, email: saved.email ?? admin.email });
+      form.reset(
+        canChangeEmail ? { name: saved.name, email: saved.email } : saved,
+      );
       // The sidebar and this page show it: learn it from the API.
       if (await refreshAdmin()) await router.invalidate();
     },
@@ -138,44 +144,41 @@ function ProfileForm({ admin }: { admin: Admin }) {
                     );
                   }}
                 </form.Field>
-                <form.Field name="email">
-                  {(field) => {
-                    const errors = visibleErrors(field.state.meta, submitted);
-                    return (
-                      <Field data-invalid={errors.length > 0}>
-                        <FieldLabel
-                          htmlFor={canChangeEmail ? 'email' : undefined}
-                        >
-                          Email
-                        </FieldLabel>
-                        {canChangeEmail ? (
-                          <>
-                            <Input
-                              id="email"
-                              type="email"
-                              autoComplete="email"
-                              value={field.state.value ?? ''}
-                              onChange={(event) =>
-                                field.handleChange(event.target.value)
-                              }
-                              onBlur={field.handleBlur}
-                              aria-invalid={errors.length > 0}
-                            />
-                            <FieldDescription>
-                              You sign in with it.
-                            </FieldDescription>
-                          </>
-                        ) : (
+                {canChangeEmail ? (
+                  <form.Field name="email">
+                    {(field) => {
+                      const errors = visibleErrors(field.state.meta, submitted);
+                      return (
+                        <Field data-invalid={errors.length > 0}>
+                          <FieldLabel htmlFor="email">Email</FieldLabel>
+                          <Input
+                            id="email"
+                            type="email"
+                            autoComplete="email"
+                            value={field.state.value ?? ''}
+                            onChange={(event) =>
+                              field.handleChange(event.target.value)
+                            }
+                            onBlur={field.handleBlur}
+                            aria-invalid={errors.length > 0}
+                          />
                           <FieldDescription>
-                            {admin.email}. You sign in with it; only an admin
-                            can change it.
+                            You sign in with it.
                           </FieldDescription>
-                        )}
-                        <FieldError errors={errors} />
-                      </Field>
-                    );
-                  }}
-                </form.Field>
+                          <FieldError errors={errors} />
+                        </Field>
+                      );
+                    }}
+                  </form.Field>
+                ) : (
+                  <Field>
+                    <FieldLabel>Email</FieldLabel>
+                    <FieldDescription>
+                      {admin.email}. You sign in with it; only an admin can
+                      change it.
+                    </FieldDescription>
+                  </Field>
+                )}
               </FieldGroup>
             )}
           </form.Subscribe>

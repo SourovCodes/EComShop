@@ -1,3 +1,4 @@
+import { escapeKeepsChoices } from '@/components/forms/combobox-escape';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCwIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -110,6 +111,7 @@ export function KontorShopPicker({
             // Enter picks the highlighted shop; with none it would submit.
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.preventDefault();
+              escapeKeepsChoices(event);
             }}
           />
           <ComboboxContent>
