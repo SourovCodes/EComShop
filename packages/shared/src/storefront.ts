@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { ShopType } from './constants.js';
+import {
+  CATALOG_LANGUAGE,
+  STOREFRONT_LANGUAGES,
+  type ShopType,
+} from './constants.js';
 import type { CategoryImage } from './category.js';
 
 // What the public storefront reads (GET /storefront/…, no sign-in): one
@@ -45,6 +49,14 @@ export type StorefrontCategory = {
   image: CategoryImage | null;
 };
 
+/** ?lang= on the routes that answer texts (categories, one product). */
+export const storefrontLanguageQuerySchema = z.object({
+  lang: z.enum(STOREFRONT_LANGUAGES).default(CATALOG_LANGUAGE),
+});
+export type StorefrontLanguageQueryData = z.output<
+  typeof storefrontLanguageQuerySchema
+>;
+
 /** Products per page, unless the request asks for another number. */
 export const STOREFRONT_PAGE_SIZE = 24;
 export const STOREFRONT_PAGE_MAX = 100;
@@ -58,7 +70,9 @@ export type StorefrontSort = (typeof STOREFRONT_SORTS)[number];
  * shows no prices, sorting by price sorts by name.
  */
 export const storefrontProductsQuerySchema = z.object({
-  /** In the title, SKU, EAN or MPN. */
+  /** The language to answer in; texts not translated come as stored. */
+  lang: z.enum(STOREFRONT_LANGUAGES).default(CATALOG_LANGUAGE),
+  /** In the title (as shown, or as the catalog stores it), SKU, EAN or MPN. */
   q: z.string().trim().max(200).optional(),
   /** Only products in this category or one under it. */
   category: z

@@ -16,7 +16,7 @@ type Props = PageProps<'/[lang]/[shop]/c/[...slugs]'>;
 async function findCategory(params: Props['params']) {
   const { lang, shop, slugs } = await params;
   if (!isLanguage(lang)) return undefined;
-  const { byPath } = categoryTree(await getCategories(shop), lang);
+  const { byPath } = categoryTree(await getCategories(shop, lang), lang);
   return byPath.get(slugs.map((slug) => slug.toLowerCase()).join('/'));
 }
 

@@ -45,7 +45,7 @@ export async function ProductListing({
   q?: string;
   empty: string;
 }) {
-  const { shop, t } = context;
+  const { shop, language, t } = context;
   const sort = (STOREFRONT_SORTS as readonly string[]).includes(
     params.sort ?? '',
   )
@@ -54,7 +54,7 @@ export async function ProductListing({
   const page = /^[1-9]\d{0,5}$/.test(params.page ?? '')
     ? Number(params.page)
     : 1;
-  const result = await getProducts(shop.id, {
+  const result = await getProducts(shop.id, language, {
     q,
     category,
     sort,

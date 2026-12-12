@@ -22,7 +22,7 @@ async function ShopFrame({
   if (!shop || !isLanguage(lang)) {
     return <Message title={t.noShopTitle}>{t.noShopText}</Message>;
   }
-  const { roots } = categoryTree(await getCategories(shop.id), lang);
+  const { roots } = categoryTree(await getCategories(shop.id, lang), lang);
   return (
     <>
       <ShopHeader shop={shop} categories={roots} language={lang} t={t} />

@@ -6,10 +6,13 @@ import type {
   StorefrontShop,
   StorefrontSort,
 } from '@ecomshop/shared';
+import { DEFAULT_LANGUAGE, isLanguage, type Language } from './i18n';
 
 // What the pages read from the API's public catalog (/storefront/…). Every
 // answer is kept for about a minute ('minutes'), so a change in the admin
 // shows up here within a minute or so, and pages are served from the cache.
+// Names and descriptions come in the language asked for where the catalog
+// has them translated, and as it stores them (German) where not.
 
 const API =
   process.env.API_INTERNAL_URL ??
@@ -35,15 +38,21 @@ export async function getShop(shopId: string): Promise<StorefrontShop | null> {
   return read<StorefrontShop>(`/storefront/shops/${shopId}`);
 }
 
+/** The API refuses a language it doesn't know: ask for the default. */
+function known(language: string): Language {
+  return isLanguage(language) ? language : DEFAULT_LANGUAGE;
+}
+
 /** The shop's visible categories, each parent before what is under it. */
 export async function getCategories(
   shopId: string,
+  language: string,
 ): Promise<StorefrontCategory[]> {
   'use cache';
   cacheLife('minutes');
   return (
     (await read<StorefrontCategory[]>(
-      `/storefront/shops/${shopId}/categories`,
+      `/storefront/shops/${shopId}/categories?lang=${known(language)}`,
     )) ?? []
   );
 }
@@ -59,11 +68,12 @@ export type ProductsQuery = {
 /** Null when the category isn't one the shop shows. */
 export async function getProducts(
   shopId: string,
+  language: string,
   query: ProductsQuery,
 ): Promise<StorefrontProductPage | null> {
   'use cache';
   cacheLife('minutes');
-  const search = new URLSearchParams();
+  const search = new URLSearchParams({ lang: known(language) });
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== '') search.set(key, String(value));
   }
@@ -75,10 +85,13 @@ export async function getProducts(
 export async function getProduct(
   shopId: string,
   sku: string,
+  language: string,
 ): Promise<StorefrontProduct | null> {
   'use cache';
   cacheLife('minutes');
   // What a SKU can be; anything else is no product.
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(sku)) return null;
-  return read<StorefrontProduct>(`/storefront/shops/${shopId}/products/${sku}`);
+  return read<StorefrontProduct>(
+    `/storefront/shops/${shopId}/products/${sku}?lang=${known(language)}`,
+  );
 }

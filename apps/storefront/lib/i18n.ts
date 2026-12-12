@@ -1,12 +1,22 @@
 // The storefront's own texts in its four languages. Product and category
-// names and descriptions come from the catalog as they are stored there:
-// they are not translated here.
+// names and descriptions come from the API, in the page's language where
+// the catalog has a translation (see lib/api.ts).
 
-export const LANGUAGES = ['de', 'fr', 'it', 'en'] as const;
-export type Language = (typeof LANGUAGES)[number];
+import {
+  CATALOG_LANGUAGE,
+  STOREFRONT_LANGUAGES,
+  type StorefrontLanguage,
+} from '@ecomshop/shared/constants';
 
-/** Shown when the browser asks for none of ours. */
-export const DEFAULT_LANGUAGE: Language = 'de';
+/** The same list the API takes as ?lang=. */
+export const LANGUAGES = STOREFRONT_LANGUAGES;
+export type Language = StorefrontLanguage;
+
+/**
+ * Shown when the browser asks for none of ours: the catalog's own, so
+ * nothing on the page needs a translation.
+ */
+export const DEFAULT_LANGUAGE: Language = CATALOG_LANGUAGE;
 
 /** Remembers the visitor's language for addresses without one. */
 export const LANGUAGE_COOKIE = 'lang';

@@ -7,10 +7,11 @@ import {
   FolderTreeIcon,
   PlusIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CategoryForm } from '@/components/categories/category-form';
 import { CategoryProducts } from '@/components/categories/category-products';
+import { CategoryTranslations } from '@/components/categories/category-translations';
 import {
   type CategoryNode,
   type Placement,
@@ -185,11 +186,16 @@ function ShopCategories({
   const [saveError, setSaveError] = useState<string | null>(null);
   // The open form's unsaved changes, for closing the panel or leaving.
   const dirty = useRef(false);
+  // Its translated names, saved apart from the form.
+  const namesDirty = useRef(false);
+  const setNamesDirty = useCallback((value: boolean) => {
+    namesDirty.current = value;
+  }, []);
   const moved = useRef(false);
   useEffect(() => {
     moved.current = draft !== null;
   }, [draft]);
-  useLeaveGuard(() => dirty.current || moved.current);
+  useLeaveGuard(() => dirty.current || namesDirty.current || moved.current);
 
   const found = panel?.kind === 'edit' ? findNode(tree, panel.id) : undefined;
   // If it goes from the tree, the panel keeps showing it as it was opened.
@@ -207,12 +213,13 @@ function ShopCategories({
 
   function close() {
     if (
-      dirty.current &&
+      (dirty.current || namesDirty.current) &&
       !window.confirm('You have unsaved changes. Close without saving?')
     ) {
       return;
     }
     dirty.current = false;
+    namesDirty.current = false;
     setPanel(null);
   }
 
@@ -402,6 +409,14 @@ function ShopCategories({
                   setPanel(null);
                 }}
               />
+              {editing && !gone && (
+                <CategoryTranslations
+                  key={`names-${editing.id}`}
+                  shopId={shop.id}
+                  categoryId={editing.id}
+                  onDirtyChange={setNamesDirty}
+                />
+              )}
               {editing && !gone && (
                 <CategoryProducts
                   key={`products-${editing.id}`}

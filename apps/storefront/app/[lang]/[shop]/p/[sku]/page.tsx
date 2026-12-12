@@ -12,8 +12,8 @@ import { pageContext, pageTitle } from '@/lib/page';
 type Props = PageProps<'/[lang]/[shop]/p/[sku]'>;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { shop, sku } = await params;
-  const product = await getProduct(shop, sku).catch(() => null);
+  const { lang, shop, sku } = await params;
+  const product = await getProduct(shop, sku, lang).catch(() => null);
   return pageTitle(params, product?.name);
 }
 
@@ -22,8 +22,8 @@ async function ProductPageContent({ params }: Props) {
   const { shop, language, t } = context;
   const { sku } = await params;
   const [product, categories] = await Promise.all([
-    getProduct(shop.id, sku),
-    getCategories(shop.id),
+    getProduct(shop.id, sku, language),
+    getCategories(shop.id, language),
   ]);
   if (!product) notFound();
   // The way here: its deepest category in this shop.

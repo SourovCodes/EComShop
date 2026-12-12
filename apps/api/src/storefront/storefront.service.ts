@@ -7,6 +7,7 @@ import {
   PRICES_PUBLIC,
   type ShopType,
   type StorefrontCategory,
+  type StorefrontLanguage,
   type StorefrontProduct,
   type StorefrontProductListItem,
   type StorefrontProductPage,
@@ -26,13 +27,21 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { productImages, products, shops, type ShopRow } from '../db/schema.js';
+import {
+  productImages,
+  productTranslations,
+  products,
+  shops,
+  type ShopRow,
+} from '../db/schema.js';
 
 /**
  * What the public storefront reads: one shop's view of the catalog. Only
  * active products, and categories active all the way up; texts resolved
- * for the shop's type; that type's price only where PRICES_PUBLIC says
- * so; stock only as in stock or not.
+ * for the shop's type, in the language asked for where they are
+ * translated (a translation made from older texts is still shown); that
+ * type's price only where PRICES_PUBLIC says so; stock only as in stock
+ * or not.
  */
 @Injectable()
 export class StorefrontService {
@@ -57,7 +66,10 @@ export class StorefrontService {
   }
 
   /** The shop's tree, each parent before what is under it. */
-  async categories(shopId: string): Promise<StorefrontCategory[]> {
+  async categories(
+    shopId: string,
+    language: StorefrontLanguage,
+  ): Promise<StorefrontCategory[]> {
     await this.shopRow(shopId);
     const { rows } = await this.db.execute<{
       id: string;
@@ -79,10 +91,12 @@ export class StorefrontService {
         join visible v on c.parent_id = v.id
         where c.active
       )
-      select id, parent_id, name, slug, image_key, image_thumbnail_key,
-        image_width, image_height
-      from visible
-      order by path
+      select v.id, v.parent_id, coalesce(t.name, v.name) as name, v.slug,
+        v.image_key, v.image_thumbnail_key, v.image_width, v.image_height
+      from visible v
+      left join category_translations t
+        on t.category_id = v.id and t.language = ${language}
+      order by v.path
     `);
     return rows.map((row) => ({
       id: row.id,
@@ -117,6 +131,8 @@ export class StorefrontService {
       conditions.push(
         or(
           ilike(columns.name, pattern),
+          // Also as the catalog stores it: a visitor may know that title.
+          ilike(sourceText(type, 'name'), pattern),
           ilike(products.sku, pattern),
           ilike(products.ean, pattern),
           ilike(products.mpn, pattern),
@@ -128,12 +144,10 @@ export class StorefrontService {
       if (branch.length === 0) {
         throw new NotFoundException('Category not found');
       }
-      // Names spelled out: inside a one-table select Drizzle leaves column
-      // names unqualified.
       conditions.push(
         sql`exists (
           select 1 from product_categories link
-          where link.product_id = "products"."id"
+          where link.product_id = ${products.id}
             and ${inArray(sql`link.category_id`, branch)}
         )`,
       );
@@ -153,11 +167,16 @@ export class StorefrontService {
       this.db
         .select(columns)
         .from(products)
+        .leftJoin(productTranslations, translationOf(query.lang))
         .where(where)
         .orderBy(...order)
         .limit(query.limit)
         .offset(query.offset),
-      this.db.select({ total: count() }).from(products).where(where),
+      this.db
+        .select({ total: count() })
+        .from(products)
+        .leftJoin(productTranslations, translationOf(query.lang))
+        .where(where),
     ]);
     const next = query.offset + rows.length;
     return {
@@ -168,7 +187,11 @@ export class StorefrontService {
   }
 
   /** One active product, by its SKU whatever the case. */
-  async product(shopId: string, sku: string): Promise<StorefrontProduct> {
+  async product(
+    shopId: string,
+    sku: string,
+    language: StorefrontLanguage,
+  ): Promise<StorefrontProduct> {
     const { type } = await this.shopRow(shopId);
     const [row] = await this.db
       .select({
@@ -181,6 +204,7 @@ export class StorefrontService {
         quantityStep: products.quantityStep,
       })
       .from(products)
+      .leftJoin(productTranslations, translationOf(language))
       .where(
         and(
           eq(products.active, true),
@@ -295,13 +319,61 @@ const textColumns = {
   },
 };
 
+const translatedColumns = {
+  name: {
+    b2c: productTranslations.nameB2c,
+    b2b: productTranslations.nameB2b,
+    edu: productTranslations.nameEdu,
+  },
+  shortDescription: {
+    b2c: productTranslations.shortDescriptionB2c,
+    b2b: productTranslations.shortDescriptionB2b,
+    edu: productTranslations.shortDescriptionEdu,
+  },
+  longDescription: {
+    b2c: productTranslations.longDescriptionB2c,
+    b2b: productTranslations.longDescriptionB2b,
+    edu: productTranslations.longDescriptionEdu,
+  },
+};
+
 /**
- * A text as a shop of this type shows it: its own version, else the first
- * filled one (B2C, B2B, Edu), as productText in shared does.
+ * The join that brings a product's texts in a language. The catalog's own
+ * language has none, so nothing joins and every text is the product's.
  */
-function text(type: ShopType, field: keyof typeof textColumns) {
+function translationOf(language: StorefrontLanguage) {
+  return and(
+    eq(productTranslations.productId, products.id),
+    sql`${productTranslations.language} = ${language}`,
+  );
+}
+
+/**
+ * A text as the catalog stores it, for a shop of this type: its own
+ * version, else the first filled one (B2C, B2B, Edu), as productText in
+ * shared does.
+ */
+function sourceText(type: ShopType, field: keyof typeof textColumns) {
   const versions = textColumns[field];
   return sql<string>`coalesce(nullif(${versions[type]}, ''), nullif(${versions.b2c}, ''), nullif(${versions.b2b}, ''), ${versions.edu})`;
+}
+
+/**
+ * A text as the shop shows it: the version sourceText picks, in the
+ * joined translation when that same version is translated. Never another
+ * version's translation: that would be a different text.
+ */
+function text(type: ShopType, field: keyof typeof textColumns) {
+  const own = textColumns[field];
+  const translated = translatedColumns[field];
+  const version = (v: ShopType) =>
+    sql`coalesce(nullif(${translated[v]}, ''), ${own[v]})`;
+  return sql<string>`case
+    when ${own[type]} <> '' then ${version(type)}
+    when ${own.b2c} <> '' then ${version('b2c')}
+    when ${own.b2b} <> '' then ${version('b2b')}
+    else ${version('edu')}
+  end`;
 }
 
 function listColumns(type: ShopType) {
@@ -314,14 +386,13 @@ function listColumns(type: ShopType) {
       ? sql<number | null>`${priceColumn[type]}`
       : sql<null>`null`,
     inStock: sql<boolean>`${gt(products.stock, 0)}`,
-    // Names spelled out, as in the admin's products list.
     manufacturerName: sql<string | null>`(
       select maker.name from manufacturers maker
-      where maker.id = "products"."manufacturer_id"
+      where maker.id = ${products.manufacturerId}
     )`,
     thumbnailKey: sql<string | null>`(
       select image.thumbnail_key from product_images image
-      where image.product_id = "products"."id"
+      where image.product_id = ${products.id}
       order by image.position, image.id limit 1
     )`,
   };

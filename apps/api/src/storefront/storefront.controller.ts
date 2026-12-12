@@ -8,8 +8,10 @@ import {
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import {
+  storefrontLanguageQuerySchema,
   storefrontProductsQuerySchema,
   type StorefrontCategory,
+  type StorefrontLanguageQueryData,
   type StorefrontProduct,
   type StorefrontProductPage,
   type StorefrontProductsQueryData,
@@ -19,6 +21,11 @@ import { StorefrontService } from './storefront.service.js';
 
 const validProductsQuery = {
   schema: storefrontProductsQuerySchema,
+  pipes: [new StandardSchemaValidationPipe()],
+};
+
+const validLanguageQuery = {
+  schema: storefrontLanguageQuerySchema,
   pipes: [new StandardSchemaValidationPipe()],
 };
 
@@ -44,14 +51,16 @@ export class StorefrontController {
     return this.storefront.shop(shopId);
   }
 
+  /** ?lang= for names in that language, where translated. */
   @Get(':shopId/categories')
   categories(
     @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Query(validLanguageQuery) query: StorefrontLanguageQueryData,
   ): Promise<StorefrontCategory[]> {
-    return this.storefront.categories(shopId);
+    return this.storefront.categories(shopId, query.lang);
   }
 
-  /** One page: ?q=&category=&sort=&offset=&limit= */
+  /** One page: ?lang=&q=&category=&sort=&offset=&limit= */
   @Get(':shopId/products')
   products(
     @Param('shopId', ParseUUIDPipe) shopId: string,
@@ -64,7 +73,8 @@ export class StorefrontController {
   product(
     @Param('shopId', ParseUUIDPipe) shopId: string,
     @Param('sku') sku: string,
+    @Query(validLanguageQuery) query: StorefrontLanguageQueryData,
   ): Promise<StorefrontProduct> {
-    return this.storefront.product(shopId, sku);
+    return this.storefront.product(shopId, sku, query.lang);
   }
 }
