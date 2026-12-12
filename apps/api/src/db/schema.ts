@@ -443,3 +443,30 @@ export type ManufacturerRow = typeof manufacturers.$inferSelect;
 export type ProductImageRow = typeof productImages.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;
 export type KontorSyncRunRow = typeof kontorSyncRuns.$inferSelect;
+
+/**
+ * Which WooCommerce category each category here was sent as, per shop (its
+ * site: the rows are deleted when the shop's address changes or it is
+ * disconnected). `category_id` becomes null when the category is deleted
+ * here, so the next send knows to delete it in WooCommerce too.
+ */
+export const shopWordPressCategories = pgTable(
+  'shop_wordpress_categories',
+  {
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    /** WooCommerce's product category id on the shop's site. */
+    wooId: integer('woo_id').notNull(),
+    categoryId: uuid('category_id').references(() => categories.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.shopId, table.wooId] }),
+    uniqueIndex('shop_wordpress_categories_category_key').on(table.categoryId),
+  ],
+);
+export type ShopWordPressCategoryRow =
+  typeof shopWordPressCategories.$inferSelect;

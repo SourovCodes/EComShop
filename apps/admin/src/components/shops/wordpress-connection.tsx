@@ -31,6 +31,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { WordPressCategorySendSheet } from '@/components/shops/wordpress-category-send';
 import { WordPressPreviewSheet } from '@/components/shops/wordpress-preview';
 import { formatCount } from '@/lib/format';
 import {
@@ -106,6 +107,7 @@ function ConnectionForm({
   const [test, setTest] = useState<TestState>();
   const [removing, setRemoving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
 
   const runTest = async () => {
     setTest({ status: 'running' });
@@ -336,6 +338,17 @@ function ConnectionForm({
                   </Button>
                   <Button
                     type="button"
+                    variant="outline"
+                    disabled={isSubmitting || removing || changed}
+                    title={
+                      changed ? 'Save first: it uses what’s saved' : undefined
+                    }
+                    onClick={() => setSendOpen(true)}
+                  >
+                    Send categories
+                  </Button>
+                  <Button
+                    type="button"
                     variant="ghost"
                     className="text-destructive"
                     disabled={isSubmitting || removing}
@@ -350,11 +363,18 @@ function ConnectionForm({
         )}
       </form.Subscribe>
       {connection && (
-        <WordPressPreviewSheet
-          shopId={shopId}
-          open={previewOpen}
-          onOpenChange={setPreviewOpen}
-        />
+        <>
+          <WordPressPreviewSheet
+            shopId={shopId}
+            open={previewOpen}
+            onOpenChange={setPreviewOpen}
+          />
+          <WordPressCategorySendSheet
+            shopId={shopId}
+            open={sendOpen}
+            onOpenChange={setSendOpen}
+          />
+        </>
       )}
     </form>
   );

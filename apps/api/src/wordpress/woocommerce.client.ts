@@ -1,6 +1,13 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { BadGatewayException, Injectable } from '@nestjs/common';
+import {
+  BadGatewayException,
+  ForbiddenException,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { WordPressConnectionTest } from '@ecomshop/shared';
+import { wordpressWriteAccess } from './wordpress-writes.js';
 
 /** A shop's site and its WooCommerce REST API key pair, opened. */
 export type WooCommerceSite = {
@@ -36,11 +43,45 @@ export type WooProduct = {
   type: string;
 };
 
+/** Writing takes WooCommerce longer than reading. */
+const WRITE_TIMEOUT_MS = 60_000;
+/** The most items one batch call takes (WooCommerce's default limit). */
+export const WOOCOMMERCE_BATCH_MAX = 100;
+
+/** A category's fields to write (only those given change). */
+export type WooCategoryWrite = {
+  name?: string;
+  slug?: string;
+  parent?: number;
+  menu_order?: number;
+};
+
+export type WooCategoryBatch = {
+  create?: WooCategoryWrite[];
+  update?: Array<WooCategoryWrite & { id: number }>;
+  delete?: number[];
+};
+
+/** One batch item's answer: its id, or why WooCommerce refused it. */
+export type WooBatchItem = { id: number } | { error: string };
+
+export type WooBatchOutcome = Record<
+  'create' | 'update' | 'delete',
+  WooBatchItem[]
+>;
+
 /** A list as read, with the total WooCommerce gave for it. */
 export type WooList<T> = { items: T[]; total: number };
 
 /** A WooCommerce product category (`parent` 0 at the top). */
-export type WooCategory = { id: number; name: string; parent: number };
+export type WooCategory = {
+  id: number;
+  name: string;
+  parent: number;
+  /** Its place among its siblings (WooCommerce's custom order). */
+  menuOrder: number;
+  slug: string;
+};
 
 /** WordPress's REST API index: `GET /wp-json/`. */
 type RestIndex = { name?: unknown; namespaces?: unknown };
@@ -54,6 +95,56 @@ type RestIndex = { name?: unknown; namespaces?: unknown };
  */
 @Injectable()
 export class WooCommerceClient {
+  constructor(@Optional() private readonly config?: ConfigService) {}
+
+  /**
+   * Creates, changes and deletes product categories in one call (at most
+   * `WOOCOMMERCE_BATCH_MAX` together). Each item answers on its own: its
+   * id, or WooCommerce's reason. Refused (403) unless this API may write to
+   * the site (`wordpressWriteAccess`).
+   */
+  async batchCategories(
+    site: WooCommerceSite,
+    batch: WooCategoryBatch,
+  ): Promise<WooBatchOutcome> {
+    if (
+      wordpressWriteAccess(site.url, {
+        get: (name) => this.config?.get<string>(name),
+      }) === 'off'
+    ) {
+      throw new ForbiddenException(
+        'Writing to WordPress is turned off here: only the live API (WORDPRESS_WRITES=on) or a .local test site may',
+      );
+    }
+    const size =
+      (batch.create?.length ?? 0) +
+      (batch.update?.length ?? 0) +
+      (batch.delete?.length ?? 0);
+    if (size > WOOCOMMERCE_BATCH_MAX) {
+      throw new Error(`A batch takes at most ${WOOCOMMERCE_BATCH_MAX} items`);
+    }
+    const { body } = await this.request(
+      site,
+      '/wp-json/wc/v3/products/categories/batch',
+      { auth: true, timeoutMs: WRITE_TIMEOUT_MS, method: 'POST', body: batch },
+    );
+    const answer = (body ?? {}) as Record<string, unknown>;
+    const outcomes = (key: 'create' | 'update' | 'delete', sent: number) => {
+      const list = Array.isArray(answer[key]) ? (answer[key] as unknown[]) : [];
+      if (list.length !== sent) {
+        throw new BadGatewayException(
+          `WooCommerce answered ${list.length} of ${sent} category ${key}s`,
+        );
+      }
+      return list.map(batchItem);
+    };
+    return {
+      create: outcomes('create', batch.create?.length ?? 0),
+      update: outcomes('update', batch.update?.length ?? 0),
+      delete: outcomes('delete', batch.delete?.length ?? 0),
+    };
+  }
+
   /**
    * Checks the site and the keys, changing nothing: the site's name (and
    * that WooCommerce's API is there), then how many products and
@@ -110,17 +201,16 @@ export class WooCommerceClient {
     const { rows, total } = await this.list(
       site,
       '/wp-json/wc/v3/products/categories',
-      'id,name,parent',
+      'id,name,parent,menu_order,slug',
     );
     return {
       total,
       items: rows.map((row) => ({
         id: row.id,
         name: decodeHtml(text(row.name)).trim(),
-        parent:
-          typeof row.parent === 'number' && Number.isInteger(row.parent)
-            ? row.parent
-            : 0,
+        parent: integer(row.parent),
+        menuOrder: integer(row.menu_order),
+        slug: text(row.slug),
       })),
     };
   }
@@ -253,19 +343,33 @@ export class WooCommerceClient {
       auth,
       timeoutMs = TIMEOUT_MS,
       signal,
-    }: { auth: boolean; timeoutMs?: number; signal?: AbortSignal },
+      method = 'GET',
+      body: payload,
+    }: {
+      auth: boolean;
+      timeoutMs?: number;
+      signal?: AbortSignal;
+      method?: 'GET' | 'POST';
+      body?: unknown;
+    },
   ): Promise<{ body: unknown; headers: Headers }> {
     // Over https the key pair goes as Basic auth; over http WooCommerce
-    // takes only OAuth 1.0a signatures (the secret is never sent).
+    // takes only OAuth 1.0a signatures (the secret is never sent; a JSON
+    // body isn't part of the signature).
     const signed = auth && site.url.startsWith('http:');
     const url = signed
-      ? signOAuth(site, 'GET', `${site.url}${path}`)
+      ? signOAuth(site, method, `${site.url}${path}`)
       : `${site.url}${path}`;
     let response: Response;
     try {
       response = await fetch(url, {
+        method,
+        ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
         headers: {
           Accept: 'application/json',
+          ...(payload === undefined
+            ? {}
+            : { 'Content-Type': 'application/json' }),
           ...(auth && !signed
             ? {
                 Authorization: `Basic ${Buffer.from(
@@ -383,6 +487,27 @@ export function signOAuth(
   url.search = params.toString();
   return url.href;
 }
+
+/** One item of a batch answer: `{ id, … }`, or `{ id: 0, error: { message } }`. */
+function batchItem(value: unknown): WooBatchItem {
+  const item = (value ?? {}) as { id?: unknown; error?: unknown };
+  if (item.error) {
+    const said = (item.error as { message?: unknown }).message;
+    return {
+      error:
+        typeof said === 'string' && said.trim()
+          ? decodeHtml(said.replace(/<[^>]*>/g, '')).trim()
+          : 'WooCommerce refused it',
+    };
+  }
+  return typeof item.id === 'number' && Number.isInteger(item.id) && item.id > 0
+    ? { id: item.id }
+    : { error: 'WooCommerce answered without an id' };
+}
+
+/** A field that should be a whole number, as one (else 0). */
+const integer = (value: unknown) =>
+  typeof value === 'number' && Number.isInteger(value) ? value : 0;
 
 /** A field that should be text, as text (else empty). */
 const text = (value: unknown) => (typeof value === 'string' ? value : '');

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { SecretBox } from './secret-box.js';
 import { WooCommerceClient } from './woocommerce.client.js';
 import { WordPressConnectionsService } from './wordpress-connections.service.js';
+import { WordPressCategorySendService } from './wordpress-category-send.service.js';
 import { WordPressPreviewService } from './wordpress-preview.service.js';
 import { WordPressController } from './wordpress.controller.js';
 
@@ -17,6 +18,7 @@ import { WordPressController } from './wordpress.controller.js';
     WooCommerceClient,
     WordPressConnectionsService,
     WordPressPreviewService,
+    WordPressCategorySendService,
   ],
 })
 export class WordPressModule {}

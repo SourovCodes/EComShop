@@ -1,4 +1,5 @@
-import { BadGatewayException } from '@nestjs/common';
+import { BadGatewayException, ForbiddenException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { createHmac } from 'node:crypto';
 import { signOAuth, WooCommerceClient } from './woocommerce.client.js';
 
@@ -189,8 +190,8 @@ describe('WooCommerceClient lists', () => {
       '/wp-json/wc/v3/products/categories': () =>
         json(
           [
-            { id: 1, name: 'Bücher', parent: 0 },
-            { id: 2, name: 'Romane &amp; Krimis', parent: 1 },
+            { id: 1, name: 'Bücher', parent: 0, menu_order: 2, slug: 'b' },
+            { id: 2, name: 'Romane &amp; Krimis', parent: 1, slug: 'r' },
           ],
           { headers: { 'x-wp-total': '2', 'x-wp-totalpages': '1' } },
         ),
@@ -198,8 +199,8 @@ describe('WooCommerceClient lists', () => {
     await expect(new WooCommerceClient().categories(site)).resolves.toEqual({
       total: 2,
       items: [
-        { id: 1, name: 'Bücher', parent: 0 },
-        { id: 2, name: 'Romane & Krimis', parent: 1 },
+        { id: 1, name: 'Bücher', parent: 0, menuOrder: 2, slug: 'b' },
+        { id: 2, name: 'Romane & Krimis', parent: 1, menuOrder: 0, slug: 'r' },
       ],
     });
   });
@@ -340,5 +341,75 @@ describe('WooCommerceClient over http (OAuth 1.0a)', () => {
         url.pathname !== '/wp-json/',
       );
     }
+  });
+});
+
+describe('WooCommerceClient.batchCategories', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const config = (values: Record<string, string>) =>
+    ({ get: (name: string) => values[name] }) as unknown as ConfigService;
+  const local = { ...site, url: 'https://shop.local' };
+
+  it('refuses a real site unless this is the live API (403)', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    await expect(
+      new WooCommerceClient(config({})).batchCategories(site, { delete: [1] }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('posts the batch as JSON and reads each item’s answer', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json({
+        create: [
+          { id: 7, name: 'A' },
+          {
+            id: 0,
+            error: { message: 'A term with the name &amp; parent exists.' },
+          },
+        ],
+        update: [],
+        delete: [{ id: 3 }],
+      }),
+    );
+    const outcome = await new WooCommerceClient(
+      config({ NODE_ENV: 'production', WORDPRESS_WRITES: 'on' }),
+    ).batchCategories(site, {
+      create: [{ name: 'A', parent: 0 }, { name: 'B' }],
+      delete: [3],
+    });
+    expect(outcome).toEqual({
+      create: [{ id: 7 }, { error: 'A term with the name & parent exists.' }],
+      update: [],
+      delete: [{ id: 3 }],
+    });
+    const [input, init] = fetch.mock.calls[0];
+    expect(href(input)).toBe(
+      'https://shop.example.ch/wp-json/wc/v3/products/categories/batch',
+    );
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(init?.body as string)).toEqual({
+      create: [{ name: 'A', parent: 0 }, { name: 'B' }],
+      delete: [3],
+    });
+  });
+
+  it('takes a .local test site without WORDPRESS_WRITES', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      json({ create: [], update: [], delete: [{ id: 1 }] }),
+    );
+    await expect(
+      new WooCommerceClient(config({})).batchCategories(local, { delete: [1] }),
+    ).resolves.toMatchObject({ delete: [{ id: 1 }] });
+  });
+
+  it('refuses an answer that doesn’t match the batch (502)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ create: [] }));
+    await expect(
+      new WooCommerceClient(config({})).batchCategories(local, {
+        create: [{ name: 'A' }],
+      }),
+    ).rejects.toThrow('answered 0 of 1 category creates');
   });
 });

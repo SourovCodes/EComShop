@@ -7,6 +7,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import type { WordPressCategorySendPreview } from '@ecomshop/shared';
 import { AppModule } from '../app.module.js';
 import {
   adminUsers,
@@ -14,6 +15,7 @@ import {
   products,
   shops,
   shopWordPress,
+  shopWordPressCategories,
 } from '../db/schema.js';
 
 // Connecting a shop to WordPress, over HTTP against a real PostgreSQL, with
@@ -77,7 +79,11 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
 
   // Each test starts with the shop not connected.
   beforeEach(async () => {
+    await db
+      .delete(shopWordPressCategories)
+      .where(eq(shopWordPressCategories.shopId, shopId));
     await db.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
+    await db.delete(categories).where(eq(categories.shopId, shopId));
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -114,7 +120,11 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (shopId) {
+      await db
+        .delete(shopWordPressCategories)
+        .where(eq(shopWordPressCategories.shopId, shopId));
       await db.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
+      await db.delete(categories).where(eq(categories.shopId, shopId));
       await db.delete(shops).where(eq(shops.id, shopId));
     }
     if (userId) {
@@ -378,6 +388,222 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       await db.delete(categories).where(eq(categories.id, category.id));
       await db.delete(products).where(eq(products.id, product.id));
     }
+  });
+
+  /**
+   * A WooCommerce site keeping its own categories: lists them, and takes
+   * batch creates, updates and deletes as WooCommerce does.
+   */
+  function wooCategories(
+    start: Array<{ id: number; name: string; parent?: number }>,
+  ) {
+    const store = new Map(
+      start.map((c) => [
+        c.id,
+        { parent: 0, menu_order: 0, slug: c.name.toLowerCase(), ...c },
+      ]),
+    );
+    let nextId = 100;
+    const batches: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(href(input));
+      if (url.pathname === '/wp-json/wc/v3/products/categories') {
+        const all = [...store.values()];
+        return Response.json(all, {
+          headers: {
+            'x-wp-total': String(all.length),
+            'x-wp-totalpages': all.length ? '1' : '0',
+          },
+        });
+      }
+      if (url.pathname === '/wp-json/wc/v3/products/categories/batch') {
+        const body = JSON.parse(init?.body as string) as {
+          create?: Array<Record<string, unknown>>;
+          update?: Array<Record<string, unknown> & { id: number }>;
+          delete?: number[];
+        };
+        batches.push(body);
+        return Response.json({
+          create: (body.create ?? []).map((c) => {
+            const id = nextId++;
+            store.set(id, {
+              id,
+              name: String(c.name),
+              parent: Number(c.parent ?? 0),
+              menu_order: Number(c.menu_order ?? 0),
+              slug: String(c.slug),
+            });
+            return { id };
+          }),
+          update: (body.update ?? []).map((c) => {
+            const old = store.get(c.id);
+            if (!old) return { id: 0, error: { message: 'Invalid ID.' } };
+            store.set(c.id, { ...old, ...c } as typeof old);
+            return { id: c.id };
+          }),
+          delete: (body.delete ?? []).map((id) => {
+            store.delete(id);
+            return { id };
+          }),
+        });
+      }
+      throw new Error(`unexpected request: ${url.href}`);
+    });
+    return { store, batches };
+  }
+
+  const category = async (
+    name: string,
+    parentId: string | null = null,
+    position = 0,
+    active = true,
+  ) => {
+    const [row] = await db
+      .insert(categories)
+      .values({
+        shopId,
+        name,
+        slug: name.toLowerCase(),
+        parentId,
+        position,
+        active,
+      })
+      .returning();
+    return row.id;
+  };
+
+  const sendPreview = async () =>
+    (
+      await http()
+        .get(`/shops/${shopId}/wordpress/categories/send`)
+        .set('Cookie', cookie)
+        .expect(200)
+    ).body as WordPressCategorySendPreview;
+
+  it('sends categories to a .local test site, then follows them', async () => {
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://my-shop.local',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    const books = await category('Bücher');
+    const novels = await category('Romane', books);
+    await category('Spielzeug', null, 1, false);
+    const woo = wooCategories([
+      { id: 1, name: 'bücher' },
+      { id: 2, name: 'Uncategorized' },
+    ]);
+
+    const first = await sendPreview();
+    expect(first.writeAccess).toBe('test-site');
+    expect(first.items.map((i) => [i.path.join(' › '), i.action])).toEqual([
+      ['Bücher', 'update'],
+      ['Bücher › Romane', 'create'],
+      ['Spielzeug', 'skip'],
+    ]);
+    expect(first.counts).toMatchObject({ leftAlone: 1, update: 1, create: 1 });
+
+    // A stale fingerprint is refused, and nothing is written.
+    await http()
+      .post(`/shops/${shopId}/wordpress/categories/send`)
+      .set('Cookie', cookie)
+      .send({ fingerprint: 'stale' })
+      .expect(409);
+    expect(woo.batches).toEqual([]);
+
+    const sent = await http()
+      .post(`/shops/${shopId}/wordpress/categories/send`)
+      .set('Cookie', cookie)
+      .send({ fingerprint: first.fingerprint })
+      .expect(200);
+    expect(sent.body).toEqual({
+      created: 1,
+      updated: 1,
+      linked: 1,
+      deleted: 0,
+      problems: [],
+      stopped: null,
+    });
+    const romane = [...woo.store.values()].find((c) => c.name === 'Romane');
+    expect(romane).toMatchObject({ parent: 1, slug: 'romane', menu_order: 0 });
+    expect(woo.store.get(1)).toMatchObject({ name: 'Bücher', slug: 'bücher' });
+    const links = await db
+      .select()
+      .from(shopWordPressCategories)
+      .where(eq(shopWordPressCategories.shopId, shopId));
+    expect(
+      links
+        .map((l) => [l.categoryId, l.wooId])
+        .sort((a, b) => Number(a[1]) - Number(b[1])),
+    ).toEqual([
+      [books, 1],
+      [novels, romane?.id],
+    ]);
+
+    // Everything sent: nothing to do.
+    const again = await sendPreview();
+    expect(again.counts).toMatchObject({
+      create: 0,
+      update: 0,
+      link: 0,
+      delete: 0,
+      unchanged: 2,
+    });
+
+    // Deleted here: deleted there on the next send, and the link goes.
+    await db.delete(categories).where(eq(categories.id, novels));
+    const third = await sendPreview();
+    expect(third.items.at(-1)).toMatchObject({
+      id: null,
+      path: ['Bücher', 'Romane'],
+      action: 'delete',
+    });
+    const deleted = await http()
+      .post(`/shops/${shopId}/wordpress/categories/send`)
+      .set('Cookie', cookie)
+      .send({ fingerprint: third.fingerprint })
+      .expect(200);
+    expect(deleted.body).toMatchObject({ deleted: 1, problems: [] });
+    expect(woo.store.has(romane?.id ?? 0)).toBe(false);
+    const left = await db
+      .select()
+      .from(shopWordPressCategories)
+      .where(eq(shopWordPressCategories.shopId, shopId));
+    expect(left.map((l) => l.wooId)).toEqual([1]);
+
+    // A new address forgets the links.
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://other.local',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    const none = await db
+      .select()
+      .from(shopWordPressCategories)
+      .where(eq(shopWordPressCategories.shopId, shopId));
+    expect(none).toEqual([]);
+  });
+
+  it('refuses to send to a real site from here (403), writing nothing', async () => {
+    await connect();
+    await category('Bücher');
+    const woo = wooCategories([]);
+    const preview = await sendPreview();
+    expect(preview.writeAccess).toBe('off');
+    await http()
+      .post(`/shops/${shopId}/wordpress/categories/send`)
+      .set('Cookie', cookie)
+      .send({ fingerprint: preview.fingerprint })
+      .expect(403);
+    expect(woo.batches).toEqual([]);
   });
 
   it('stores nothing without SECRETS_KEY (503)', async () => {

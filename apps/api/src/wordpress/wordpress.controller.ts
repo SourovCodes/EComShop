@@ -18,9 +18,14 @@ import {
   type WordPressConnectionInputData,
   type WordPressConnectionTest,
   type WordPressPreview,
+  type WordPressCategorySendInput,
+  type WordPressCategorySendPreview,
+  type WordPressCategorySendResult,
+  wordpressCategorySendInputSchema,
 } from '@ecomshop/shared';
 import { AccessPolicy } from '../auth/access.policy.js';
 import { WordPressConnectionsService } from './wordpress-connections.service.js';
+import { WordPressCategorySendService } from './wordpress-category-send.service.js';
 import { WordPressPreviewService } from './wordpress-preview.service.js';
 
 /**
@@ -33,6 +38,7 @@ export class WordPressController {
   constructor(
     private readonly connections: WordPressConnectionsService,
     private readonly previews: WordPressPreviewService,
+    private readonly categorySends: WordPressCategorySendService,
   ) {}
 
   /** The connection, without its keys (`{ connection: null }` for none). */
@@ -80,5 +86,30 @@ export class WordPressController {
     @Param('shopId', ParseUUIDPipe) shopId: string,
   ): Promise<WordPressPreview> {
     return this.previews.preview(shopId);
+  }
+
+  /** What sending this shop's categories would do there. Reads only. */
+  @Get('categories/send')
+  categorySendPreview(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<WordPressCategorySendPreview> {
+    return this.categorySends.preview(shopId);
+  }
+
+  /**
+   * Sends this shop's categories to WooCommerce, as the preview with this
+   * `fingerprint` showed (409 when something changed since).
+   */
+  @Post('categories/send')
+  @HttpCode(200)
+  sendCategories(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body({
+      schema: wordpressCategorySendInputSchema,
+      pipes: [new StandardSchemaValidationPipe()],
+    })
+    body: WordPressCategorySendInput,
+  ): Promise<WordPressCategorySendResult> {
+    return this.categorySends.send(shopId, body.fingerprint);
   }
 }

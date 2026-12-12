@@ -167,3 +167,75 @@ export type WordPressPreview = {
   warnings: string[];
   fetchedAt: string;
 };
+
+/** What sending would do with one category. */
+export type WordPressCategoryAction =
+  /** Not in WooCommerce yet: created there. */
+  | 'create'
+  /** In WooCommerce with something to change (name, place or order). */
+  | 'update'
+  /** Found in WooCommerce by its names, unchanged: only linked. */
+  | 'link'
+  /** Sent before, nothing to change. */
+  | 'unchanged'
+  /** Inactive here (or under an inactive one): not sent. */
+  | 'skip'
+  /** Deleted or made inactive here after it was sent: deleted there. */
+  | 'delete';
+
+/** A category in a send preview (ours, or one to delete in WooCommerce). */
+export type WordPressCategorySendItem = {
+  /** Ours (null for one deleted here). */
+  id: string | null;
+  /** WooCommerce's, when it has it. */
+  wooId: number | null;
+  /** Its names from the top: ours, or WooCommerce's for a deletion. */
+  path: string[];
+  action: WordPressCategoryAction;
+  /** For `update`: what changes. */
+  changes: {
+    /** WooCommerce's name now, when it is renamed. */
+    renamedFrom: string | null;
+    moved: boolean;
+    reordered: boolean;
+  } | null;
+};
+
+/** `GET /shops/:shopId/wordpress/categories/send`. Reads only. */
+export type WordPressCategorySendPreview = {
+  /** Ours in tree order, then the deletions. */
+  items: WordPressCategorySendItem[];
+  counts: Record<WordPressCategoryAction, number> & {
+    /** WooCommerce's categories we never sent: left alone. */
+    leftAlone: number;
+  };
+  leftAlone: WordPressPreviewList<WordPressPreviewCategory>;
+  /** Problems that stop a send until they're fixed here. */
+  blockers: string[];
+  warnings: string[];
+  writeAccess: WordPressWriteAccess;
+  /** Sending goes ahead only when its own plan still has this. */
+  fingerprint: string;
+};
+
+export const wordpressCategorySendInputSchema = z.object({
+  fingerprint: z.string().min(1).max(200),
+});
+export type WordPressCategorySendInput = z.output<
+  typeof wordpressCategorySendInputSchema
+>;
+
+/** What a send did. */
+export type WordPressCategorySendResult = {
+  created: number;
+  updated: number;
+  linked: number;
+  deleted: number;
+  /** Categories WooCommerce refused, with its reason. */
+  problems: Array<{ path: string[]; message: string }>;
+  /**
+   * Set when the send stopped before the end (time up, or WooCommerce
+   * failed): what's done is kept; sending again does the rest.
+   */
+  stopped: string | null;
+};

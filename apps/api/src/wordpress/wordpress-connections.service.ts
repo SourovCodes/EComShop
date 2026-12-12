@@ -13,7 +13,12 @@ import type {
 } from '@ecomshop/shared';
 import { and, eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { shops, shopWordPress, type ShopWordPressRow } from '../db/schema.js';
+import {
+  shops,
+  shopWordPress,
+  shopWordPressCategories,
+  type ShopWordPressRow,
+} from '../db/schema.js';
 import { SecretBox } from './secret-box.js';
 import {
   WooCommerceClient,
@@ -123,13 +128,26 @@ export class WordPressConnectionsService {
         'The connection was changed or removed meanwhile: enter the consumer key and secret again',
       );
     }
+    if (saved && saved.url !== input.url) {
+      // Another address may be another site: links to its ids are forgotten
+      // (a send finds the categories again by their names).
+      await this.db
+        .delete(shopWordPressCategories)
+        .where(eq(shopWordPressCategories.shopId, shopId));
+    }
     return this.toConnection(row);
   }
 
   /** Forgets the shop's connection (its keys too); nothing to forget is fine. */
   async remove(shopId: string): Promise<void> {
     await this.assertShop(shopId);
-    await this.db.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
+    // Its category links name another site's ids: forgotten with it.
+    await this.db.transaction(async (tx) => {
+      await tx
+        .delete(shopWordPressCategories)
+        .where(eq(shopWordPressCategories.shopId, shopId));
+      await tx.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
+    });
   }
 
   /** Reads the saved site with the saved keys (409 without a connection). */

@@ -5,6 +5,8 @@ import type {
   WordPressConnectionAnswer,
   WordPressConnectionInputData,
   WordPressConnectionTest,
+  WordPressCategorySendPreview,
+  WordPressCategorySendResult,
   WordPressPreview,
 } from '@ecomshop/shared';
 import { queryOptions } from '@tanstack/react-query';
@@ -60,3 +62,34 @@ export const wordpressPreviewQuery = (shopId: string) =>
     gcTime: 60_000,
     retry: false,
   });
+
+/** What sending the shop's categories would do there. Always read afresh. */
+export const wordpressCategorySendQuery = (shopId: string) =>
+  queryOptions({
+    queryKey: ['shops', shopId, 'wordpress', 'categories', 'send'],
+    queryFn: () =>
+      api<WordPressCategorySendPreview>(
+        `/shops/${shopId}/wordpress/categories/send`,
+      ),
+    staleTime: 0,
+    gcTime: 60_000,
+    retry: false,
+  });
+
+/** Sends the categories as the preview with this fingerprint showed. */
+export async function sendWordPressCategories(
+  shopId: string,
+  fingerprint: string,
+): Promise<WordPressCategorySendResult> {
+  try {
+    return await api<WordPressCategorySendResult>(
+      `/shops/${shopId}/wordpress/categories/send`,
+      { method: 'POST', body: { fingerprint } },
+    );
+  } finally {
+    // Whatever happened, what a send would do now has changed.
+    await queryClient.invalidateQueries({
+      queryKey: wordpressCategorySendQuery(shopId).queryKey,
+    });
+  }
+}
