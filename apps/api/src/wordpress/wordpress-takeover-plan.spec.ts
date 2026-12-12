@@ -104,6 +104,8 @@ describe('planWordPressTakeover: categories', () => {
     id,
     name,
     parent,
+    menuOrder: 0,
+    slug: name.toLowerCase(),
   });
 
   it('matches by names from the top, ignoring case and spacing', () => {

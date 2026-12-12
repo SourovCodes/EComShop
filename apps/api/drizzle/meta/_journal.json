@@ -176,6 +176,20 @@
       "when": 1797060127951,
       "tag": "0024_shop_wordpress",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797063072765,
+      "tag": "0025_shop_wordpress_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797063832128,
+      "tag": "0026_wordpress_category_site",
+      "breakpoints": true
     }
   ]
 }

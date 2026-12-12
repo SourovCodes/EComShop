@@ -27,16 +27,16 @@ export type WordPressTakeoverInput = {
 const EXAMPLES = 3;
 
 /** SKUs and names: numbers by value, Ä with A (like natural_de here). */
-const BY_TEXT = new Intl.Collator('de-CH', { numeric: true });
+export const BY_TEXT = new Intl.Collator('de-CH', { numeric: true });
 
 /** A name as matched: spaces collapsed, case ignored. */
-const nameKey = (name: string) =>
+export const nameKey = (name: string) =>
   name.normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('de-CH');
 
 /** A path as matched. */
-const pathKey = (path: string[]) => path.map(nameKey).join('\u0000');
+export const pathKey = (path: string[]) => path.map(nameKey).join('\u0000');
 
-const listed = <T>(items: T[]): WordPressPreviewList<T> => ({
+export const listed = <T>(items: T[]): WordPressPreviewList<T> => ({
   total: items.length,
   items: items.slice(0, WORDPRESS_PREVIEW_LIST_MAX),
 });
@@ -143,7 +143,7 @@ function wooItem(woo: WooProduct): WordPressPreviewWooProduct {
  * Walks a tree depth first, siblings in `order`, giving each item its path
  * of names. Items whose parent is missing (or in a loop) go to the top.
  */
-function walk<T extends { name: string }, Id>(
+export function walk<T extends { name: string }, Id>(
   items: T[],
   id: (item: T) => Id,
   parent: (item: T) => Id | null,
