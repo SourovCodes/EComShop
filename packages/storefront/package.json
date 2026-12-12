@@ -1,0 +1,37 @@
+{
+  "name": "@ecomshop/storefront",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./lib/*": "./src/lib/*.ts",
+    "./components/*": "./src/components/*.tsx",
+    "./screens/*": "./src/screens/*.tsx"
+  },
+  "scripts": {
+    "lint": "oxlint",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ecomshop/shared": "workspace:*"
+  },
+  "peerDependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@ecomshop/oxlint-config": "workspace:*",
+    "@ecomshop/typescript-config": "workspace:*",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "next": "16.5.1",
+    "oxlint": "^1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "^5",
+    "vitest": "^4.1.12"
+  }
+}

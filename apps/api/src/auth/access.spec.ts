@@ -7,6 +7,7 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../app.module.js';
+import { ShopsService } from '../catalog/shops.service.js';
 import {
   adminUserShops,
   adminUsers,
@@ -47,14 +48,12 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     return (cookie ?? '').split(';')[0];
   };
 
-  const shopBody = (name: string, kontorShopId: string | null = null) => ({
-    name,
-    type: 'b2c',
+  /** What the admin saves of a shop. */
+  const shopBody = (kontorShopId: string | null = null) => ({
     domain: null,
     kontorShopId,
-    paymentMethods: ['invoice'],
-    headerVariant: 'default',
-    footerVariant: 'default',
+    paymentMethods: ['invoice' as const],
+    settings: {},
   });
 
   beforeAll(async () => {
@@ -78,12 +77,14 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     managerId = m.id;
     admin = await signIn(a.email);
     for (const name of [`A ${run}`, `B ${run}`]) {
-      const shop = await request(app.getHttpServer())
-        .post('/shops')
-        .set('Cookie', admin)
-        .send(shopBody(name, name.startsWith('A') ? 'kontor-a' : null))
-        .expect(201);
-      shopIds.push(shop.body.id);
+      // Shops are written in code; the tests make their own rows.
+      const shop = await module.get(ShopsService).create({
+        ...shopBody(name.startsWith('A') ? 'kontor-a' : null),
+        key: `test-${crypto.randomUUID()}`,
+        name,
+        type: 'b2c',
+      });
+      shopIds.push(shop.id);
     }
     [shopA, shopB] = shopIds;
     await db.insert(adminUserShops).values({ userId: m.id, shopId: shopA });
@@ -133,9 +134,13 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     expect(page.body.items.length).toBeLessThanOrEqual(1);
     await http.get(`/storefront/shops/${shopA}/products?limit=0`).expect(400);
     await http.get('/storefront/shops/not-an-id').expect(400);
-    await http
-      .get(`/storefront/shops/by-domain/nobody-${run}.example.ch`)
-      .expect(404);
+    await http.get(`/storefront/shops/by-key/nobody-${run}`).expect(404);
+    // The shops written in code are there once the API has started.
+    const coded = await http
+      .get('/storefront/shops/by-key/3ag-education')
+      .expect(200);
+    expect(coded.body).toMatchObject({ name: '3ag Education', type: 'edu' });
+    await http.get(`/storefront/shops/${shopA}/manufacturers`).expect(200);
     // Reading only.
     await http.post(`/storefront/shops/${shopA}/products`).expect(404);
     await http.get(`/shops/${shopA}`).expect(401);
@@ -160,28 +165,29 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .get(`/shops/${shopB}`)
       .set('Cookie', manager)
       .expect(403);
+    // Nobody creates a shop: they are written in code.
     await request(app.getHttpServer())
       .post('/shops')
-      .set('Cookie', manager)
-      .send(shopBody(`C ${run}`))
-      .expect(403);
+      .set('Cookie', admin)
+      .send(shopBody())
+      .expect(404);
   });
 
   it('lets a shop manager edit their shop, but not its Kontor shop', async () => {
     await request(app.getHttpServer())
       .put(`/shops/${shopA}`)
       .set('Cookie', manager)
-      .send(shopBody(`A ${run} renamed`, 'KONTOR-A'))
+      .send(shopBody('KONTOR-A'))
       .expect(200);
     await request(app.getHttpServer())
       .put(`/shops/${shopA}`)
       .set('Cookie', manager)
-      .send(shopBody(`A ${run}`, 'other'))
+      .send(shopBody('other'))
       .expect(403);
     await request(app.getHttpServer())
       .put(`/shops/${shopB}`)
       .set('Cookie', manager)
-      .send(shopBody(`B ${run}`))
+      .send(shopBody())
       .expect(403);
   });
 

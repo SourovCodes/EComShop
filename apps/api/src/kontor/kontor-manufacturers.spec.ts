@@ -275,8 +275,7 @@ describe.skipIf(!url)('Kontor manufacturers (PostgreSQL)', () => {
       domain: null,
       kontorShopId: null,
       paymentMethods: ['invoice'],
-      headerVariant: 'wide',
-      footerVariant: 'default',
+      key: `test-${crypto.randomUUID()}`,
     });
     shopIds.push(shop.id);
     const product = await productsService.create({

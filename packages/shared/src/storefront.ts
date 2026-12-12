@@ -12,23 +12,24 @@ import type { CategoryImage } from './category.js';
 // never a stock count.
 
 /**
- * Whether a shop type's prices are shown to everyone. B2B and education
- * prices stay hidden until customers can sign in.
+ * Whether a shop type's prices are shown to everyone. B2B prices stay
+ * hidden until customers can sign in.
  */
 export const PRICES_PUBLIC: Record<ShopType, boolean> = {
   b2c: true,
   b2b: false,
-  edu: false,
+  edu: true,
 };
 
 /** A shop as the storefront needs it. */
 export type StorefrontShop = {
   id: string;
   name: string;
+  /** Names the shop in code (SHOPS). */
+  key: string;
   type: ShopType;
-  /** Which coded header and footer design to use. */
-  headerVariant: string;
-  footerVariant: string;
+  /** The settings only this shop has, as its schema in SHOPS describes. */
+  settings: Record<string, unknown>;
   /** False: its products come without prices (PRICES_PUBLIC). */
   pricesShown: boolean;
   /** Whether its prices include VAT (PRICES_INCLUDE_VAT). */
@@ -79,6 +80,16 @@ export const storefrontProductsQuerySchema = z.object({
     .uuid()
     .transform((id) => id.toLowerCase())
     .optional(),
+  /** Only this manufacturer's products. */
+  manufacturer: z
+    .uuid()
+    .transform((id) => id.toLowerCase())
+    .optional(),
+  /** `true`: only products in stock. */
+  inStock: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
   sort: z.enum(STOREFRONT_SORTS).default('name'),
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce
@@ -110,6 +121,8 @@ export type StorefrontProductListItem = {
   inStock: boolean;
   /** The main image's thumbnail; null without images. */
   thumbnailUrl: string | null;
+  /** For a link to its brand page; null without a manufacturer. */
+  manufacturerId: string | null;
   manufacturerName: string | null;
 };
 
@@ -138,6 +151,15 @@ export type StorefrontManufacturerLogo = {
   /** In pixels, the picture as uploaded: for its shape only. */
   width: number;
   height: number;
+};
+
+/** A manufacturer with products the shop sells, for its brand pages. */
+export type StorefrontManufacturer = {
+  id: string;
+  name: string;
+  logo: StorefrontManufacturerLogo | null;
+  /** Its active products. */
+  productCount: number;
 };
 
 /** One product's page. */

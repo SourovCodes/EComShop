@@ -84,8 +84,7 @@ describe.skipIf(!url)('translations (PostgreSQL)', () => {
       domain: null,
       kontorShopId: null,
       paymentMethods: ['invoice'],
-      headerVariant: 'wide',
-      footerVariant: 'default',
+      key: `test-${crypto.randomUUID()}`,
     });
     shopId = shop.id;
   });

@@ -96,15 +96,15 @@ export const productQuery = (id: string) =>
     queryFn: () => api<Product>(`/products/${encodeURIComponent(id)}`),
   });
 
-/** Creates a shop, or replaces every field of one (`id`). */
+/**
+ * Saves what is edited of a shop. Shops aren't created here: they are
+ * written in code (SHOPS in shared).
+ */
 export async function saveShop(
   input: ShopInputData,
-  id?: string,
+  id: string,
 ): Promise<Shop> {
-  const shop = await api<Shop>(id ? `/shops/${id}` : '/shops', {
-    method: id ? 'PUT' : 'POST',
-    body: input,
-  });
+  const shop = await api<Shop>(`/shops/${id}`, { method: 'PUT', body: input });
   await shopChanged(shop);
   return shop;
 }

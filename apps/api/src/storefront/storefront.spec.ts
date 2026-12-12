@@ -5,7 +5,7 @@ import {
   type ProductInputData,
   type ShopType,
 } from '@ecomshop/shared';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { CategoriesService } from '../catalog/categories.service.js';
@@ -15,6 +15,7 @@ import { ProductsService } from '../catalog/products.service.js';
 import { ShopsService } from '../catalog/shops.service.js';
 import {
   categories,
+  manufacturers,
   productCategories,
   productImages,
   productTranslations,
@@ -50,8 +51,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       domain: domain === undefined ? `sf-${n}-${run}.example.ch` : domain,
       kontorShopId: null,
       paymentMethods: ['invoice'],
-      headerVariant: 'wide',
-      footerVariant: 'default',
+      key: `test-${crypto.randomUUID()}`,
     });
     shopIds.push(shop.id);
     return shop;
@@ -131,24 +131,22 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     await pool.end();
   });
 
-  it('finds a shop by its id and by its domain, however written', async () => {
+  it('finds a shop by its id and by its key', async () => {
     const shop = await newShop('b2c');
     const expected = {
       id: shop.id,
+      key: shop.key,
       name: shop.name,
       type: 'b2c',
-      headerVariant: 'wide',
-      footerVariant: 'default',
+      settings: {},
       pricesShown: true,
       pricesIncludeVat: true,
     };
     expect(await storefront.shop(shop.id)).toEqual(expected);
-    expect(
-      await storefront.shopByDomain(`${shop.domain?.toUpperCase()}.:3000`),
-    ).toEqual(expected);
-    await expect(
-      storefront.shopByDomain(`nobody-${run}.example.ch`),
-    ).rejects.toThrow(NotFoundException);
+    expect(await storefront.shopByKey(shop.key)).toEqual(expected);
+    await expect(storefront.shopByKey(`nobody-${run}`)).rejects.toThrow(
+      NotFoundException,
+    );
     await expect(
       storefront.shop('00000000-0000-4000-8000-000000000000'),
     ).rejects.toThrow(NotFoundException);
@@ -158,8 +156,8 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     const shop = await newShop('edu', null);
     expect(await storefront.shop(shop.id)).toMatchObject({
       type: 'edu',
-      pricesShown: false,
-      pricesIncludeVat: false,
+      pricesShown: true,
+      pricesIncludeVat: true,
     });
   });
 
@@ -210,6 +208,8 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
 
     const page = await list(shop.id);
     expect(page.total).toBe(3);
+    // Only what is in stock: "Leer" drops out.
+    expect((await list(shop.id, { inStock: 'true' })).total).toBe(2);
     expect(
       page.items.map(({ name, price, inStock }) => ({
         name: name.replace(`${run} `, ''),
@@ -225,6 +225,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     expect(Object.keys(page.items[0]).toSorted()).toEqual([
       'id',
       'inStock',
+      'manufacturerId',
       'manufacturerName',
       'name',
       'price',
@@ -239,7 +240,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     ]);
   });
 
-  it('shows no prices in b2b and edu shops, and their own titles', async () => {
+  it('shows no prices in b2b shops, the edu price in edu shops, and their own titles', async () => {
     const b2b = await newShop('b2b');
     const edu = await newShop('edu');
     const tag = `${run}x`;
@@ -252,15 +253,18 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       prices: { b2c: 900, b2b: 850, edu: 800 },
     });
 
-    for (const [shop, names] of [
-      [b2b, [`${tag} Abakus`, `${tag} Zirkel Profi`]],
-      [edu, [`${tag} Abakus Schule`, `${tag} Zirkel`]],
-    ] as const) {
-      // Asked by price, sorted by name: the order would give prices away.
-      const page = await list(shop.id, { q: tag, sort: 'price-asc' });
-      expect(page.items.map((item) => item.name)).toEqual(names);
-      expect(page.items.map((item) => item.price)).toEqual([null, null]);
-    }
+    // Asked by price, sorted by name: the order would give prices away.
+    const hidden = await list(b2b.id, { q: tag, sort: 'price-asc' });
+    expect(hidden.items.map((item) => item.name)).toEqual([
+      `${tag} Abakus`,
+      `${tag} Zirkel Profi`,
+    ]);
+    expect(hidden.items.map((item) => item.price)).toEqual([null, null]);
+    const shown = await list(edu.id, { q: tag, sort: 'price-asc' });
+    expect(shown.items.map((item) => [item.name, item.price])).toEqual([
+      [`${tag} Zirkel`, 40],
+      [`${tag} Abakus Schule`, 800],
+    ]);
     expect(
       (await storefront.product(b2b.id, cheap.sku, 'de')).price,
     ).toBeNull();
@@ -359,6 +363,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       price: 1000,
       inStock: true,
       thumbnailUrl: `https://media.test/products/${made.id}/0-thumb.webp`,
+      manufacturerId: null,
       manufacturerName: null,
       manufacturerLogo: null,
       shortDescription: '<p>Kurz</p>',
@@ -470,5 +475,49 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     expect(
       (await list(shop.id, { ...inCategory, q: `${run} compas` })).total,
     ).toBe(0);
+  });
+
+  it('lists the brands with active products, and a brand’s products', async () => {
+    const shop = await newShop();
+    const [maker, unused] = await db
+      .insert(manufacturers)
+      .values([
+        { kontorId: `sf-${run}-a`, name: `${run} Marke` },
+        { kontorId: `sf-${run}-b`, name: `${run} Ohne Produkte` },
+      ])
+      .returning();
+    try {
+      const tag = `${run}m`;
+      const made = await newProduct(`${tag} Kreisel`, {
+        manufacturerId: maker.id,
+      });
+      await newProduct(`${tag} Versteckt`, {
+        manufacturerId: unused.id,
+        active: false,
+      });
+      await newProduct(`${tag} Anderes`);
+
+      const brands = await storefront.manufacturers(shop.id);
+      expect(brands.find((brand) => brand.id === maker.id)).toEqual({
+        id: maker.id,
+        name: `${run} Marke`,
+        logo: null,
+        productCount: 1,
+      });
+      // Only an inactive product: not a brand of the shop.
+      expect(brands.some((brand) => brand.id === unused.id)).toBe(false);
+
+      const page = await list(shop.id, { q: tag, manufacturer: maker.id });
+      expect(page.items).toMatchObject([
+        { id: made.id, manufacturerId: maker.id },
+      ]);
+    } finally {
+      await db
+        .update(products)
+        .set({ manufacturerId: null })
+        .where(inArray(products.manufacturerId, [maker.id, unused.id]));
+      await db.delete(manufacturers).where(eq(manufacturers.id, maker.id));
+      await db.delete(manufacturers).where(eq(manufacturers.id, unused.id));
+    }
   });
 });

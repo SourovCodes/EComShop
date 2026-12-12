@@ -13,7 +13,7 @@
     "check-types": {
       "dependsOn": ["^build", "^check-types"]
     },
-    "storefront#check-types": {
+    "shop-3ag-education#check-types": {
       "dependsOn": ["^build", "^check-types", "build"]
     },
     "dev": {
@@ -36,8 +36,7 @@
         "KONTOR_IMAGES_URL",
         "KONTOR_USER_ID",
         "KONTOR_WRITES",
-        "API_INTERNAL_URL",
-        "STOREFRONT_FALLBACK_SHOP_ID"
+        "API_INTERNAL_URL"
       ]
     },
     "test": {

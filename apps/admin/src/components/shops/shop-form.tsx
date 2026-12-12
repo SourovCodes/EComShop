@@ -8,13 +8,12 @@ import {
   type ShopInput,
   displayDomain,
   shopInputSchema,
+  shopSettingsSchema,
 } from '@ecomshop/shared';
 import {
   PAYMENT_METHODS,
   PRICES_INCLUDE_VAT,
-  SHOP_TYPES,
   type PaymentMethod,
-  type ShopType,
 } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
 import { FormError } from '@/components/forms/form-error';
@@ -33,60 +32,39 @@ import {
   FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { KontorShopPicker } from '@/components/shops/kontor-shop-picker';
 import { lastShopListSearch } from '@/components/shops/shop-list';
+import { shopSettingsFields } from '@/components/shops/settings';
 import { saveShop } from '@/lib/catalog';
-import {
-  LAYOUT_VARIANTS,
-  PAYMENT_METHOD_LABELS,
-  SHOP_TYPE_LABELS,
-} from '@/lib/labels';
+import { PAYMENT_METHOD_LABELS, SHOP_TYPE_LABELS } from '@/lib/labels';
 
-const emptyShop: ShopInput = {
-  name: '',
-  type: 'b2c',
-  domain: '',
-  kontorShopId: '',
-  paymentMethods: ['invoice'],
-  headerVariant: 'default',
-  footerVariant: 'default',
-};
-
-const typeItems = SHOP_TYPES.map((type) => ({
-  value: type,
-  label: SHOP_TYPE_LABELS[type],
-}));
-
-/** Create a shop (no `shop`) or edit one. */
-export function ShopForm({ shop }: { shop?: Shop }) {
+/**
+ * Edits a shop: its domain, Kontor shop, payment methods and the settings
+ * only it has. Which shops exist, and each one's name and type, are
+ * written in code (SHOPS in shared), so there is nothing to create here.
+ */
+export function ShopForm({ shop }: { shop: Shop }) {
   const admin = isAdmin(useAdmin());
   const navigate = useNavigate();
+  const SettingsFields = shopSettingsFields(shop.key);
+  // The form's own check, with this shop's settings checked by its schema.
+  const schema = shopInputSchema.extend({
+    settings: shopSettingsSchema(shop.key),
+  });
 
   const form = useForm({
-    defaultValues: shop
-      ? {
-          name: shop.name,
-          type: shop.type,
-          domain: displayDomain(shop.domain) ?? '',
-          kontorShopId: shop.kontorShopId ?? '',
-          paymentMethods: usablePaymentMethods(shop.paymentMethods),
-          headerVariant: shop.headerVariant,
-          footerVariant: shop.footerVariant,
-        }
-      : emptyShop,
+    defaultValues: {
+      domain: displayDomain(shop.domain) ?? '',
+      kontorShopId: shop.kontorShopId ?? '',
+      paymentMethods: usablePaymentMethods(shop.paymentMethods),
+      settings: shop.settings,
+    } as ShopInput & { settings: Record<string, unknown> },
     validators: {
-      onChange: shopInputSchema,
+      onChange: schema,
       // Saving is the last check: the server may still refuse the domain.
       onSubmitAsync: async ({ value }) => {
         try {
-          await saveShop(shopInputSchema.parse(value), shop?.id);
+          await saveShop(schema.parse(value), shop.id);
           return undefined;
         } catch (error) {
           return isConflict(error)
@@ -97,7 +75,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
     },
     onSubmit: async () => {
       markSaved();
-      toast.success(shop ? 'Shop saved' : 'Shop created');
+      toast.success('Shop saved');
       await navigate({ to: '/shops', search: lastShopListSearch() });
     },
   });
@@ -115,73 +93,27 @@ export function ShopForm({ shop }: { shop?: Shop }) {
       <form.Subscribe selector={(state) => state.submissionAttempts > 0}>
         {(submitted) => (
           <FieldGroup>
-            <form.Field name="name">
-              {(field) => {
-                const errors = visibleErrors(field.state.meta, submitted);
-                return (
-                  <Field data-invalid={errors.length > 0}>
-                    <FieldLabel htmlFor={field.name}>Name</FieldLabel>
-                    <Input
-                      id={field.name}
-                      value={field.state.value}
-                      onChange={(event) =>
-                        field.handleChange(event.target.value)
-                      }
-                      onBlur={field.handleBlur}
-                      aria-invalid={errors.length > 0}
-                    />
-                    <FieldError errors={errors} />
-                  </Field>
-                );
-              }}
-            </form.Field>
-
-            <form.Field name="type">
-              {(field) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>Type</FieldLabel>
-                  <Select
-                    items={typeItems}
-                    value={field.state.value}
-                    onValueChange={(value) => {
-                      if (value) field.handleChange(value as ShopType);
-                    }}
-                  >
-                    <SelectTrigger id={field.name} className="w-40!">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {typeItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldDescription>
-                    Decides which product price this shop sells at. Its prices
-                    are shown{' '}
-                    {PRICES_INCLUDE_VAT[field.state.value]
-                      ? 'including VAT'
-                      : 'excluding VAT'}
-                    .
-                  </FieldDescription>
-                  {shop && field.state.value !== shop.type && (
-                    <output className="block rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                      Changing from {SHOP_TYPE_LABELS[shop.type]} to{' '}
-                      {SHOP_TYPE_LABELS[field.state.value]} switches every
-                      product in this shop to the{' '}
-                      {SHOP_TYPE_LABELS[field.state.value]} price
-                      {PRICES_INCLUDE_VAT[shop.type] !==
-                      PRICES_INCLUDE_VAT[field.state.value]
-                        ? `, and its prices will be shown ${PRICES_INCLUDE_VAT[field.state.value] ? 'including' : 'excluding'} VAT`
-                        : ''}
-                      .
-                    </output>
-                  )}
-                </Field>
-              )}
-            </form.Field>
+            <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+              <dt className="text-muted-foreground">Name</dt>
+              <dd className="font-medium">{shop.name}</dd>
+              <dt className="text-muted-foreground">Type</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary">{SHOP_TYPE_LABELS[shop.type]}</Badge>
+                <span className="text-muted-foreground">
+                  Sells at the {SHOP_TYPE_LABELS[shop.type]} price, shown{' '}
+                  {PRICES_INCLUDE_VAT[shop.type]
+                    ? 'including VAT'
+                    : 'excluding VAT'}
+                  .
+                </span>
+              </dd>
+              <dt className="text-muted-foreground">Key</dt>
+              <dd className="font-mono text-xs">{shop.key}</dd>
+              <dd className="col-span-2 text-xs text-muted-foreground">
+                The shops, their names and types are set in the code, with each
+                shop’s storefront. A developer adds or changes them.
+              </dd>
+            </dl>
 
             <form.Field name="domain">
               {(field) => {
@@ -207,8 +139,8 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                       aria-invalid={errors.length > 0}
                     />
                     <FieldDescription>
-                      The storefront address, without https://. Umlauts are
-                      fine. Leave it empty while the shop has none.
+                      The address of this shop’s storefront, without https://.
+                      Umlauts are fine. Leave it empty while the shop has none.
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>
@@ -306,59 +238,31 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                       ))}
                     </FieldGroup>
                     <FieldDescription>
-                      Not in use yet: our storefront is still in development.
-                      Until then, the shops’ WordPress sites keep their own
-                      payment settings.
+                      Not in use yet: the storefronts have no checkout yet.
                     </FieldDescription>
                   </FieldSet>
                 );
               }}
             </form.Field>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(['headerVariant', 'footerVariant'] as const).map((name) => (
-                <form.Field key={name} name={name}>
-                  {(field) => (
-                    <Field data-disabled>
-                      <FieldLabel htmlFor={field.name}>
-                        {name === 'headerVariant' ? 'Header' : 'Footer'}{' '}
-                        <ComingLater />
-                      </FieldLabel>
-                      <Select
-                        disabled
-                        items={LAYOUT_VARIANTS}
-                        value={field.state.value}
-                        onValueChange={(value) => {
-                          if (value) field.handleChange(value);
-                        }}
-                      >
-                        <SelectTrigger id={field.name} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {LAYOUT_VARIANTS.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                  )}
-                </form.Field>
-              ))}
-              <FieldDescription className="sm:col-span-2">
-                Not in use yet: our storefront is still in development. Until
-                then, the shops’ WordPress sites keep their own header and
-                footer.
-              </FieldDescription>
-            </div>
+            {SettingsFields && (
+              <form.Field name="settings">
+                {(field) => (
+                  <SettingsFields
+                    value={field.state.value}
+                    onChange={(value) => field.handleChange(value)}
+                    onBlur={field.handleBlur}
+                    showErrors={submitted || field.state.meta.isBlurred}
+                  />
+                )}
+              </form.Field>
+            )}
 
             <div className="flex gap-2">
               <form.Subscribe selector={(state) => state.isSubmitting}>
                 {(isSubmitting) => (
                   <Button type="submit" disabled={isSubmitting}>
-                    {shop ? 'Save changes' : 'Create shop'}
+                    Save changes
                   </Button>
                 )}
               </form.Subscribe>
@@ -381,8 +285,8 @@ export function ShopForm({ shop }: { shop?: Shop }) {
 }
 
 /**
- * Marks a setting kept for later (payment methods, header and footer): shown
- * and disabled, its saved value sent back unchanged.
+ * Marks a setting kept for later (payment methods): shown and disabled, its
+ * saved value sent back unchanged.
  */
 function ComingLater() {
   return (

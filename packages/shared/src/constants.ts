@@ -12,13 +12,13 @@ export const SHOP_TYPES = ['b2c', 'b2b', 'edu'] as const;
 export type ShopType = (typeof SHOP_TYPES)[number];
 
 /**
- * Whether a shop type's prices include VAT. B2C shops show prices with VAT;
- * B2B and education shops show them without, and VAT is added at checkout.
+ * Whether a shop type's prices include VAT. B2C and education shops show
+ * prices with VAT; B2B shops show them without, and VAT is added at checkout.
  */
 export const PRICES_INCLUDE_VAT: Record<ShopType, boolean> = {
   b2c: true,
   b2b: false,
-  edu: false,
+  edu: true,
 };
 
 /** Stripe: card payments through the shop's own Stripe account. */

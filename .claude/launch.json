@@ -2,13 +2,13 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "storefront",
+      "name": "shop-3ag-education",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [
         "turbo",
         "run",
         "dev",
-        "--filter=storefront",
+        "--filter=shop-3ag-education",
         "--ui=stream"
       ],
       "port": 3000

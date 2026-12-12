@@ -3,20 +3,14 @@ import { PRICES_INCLUDE_VAT } from './constants.js';
 import { shopInputSchema } from './shop.js';
 
 const valid = {
-  name: 'School Store',
-  type: 'edu',
   domain: 'school.example.ch',
   kontorShopId: null,
   paymentMethods: ['stripe', 'invoice'],
 };
 
 describe('shopInputSchema', () => {
-  it('accepts a valid shop and fills in default header and footer', () => {
-    expect(shopInputSchema.parse(valid)).toEqual({
-      ...valid,
-      headerVariant: 'default',
-      footerVariant: 'default',
-    });
+  it('accepts valid settings, leaving out the shop’s own', () => {
+    expect(shopInputSchema.parse(valid)).toEqual(valid);
   });
 
   it.each(['', '   ', null])('takes %j as no domain', (domain) => {
@@ -79,12 +73,6 @@ describe('shopInputSchema', () => {
     );
   });
 
-  it('rejects an unknown shop type', () => {
-    expect(
-      shopInputSchema.safeParse({ ...valid, type: 'retail' }).success,
-    ).toBe(false);
-  });
-
   it('needs at least one payment method, each only once', () => {
     expect(
       shopInputSchema.safeParse({ ...valid, paymentMethods: [] }).success,
@@ -109,6 +97,6 @@ describe('shopInputSchema', () => {
 
 describe('PRICES_INCLUDE_VAT', () => {
   it('includes VAT for B2C only', () => {
-    expect(PRICES_INCLUDE_VAT).toEqual({ b2c: true, b2b: false, edu: false });
+    expect(PRICES_INCLUDE_VAT).toEqual({ b2c: true, b2b: false, edu: true });
   });
 });

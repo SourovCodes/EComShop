@@ -43,8 +43,7 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
       domain: null,
       kontorShopId,
       paymentMethods: ['invoice'],
-      headerVariant: 'default',
-      footerVariant: 'default',
+      key: `test-${crypto.randomUUID()}`,
     });
     shopIds.push(shop.id);
     return shop.id;

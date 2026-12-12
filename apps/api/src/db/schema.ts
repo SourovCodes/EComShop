@@ -92,11 +92,17 @@ export type AdminUserRow = typeof adminUsers.$inferSelect;
 export const shopType = pgEnum('shop_type', SHOP_TYPES);
 export const paymentMethod = pgEnum('payment_method', PAYMENT_METHODS);
 
-/** The storefronts: each sells at its type's price, on its own domain once it has one. */
+/**
+ * The shops. Which ones exist is written in code (SHOPS in shared): the
+ * API adds a row for a new one when it starts, with its name and type,
+ * and keeps those as the code has them. The rest is edited in the admin.
+ */
 export const shops = pgTable(
   'shops',
   {
     id: uuid().primaryKey().defaultRandom(),
+    /** Names the shop in code (SHOPS in shared); never changes. */
+    key: text().notNull(),
     name: text().notNull(),
     type: shopType().notNull(),
     /**
@@ -117,12 +123,15 @@ export const shops = pgTable(
       .array()
       .notNull()
       .$type<PaymentMethod[]>(),
-    headerVariant: text('header_variant').notNull().default('default'),
-    footerVariant: text('footer_variant').notNull().default('default'),
+    /** The settings only this shop has, as its schema in SHOPS checks. */
+    settings: jsonb().notNull().$type<Record<string, unknown>>().default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [uniqueIndex('shops_domain_key').on(table.domain)],
+  (table) => [
+    uniqueIndex('shops_domain_key').on(table.domain),
+    uniqueIndex('shops_key_key').on(table.key),
+  ],
 );
 
 /**
@@ -178,7 +187,7 @@ export const products = pgTable(
     longDescriptionEdu: text('long_description_edu').notNull().default(''),
     active: boolean().notNull().default(false),
     /**
-     * In rappen. B2C includes VAT; B2B and education exclude it. null: no
+     * In rappen. B2C and education include VAT; B2B excludes it. null: no
      * price set, so shops of that type show the product but can't sell it.
      */
     priceB2c: integer('price_b2c'),
