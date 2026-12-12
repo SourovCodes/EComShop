@@ -667,17 +667,29 @@ function ImageDetails({
  * Kontor sync sets them), so they are only shown here. A tile opens the
  * full image in a new tab.
  */
-export function KontorProductImages({ productId }: { productId: string }) {
+export function KontorProductImages({
+  productId,
+  fromKontor = true,
+}: {
+  productId: string;
+  /** False: a shop manager's view of a product made here. */
+  fromKontor?: boolean;
+}) {
   const { data: images } = useSuspenseQuery(productImagesQuery(productId));
   return (
     <Card>
       <CardHeader>
         <CardTitle>Images</CardTitle>
         <CardDescription>
-          {images.length === 0
-            ? 'None in Kontor.'
-            : `${images.length} from Kontor; the first is the main image.`}{' '}
-          Change them in Kontor.
+          {fromKontor
+            ? `${
+                images.length === 0
+                  ? 'None in Kontor.'
+                  : `${images.length} from Kontor; the first is the main image.`
+              } Change them in Kontor.`
+            : images.length === 0
+              ? 'None yet.'
+              : `${images.length}; the first is the main image. Only an admin can change them.`}
         </CardDescription>
       </CardHeader>
       {images.length > 0 && (

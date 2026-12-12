@@ -12,10 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppCategoriesRouteImport } from './routes/_app/categories'
 import { Route as AppKontorSyncRouteImport } from './routes/_app/kontor-sync'
 import { Route as AppManufacturersRouteImport } from './routes/_app/manufacturers'
 import { Route as AppOrdersRouteImport } from './routes/_app/orders'
+import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products.index'
 import { Route as AppProductsProductIdRouteImport } from './routes/_app/products.$productId'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products.new'
@@ -37,6 +39,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCategoriesRoute = AppCategoriesRouteImport.update({
   id: '/categories',
   path: '/categories',
@@ -55,6 +62,11 @@ const AppManufacturersRoute = AppManufacturersRouteImport.update({
 const AppOrdersRoute = AppOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUsersRoute = AppUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
@@ -91,10 +103,12 @@ const AppShopsNewRoute = AppShopsNewRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/sign-in': typeof SignInRoute
+  '/account': typeof AppAccountRoute
   '/categories': typeof AppCategoriesRoute
   '/kontor-sync': typeof AppKontorSyncRoute
   '/manufacturers': typeof AppManufacturersRoute
   '/orders': typeof AppOrdersRoute
+  '/users': typeof AppUsersRoute
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
   '/shops/$shopId': typeof AppShopsShopIdRoute
@@ -104,10 +118,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
+  '/account': typeof AppAccountRoute
   '/categories': typeof AppCategoriesRoute
   '/kontor-sync': typeof AppKontorSyncRoute
   '/manufacturers': typeof AppManufacturersRoute
   '/orders': typeof AppOrdersRoute
+  '/users': typeof AppUsersRoute
   '/': typeof AppIndexRoute
   '/products/$productId': typeof AppProductsProductIdRoute
   '/products/new': typeof AppProductsNewRoute
@@ -120,10 +136,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/_app/account': typeof AppAccountRoute
   '/_app/categories': typeof AppCategoriesRoute
   '/_app/kontor-sync': typeof AppKontorSyncRoute
   '/_app/manufacturers': typeof AppManufacturersRoute
   '/_app/orders': typeof AppOrdersRoute
+  '/_app/users': typeof AppUsersRoute
   '/_app/': typeof AppIndexRoute
   '/_app/products/$productId': typeof AppProductsProductIdRoute
   '/_app/products/new': typeof AppProductsNewRoute
@@ -137,10 +155,12 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/sign-in'
+    | '/account'
     | '/categories'
     | '/kontor-sync'
     | '/manufacturers'
     | '/orders'
+    | '/users'
     | '/products/$productId'
     | '/products/new'
     | '/shops/$shopId'
@@ -150,10 +170,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/sign-in'
+    | '/account'
     | '/categories'
     | '/kontor-sync'
     | '/manufacturers'
     | '/orders'
+    | '/users'
     | '/'
     | '/products/$productId'
     | '/products/new'
@@ -165,10 +187,12 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/sign-in'
+    | '/_app/account'
     | '/_app/categories'
     | '/_app/kontor-sync'
     | '/_app/manufacturers'
     | '/_app/orders'
+    | '/_app/users'
     | '/_app/'
     | '/_app/products/$productId'
     | '/_app/products/new'
@@ -206,6 +230,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/categories': {
       id: '/_app/categories'
       path: '/categories'
@@ -232,6 +263,13 @@ declare module '@tanstack/react-router' {
       path: '/orders'
       fullPath: '/orders'
       preLoaderRoute: typeof AppOrdersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/users': {
+      id: '/_app/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AppUsersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/products/': {
@@ -280,10 +318,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppAccountRoute: typeof AppAccountRoute
   AppCategoriesRoute: typeof AppCategoriesRoute
   AppKontorSyncRoute: typeof AppKontorSyncRoute
   AppManufacturersRoute: typeof AppManufacturersRoute
   AppOrdersRoute: typeof AppOrdersRoute
+  AppUsersRoute: typeof AppUsersRoute
   AppIndexRoute: typeof AppIndexRoute
   AppProductsProductIdRoute: typeof AppProductsProductIdRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
@@ -294,10 +334,12 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccountRoute: AppAccountRoute,
   AppCategoriesRoute: AppCategoriesRoute,
   AppKontorSyncRoute: AppKontorSyncRoute,
   AppManufacturersRoute: AppManufacturersRoute,
   AppOrdersRoute: AppOrdersRoute,
+  AppUsersRoute: AppUsersRoute,
   AppIndexRoute: AppIndexRoute,
   AppProductsProductIdRoute: AppProductsProductIdRoute,
   AppProductsNewRoute: AppProductsNewRoute,

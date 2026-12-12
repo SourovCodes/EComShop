@@ -1,3 +1,4 @@
+import { adminsOnly } from '@/lib/access';
 import {
   KONTOR_AUTO_SYNC_HOURS,
   type KontorSyncCounts,
@@ -57,6 +58,7 @@ import {
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/kontor-sync')({
+  beforeLoad: adminsOnly,
   loader: () =>
     Promise.all([
       queryClient.ensureQueryData(kontorSyncRunsQuery()),

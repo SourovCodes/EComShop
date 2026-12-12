@@ -1,3 +1,4 @@
+import { isAdmin, useAdmin } from '@/lib/access';
 import {
   LOW_STOCK,
   type ProductListItem,
@@ -122,6 +123,7 @@ function viewCount(id: string, stats: ProductStats): number {
 }
 
 function ProductsPage() {
+  const admin = isAdmin(useAdmin());
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   useEffect(() => rememberListSearch(search), [search]);
@@ -205,10 +207,12 @@ function ProductsPage() {
             `${formatQuantity(stats.total, 'product')}, ${formatCount(stats.active)} active. Prices in CHF.`
           }
           actions={
-            <Link to="/products/new" className={buttonVariants()}>
-              <Plus />
-              New product
-            </Link>
+            admin && (
+              <Link to="/products/new" className={buttonVariants()}>
+                <Plus />
+                New product
+              </Link>
+            )
           }
         />
 
@@ -376,7 +380,9 @@ function ProductsPage() {
                   >
                     Stock
                   </SortableHead>
-                  <TableHead className="pr-4">Can be bought in</TableHead>
+                  <TableHead className="pr-4">
+                    {admin ? 'Can be bought in' : 'Can be bought in your shops'}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <ProductRows

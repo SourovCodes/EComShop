@@ -1,3 +1,4 @@
+import { isAdmin, useAdmin } from '@/lib/access';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { InfoIcon } from 'lucide-react';
@@ -45,6 +46,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   saveLocalCategories,
+  saveProductCategories,
   saveProduct,
   shopTypeCountsQuery,
 } from '@/lib/catalog';
@@ -99,6 +101,9 @@ export function ProductForm({
   // From Kontor (the CRM): read-only here, apart from its categories made
   // here; Kontor's sync keeps it up to date.
   const fromKontor = product !== undefined && product.inKontor !== null;
+  // A shop manager only changes its links to their shops' categories.
+  const manager = !isAdmin(useAdmin());
+  const readOnly = fromKontor || manager;
   // What the last save returned, for after handleSubmit.
   const savedProduct = useRef<Product | undefined>(undefined);
 
@@ -124,15 +129,16 @@ export function ProductForm({
       // A Kontor product's fields are shown as Kontor has them (its texts
       // may be longer than the form allows); only its categories made here
       // are saved.
-      onChange: fromKontor ? undefined : productInputSchema,
+      onChange: readOnly ? undefined : productInputSchema,
       // Saving is the last check: the server may still refuse the SKU.
       onSubmitAsync: async ({ value }) => {
         try {
-          if (product && fromKontor) {
+          if (product && readOnly) {
             const current = await api<Product>(
               `/products/${encodeURIComponent(product.id)}`,
             );
-            savedProduct.current = await saveLocalCategories(
+            const save = manager ? saveProductCategories : saveLocalCategories;
+            savedProduct.current = await save(
               product.id,
               mergeCategoryIds(
                 product.categoryIds,
@@ -314,6 +320,7 @@ export function ProductForm({
                         <ProductSummary
                           sku={product?.sku}
                           active={inputs.active}
+                          yours={manager}
                           counts={buyableShops(
                             sellStates(fromSellInputs(inputs)),
                             shopCounts,
@@ -375,7 +382,10 @@ export function ProductForm({
               </div>
             </div>
 
-            {product && fromKontor && <KontorNote product={product} />}
+            {product && fromKontor && (
+              <KontorNote product={product} manager={manager} />
+            )}
+            {product && manager && !fromKontor && <ManagerNote />}
 
             {/* Left: what customers read and see. Right: how and where it
                 sells. One column below xl, the right one after the left. */}
@@ -471,12 +481,9 @@ export function ProductForm({
                               keepMounted
                               className="[&[hidden]]:hidden"
                             >
-                              <fieldset
-                                disabled={fromKontor}
-                                className="min-w-0"
-                              >
+                              <fieldset disabled={readOnly} className="min-w-0">
                                 <FieldGroup>
-                                  {!fromKontor &&
+                                  {!readOnly &&
                                     !tabState[`${type}Own`] &&
                                     fallbackSources(tabState).length > 0 && (
                                       <p className="flex items-start gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
@@ -550,7 +557,7 @@ export function ProductForm({
                                             onChange={field.handleChange}
                                             onBlur={field.handleBlur}
                                             invalid={errors.length > 0}
-                                            readOnly={fromKontor}
+                                            readOnly={readOnly}
                                           />
                                           <FieldDescription className="flex flex-wrap justify-between gap-x-4">
                                             <span>
@@ -601,7 +608,7 @@ export function ProductForm({
                                             onChange={field.handleChange}
                                             onBlur={field.handleBlur}
                                             invalid={errors.length > 0}
-                                            readOnly={fromKontor}
+                                            readOnly={readOnly}
                                           />
                                           <FieldDescription>
                                             Shown on the product page.
@@ -630,7 +637,7 @@ export function ProductForm({
 
               <div className="min-w-0 space-y-6">
                 {/* Kontor's fields, read-only for a Kontor product. */}
-                <fieldset disabled={fromKontor} className="min-w-0 space-y-6">
+                <fieldset disabled={readOnly} className="min-w-0 space-y-6">
                   <Card>
                     <form.Field name="active">
                       {(field) => (
@@ -665,6 +672,7 @@ export function ProductForm({
                           <SellList
                             states={sellStates(fromSellInputs(inputs))}
                             counts={shopCounts}
+                            yours={manager}
                           />
                         )}
                       </ShallowSubscribe>
@@ -890,6 +898,7 @@ export function ProductForm({
                       Where each shop lists it.
                       {fromKontor &&
                         ' Kontor’s categories come from Kontor; categories made here can be added.'}
+                      {manager && ' You can change your shops’ categories.'}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -997,11 +1006,15 @@ function ProductSummary({
   sku,
   active,
   counts,
+  yours,
 }: {
   sku?: string;
   active: boolean;
   counts: { buyable: number; total: number };
+  /** A shop manager: the counts cover only their shops. */
+  yours: boolean;
 }) {
+  const shops = yours ? 'of your shops' : 'shops';
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
       {sku && (
@@ -1029,10 +1042,10 @@ function ProductSummary({
       {counts.total > 0 && (
         <span>
           {counts.buyable === 0
-            ? 'Can’t be bought in any shop yet'
+            ? `Can’t be bought in any ${yours ? 'of your shops' : 'shop'} yet`
             : counts.buyable === counts.total
-              ? `Can be bought in all ${counts.total} shops`
-              : `Can be bought in ${counts.buyable} of ${counts.total} shops`}
+              ? `Can be bought in all ${counts.total} ${shops}`
+              : `Can be bought in ${counts.buyable} of ${counts.total} ${shops}`}
         </span>
       )}
     </div>
@@ -1051,9 +1064,12 @@ const SELL_STATE_CLASSES: Record<SellState, string> = {
 function SellList({
   states,
   counts,
+  yours,
 }: {
   states: Record<ShopType, SellState>;
   counts: Record<ShopType, number>;
+  /** A shop manager: the counts cover only their shops. */
+  yours: boolean;
 }) {
   const types = SHOP_TYPES.filter((type) => counts[type] > 0);
   const missing = new Set(
@@ -1062,7 +1078,7 @@ function SellList({
   return (
     <div className="space-y-2">
       <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        Can it be bought?
+        {yours ? 'Can it be bought in your shops?' : 'Can it be bought?'}
       </h3>
       {types.length === 0 ? (
         <p className="text-sm text-muted-foreground">There are no shops yet.</p>
@@ -1206,8 +1222,27 @@ function ShallowSubscribe<State, Selected extends Record<string, unknown>>({
   return children(selected);
 }
 
+/** What a shop manager can change here. */
+function ManagerNote() {
+  return (
+    <div className="mx-auto mb-6 flex max-w-6xl items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm 2xl:max-w-7xl">
+      <InfoIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="text-muted-foreground">
+        Only an admin can change this product. You can put it in your shops’
+        categories, or take it out.
+      </span>
+    </div>
+  );
+}
+
 /** Says a product comes from Kontor and is read-only here. */
-function KontorNote({ product }: { product: Product }) {
+function KontorNote({
+  product,
+  manager,
+}: {
+  product: Product;
+  manager: boolean;
+}) {
   return (
     <div className="mx-auto mb-6 flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm 2xl:max-w-7xl">
       <InfoIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -1221,7 +1256,10 @@ function KontorNote({ product }: { product: Product }) {
         Change it in Kontor; the Kontor sync brings it here
         {product.kontorUpdatedAt &&
           ` (Kontor’s last change: ${formatDateTime(product.kontorUpdatedAt)})`}
-        . Only its categories made here can be changed.
+        .{' '}
+        {manager
+          ? 'You can put it in your shops’ categories made here, or take it out.'
+          : 'Only its categories made here can be changed.'}
       </span>
     </div>
   );

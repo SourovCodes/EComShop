@@ -43,6 +43,17 @@ export function clearAdmin() {
   current = Promise.resolve(null);
 }
 
+/**
+ * Asks the API who is signed in now, and says whether their name, email,
+ * role or shops changed from what this page knew (or they are gone).
+ */
+export async function refreshAdmin(): Promise<boolean> {
+  const before = await current?.catch(() => undefined);
+  current = undefined;
+  const after = await getAdmin().catch(() => before);
+  return JSON.stringify(after) !== JSON.stringify(before);
+}
+
 /** Ask the API again next time: the session may have expired meanwhile. */
 export function forgetCachedAdmin() {
   current = undefined;

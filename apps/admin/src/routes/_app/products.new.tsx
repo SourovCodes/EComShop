@@ -1,3 +1,4 @@
+import { adminsOnly } from '@/lib/access';
 import { createFileRoute } from '@tanstack/react-router';
 import { shopTypeCountsQuery } from '@/lib/catalog';
 import { queryClient } from '@/lib/query-client';
@@ -11,6 +12,7 @@ import {
 } from '@/components/ui/card';
 
 export const Route = createFileRoute('/_app/products/new')({
+  beforeLoad: adminsOnly,
   // For the Categories card and "Can it be bought?".
   loader: () =>
     Promise.all([

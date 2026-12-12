@@ -16,6 +16,16 @@ export class ApiError extends Error {
 
 let unauthorizedHandler: (() => void) | undefined;
 
+let forbiddenHandler: (() => void) | undefined;
+
+/**
+ * Called when a request is refused (403): the signed-in user's role or shops
+ * may have changed since this page learned them.
+ */
+export function onForbidden(handler: () => void) {
+  forbiddenHandler = handler;
+}
+
 /** Called when a request finds the session gone (expired, signed out elsewhere). */
 export function onUnauthorized(handler: () => void) {
   unauthorizedHandler = handler;
@@ -64,6 +74,7 @@ function failed(
   if (status === 401 && !path.startsWith('/auth/')) {
     unauthorizedHandler?.();
   }
+  if (status === 403) forbiddenHandler?.();
   return new ApiError(status, message);
 }
 

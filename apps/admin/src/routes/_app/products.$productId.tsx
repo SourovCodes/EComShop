@@ -1,3 +1,4 @@
+import { isAdmin, useAdmin } from '@/lib/access';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -59,6 +60,7 @@ export const Route = createFileRoute('/_app/products/$productId')({
 function EditProductPage() {
   const { productId } = Route.useParams();
   const { data: product } = useSuspenseQuery(productQuery(productId));
+  const admin = isAdmin(useAdmin());
 
   // key: start fresh if the URL switches to another product.
   return (
@@ -66,11 +68,15 @@ function EditProductPage() {
       key={product.id}
       product={product}
       images={
-        // A Kontor product's images come from Kontor: shown, not edited.
-        product.inKontor === null ? (
+        // A Kontor product's images come from Kontor: shown, not edited;
+        // so are every product's for a shop manager.
+        product.inKontor === null && admin ? (
           <ProductImages key={`images-${product.id}`} productId={product.id} />
         ) : (
-          <KontorProductImages productId={product.id} />
+          <KontorProductImages
+            productId={product.id}
+            fromKontor={product.inKontor !== null}
+          />
         )
       }
     />

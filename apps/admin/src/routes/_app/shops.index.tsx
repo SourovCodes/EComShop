@@ -1,3 +1,4 @@
+import { isAdmin, useAdmin } from '@/lib/access';
 import { displayDomain, type Shop } from '@ecomshop/shared';
 import { PRICES_INCLUDE_VAT, SHOP_TYPES } from '@ecomshop/shared/constants';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
@@ -57,6 +58,7 @@ const typeItems = [
 ];
 
 function ShopsPage() {
+  const admin = isAdmin(useAdmin());
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   useEffect(() => rememberShopListSearch(search), [search]);
@@ -130,10 +132,12 @@ function ShopsPage() {
               : `${formatQuantity(total, 'shop')}.`)
         }
         actions={
-          <Link to="/shops/new" className={buttonVariants()}>
-            <Plus />
-            New shop
-          </Link>
+          admin && (
+            <Link to="/shops/new" className={buttonVariants()}>
+              <Plus />
+              New shop
+            </Link>
+          )
         }
       />
 
