@@ -3,7 +3,10 @@
 // ./drizzle (commit it), and `pnpm db:migrate` applies it locally.
 import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { AdminRole } from '@ecomshop/shared';
-import type { PaymentMethod } from '@ecomshop/shared/constants';
+import type {
+  PaymentMethod,
+  TranslationLanguage,
+} from '@ecomshop/shared/constants';
 import type { KontorImageSkip } from '@ecomshop/shared';
 import { sql } from 'drizzle-orm';
 import {
@@ -318,6 +321,68 @@ export const productCategories = pgTable(
   (table) => [
     primaryKey({ columns: [table.productId, table.categoryId] }),
     index('product_categories_category_idx').on(table.categoryId),
+  ],
+);
+
+/**
+ * A product's texts in another language than the catalog's (fr, it, en),
+ * in the same versions as the product's own; '' for a version not
+ * translated. Typed in the admin or sent by a translation tool.
+ */
+export const productTranslations = pgTable(
+  'product_translations',
+  {
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id),
+    language: text().$type<TranslationLanguage>().notNull(),
+    nameB2c: text('name_b2c').notNull().default(''),
+    nameB2b: text('name_b2b').notNull().default(''),
+    nameEdu: text('name_edu').notNull().default(''),
+    shortDescriptionB2c: text('short_description_b2c').notNull().default(''),
+    shortDescriptionB2b: text('short_description_b2b').notNull().default(''),
+    shortDescriptionEdu: text('short_description_edu').notNull().default(''),
+    longDescriptionB2c: text('long_description_b2c').notNull().default(''),
+    longDescriptionB2b: text('long_description_b2b').notNull().default(''),
+    longDescriptionEdu: text('long_description_edu').notNull().default(''),
+    /**
+     * A hash of the product's own nine texts when this was saved
+     * (productSourceHash): another one today means they changed since.
+     */
+    sourceHash: text('source_hash').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.productId, table.language] }),
+    check(
+      'product_translations_language_check',
+      sql`${table.language} in ('fr', 'it', 'en')`,
+    ),
+  ],
+);
+
+/**
+ * A category's name in another language. Gone with its category (deleting
+ * a branch, a Kontor sync).
+ */
+export const categoryTranslations = pgTable(
+  'category_translations',
+  {
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    language: text().$type<TranslationLanguage>().notNull(),
+    name: text().notNull(),
+    /** The category's own name when this was saved. */
+    sourceName: text('source_name').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.categoryId, table.language] }),
+    check(
+      'category_translations_language_check',
+      sql`${table.language} in ('fr', 'it', 'en')`,
+    ),
   ],
 );
 

@@ -86,15 +86,21 @@ const emptyProduct: ProductInput = {
 
 /**
  * Create a product (no `product`) or edit one: the whole page, with its
- * title and actions in a bar that stays in view. `images` goes in the left
- * column, under the texts (it saves on its own).
+ * title and actions in a bar that stays in view. `images` and then
+ * `translations` go in the left column, under the texts (each saves on
+ * its own).
  */
 export function ProductForm({
   product,
   images,
+  translations,
+  unsavedElsewhere,
 }: {
   product?: Product;
   images: ReactNode;
+  translations?: ReactNode;
+  /** Whether `translations` holds unsaved changes: leaving asks once for both. */
+  unsavedElsewhere?: () => boolean;
 }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState<ShopType>('b2c');
@@ -188,7 +194,9 @@ export function ProductForm({
     },
   });
 
-  const { markSaved } = useLeaveGuard(() => form.state.isDirty);
+  const { markSaved } = useLeaveGuard(
+    () => form.state.isDirty || (unsavedElsewhere?.() ?? false),
+  );
   const { data: shopCounts } = useSuspenseQuery(shopTypeCountsQuery());
 
   // The editors don't follow outside changes to their value: a new key
@@ -633,6 +641,7 @@ export function ProductForm({
                 </Card>
 
                 {images}
+                {translations}
               </div>
 
               <div className="min-w-0 space-y-6">

@@ -181,6 +181,10 @@ async function shopChanged(shop: Shop) {
 
 async function productChanged(product: Product) {
   queryClient.setQueryData(productQuery(product.id).queryKey, product);
+  // Its texts may have changed: translations made from them say so.
+  void queryClient.invalidateQueries({
+    queryKey: ['products', 'translations', product.id],
+  });
   // Every cached list (each search and filter) and the counts.
   await Promise.all([
     queryClient.invalidateQueries({
