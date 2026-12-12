@@ -1,0 +1,68 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  StandardSchemaValidationPipe,
+} from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
+import {
+  wordpressConnectionInputSchema,
+  type WordPressConnection,
+  type WordPressConnectionAnswer,
+  type WordPressConnectionInputData,
+  type WordPressConnectionTest,
+} from '@ecomshop/shared';
+import { AccessPolicy } from '../auth/access.policy.js';
+import { WordPressConnectionsService } from './wordpress-connections.service.js';
+
+/**
+ * A shop's WordPress (WooCommerce) site. Admins only: the keys can change
+ * the shop's products there.
+ */
+@Controller('shops/:shopId/wordpress')
+@Can(AccessPolicy, 'admin')
+export class WordPressController {
+  constructor(private readonly connections: WordPressConnectionsService) {}
+
+  /** The connection, without its keys (`{ connection: null }` for none). */
+  @Get()
+  async get(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<WordPressConnectionAnswer> {
+    return { connection: await this.connections.get(shopId) };
+  }
+
+  /** Connects the shop or changes the connection (empty keys: kept). */
+  @Put()
+  save(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body({
+      schema: wordpressConnectionInputSchema,
+      pipes: [new StandardSchemaValidationPipe()],
+    })
+    body: WordPressConnectionInputData,
+  ): Promise<WordPressConnection> {
+    return this.connections.save(shopId, body);
+  }
+
+  @Delete()
+  @HttpCode(204)
+  remove(@Param('shopId', ParseUUIDPipe) shopId: string): Promise<void> {
+    return this.connections.remove(shopId);
+  }
+
+  /** Reads the site with the saved keys; changes nothing there. */
+  @Post('test')
+  @HttpCode(200)
+  test(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<WordPressConnectionTest> {
+    return this.connections.test(shopId);
+  }
+}

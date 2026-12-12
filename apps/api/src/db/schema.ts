@@ -123,6 +123,26 @@ export const shops = pgTable(
 );
 
 /**
+ * A shop's WordPress (WooCommerce) site: where the API sends its products
+ * and categories until our storefront replaces it. One per shop at most.
+ * The key and secret are encrypted with SECRETS_KEY (`secret-box.ts`) and
+ * never leave the API; `consumer_key_hint` shows which key is saved.
+ */
+export const shopWordPress = pgTable('shop_wordpress', {
+  shopId: uuid('shop_id')
+    .primaryKey()
+    .references(() => shops.id),
+  /** As normalizeWordPressUrl stores it: https, no trailing slash. */
+  url: text().notNull(),
+  consumerKey: text('consumer_key').notNull(),
+  consumerSecret: text('consumer_secret').notNull(),
+  /** "ck_…1a2b": the key's last four characters. */
+  consumerKeyHint: text('consumer_key_hint').notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/**
  * Manufacturers, imported from Kontor (the CRM) only: the Kontor sync
  * creates, renames and deletes them; nothing here edits them. `kontor_id`
  * is Kontor's id as sent ("075" and "75" are different manufacturers).
@@ -417,6 +437,7 @@ export const adminUserShops = pgTable(
 );
 
 export type ShopRow = typeof shops.$inferSelect;
+export type ShopWordPressRow = typeof shopWordPress.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type ManufacturerRow = typeof manufacturers.$inferSelect;
 export type ProductImageRow = typeof productImages.$inferSelect;

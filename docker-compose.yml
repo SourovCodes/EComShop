@@ -47,6 +47,10 @@ services:
       # 'on' lets Send to Kontor write to Kontor. Set it only on FlyWP's
       # Environment page; no default, so a local Docker run can't write.
       KONTOR_WRITES: ${KONTOR_WRITES:-}
+      # Encrypts secrets kept in the database (the WordPress shops' WooCommerce
+      # keys): 32 bytes, base64. Optional until a shop is connected; set it on
+      # FlyWP and never change it (saved keys would have to be entered again).
+      SECRETS_KEY: ${SECRETS_KEY:-}
     expose:
       - '4000'
     depends_on:

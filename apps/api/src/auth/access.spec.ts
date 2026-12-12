@@ -191,6 +191,8 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       '/kontor/products/runs',
       '/kontor/settings',
       '/kontor/manufacturers',
+      // Even their own shop's: its keys can change the WordPress shop.
+      `/shops/${shopA}/wordpress`,
     ]) {
       await request(app.getHttpServer())
         .get(path)
