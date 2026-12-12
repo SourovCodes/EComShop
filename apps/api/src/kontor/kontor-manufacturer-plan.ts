@@ -14,6 +14,8 @@ export type LocalManufacturer = {
   name: string;
   inKontor: boolean;
   productCount: number;
+  /** Whether it has a picture set here (its key, or null). */
+  imageKey: string | null;
 };
 
 /** Names: numbers by value, Ä with A (like natural_de here). */
@@ -23,7 +25,7 @@ const BY_NAME = new Intl.Collator('de-CH', { numeric: true });
  * What syncing manufacturers from Kontor would do: add the new ones,
  * rename the ones whose name changed, take back ones Kontor has again,
  * and for each one Kontor no longer has, delete it when no product has it
- * (otherwise keep it, marked not in Kontor). Ids match exactly ("075" and
+ * and it has no picture (otherwise keep it, marked not in Kontor). Ids match exactly ("075" and
  * "75" differ). An id sent twice keeps its first row; an empty name takes
  * the id; a name too long is cut; each with a warning. When Kontor sends
  * none at all, nothing counts as deletable.
@@ -78,7 +80,10 @@ export function planKontorManufacturers(
       name: each.name,
       kontorId: each.kontorId,
       productCount: each.productCount,
-      deletable: kontor.length > 0 && each.productCount === 0,
+      hasImage: each.imageKey !== null,
+      // A picture is the admin's work, so it keeps the manufacturer too.
+      deletable:
+        kontor.length > 0 && each.productCount === 0 && each.imageKey === null,
       alreadyKept: !each.inKontor,
     }))
     .sort(

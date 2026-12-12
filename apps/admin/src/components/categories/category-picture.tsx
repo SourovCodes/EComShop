@@ -26,16 +26,22 @@ export type PictureChange =
 const MAX_MB = PRODUCT_IMAGE_MAX_BYTES / (1024 * 1024);
 
 /**
- * A category's picture in its panel: pick or drop one file, or remove it.
- * Nothing is sent until the panel's Save (`progress` while it uploads).
+ * A category's (or manufacturer's) picture in its panel: pick or drop one
+ * file, or remove it. Nothing is sent until the panel's Save (`progress`
+ * while it uploads).
  */
 export function CategoryPicture({
+  inputId = 'category-picture',
+  label = 'Picture',
   current,
   change,
   onChange,
   progress,
   disabled,
 }: {
+  /** The file input's id, unique on the page. */
+  inputId?: string;
+  label?: string;
   current: CategoryImage | null;
   change: PictureChange;
   onChange: (change: PictureChange) => void;
@@ -82,7 +88,7 @@ export function CategoryPicture({
 
   return (
     <Field data-invalid={refused !== undefined}>
-      <FieldLabel htmlFor="category-picture">Picture</FieldLabel>
+      <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
       <div className="flex items-start gap-3">
         <button
           type="button"
@@ -165,7 +171,7 @@ export function CategoryPicture({
       </div>
       <input
         ref={input}
-        id="category-picture"
+        id={inputId}
         type="file"
         accept={PRODUCT_IMAGE_UPLOAD_TYPES.join(',')}
         hidden

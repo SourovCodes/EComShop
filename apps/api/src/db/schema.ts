@@ -141,6 +141,11 @@ export const manufacturers = pgTable(
      * so the sync kept it.
      */
     inKontor: boolean('in_kontor').notNull().default(true),
+    /** Its picture (logo), if any: set together, like a category's. */
+    imageKey: text('image_key'),
+    imageThumbnailKey: text('image_thumbnail_key'),
+    imageWidth: integer('image_width'),
+    imageHeight: integer('image_height'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

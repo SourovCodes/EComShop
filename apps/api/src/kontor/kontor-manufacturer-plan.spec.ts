@@ -11,7 +11,15 @@ const here = (
   name: string,
   productCount = 0,
   inKontor = true,
-): LocalManufacturer => ({ id, kontorId, name, productCount, inKontor });
+  imageKey: string | null = null,
+): LocalManufacturer => ({
+  id,
+  kontorId,
+  name,
+  productCount,
+  inKontor,
+  imageKey,
+});
 
 describe('planKontorManufacturers', () => {
   it('adds new ones, renames, keeps used ones and deletes unused ones', () => {
@@ -57,6 +65,7 @@ describe('planKontorManufacturers', () => {
         name: 'Gone, unused',
         kontorId: '98',
         productCount: 0,
+        hasImage: false,
         deletable: true,
         alreadyKept: false,
       },
@@ -65,6 +74,7 @@ describe('planKontorManufacturers', () => {
         name: 'Gone, used',
         kontorId: '99',
         productCount: 4,
+        hasImage: false,
         deletable: false,
         alreadyKept: false,
       },
@@ -124,6 +134,24 @@ describe('planKontorManufacturers', () => {
     ]);
     expect(plan.warnings).toHaveLength(3);
     expect(plan.warnings[0]).toContain('23 more than once');
+  });
+
+  it('keeps an unused one that has a picture', () => {
+    const plan = planKontorManufacturers(
+      [{ id: '1', name: 'Papo' }],
+      [
+        here('m1', '1', 'Papo'),
+        here('m2', '2', 'With logo', 0, true, 'manufacturers/m2/a.png'),
+      ],
+    );
+    expect(plan.removed).toEqual([
+      expect.objectContaining({
+        manufacturerId: 'm2',
+        hasImage: true,
+        deletable: false,
+      }),
+    ]);
+    expect(plan.counts).toMatchObject({ deleted: 0, kept: 1 });
   });
 
   it('deletes nothing when Kontor sends no manufacturers', () => {

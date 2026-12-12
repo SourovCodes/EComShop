@@ -198,7 +198,10 @@ function Plan({
                   <Badge variant="destructive">Delete</Badge>
                 ) : (
                   <Badge variant="outline">
-                    Keep, {formatQuantity(each.productCount, 'product')}
+                    Keep,{' '}
+                    {each.productCount > 0 || !each.hasImage
+                      ? formatQuantity(each.productCount, 'product')
+                      : 'has a picture'}
                   </Badge>
                 )}
               </li>
