@@ -2,21 +2,29 @@ import { randomBytes } from 'node:crypto';
 import { PasswordHasher } from '@nestjs/authentication';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, like } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import type { WordPressCategorySendPreview } from '@ecomshop/shared';
+import type {
+  WordPressCategorySendPreview,
+  WordPressProductRun,
+} from '@ecomshop/shared';
 import { AppModule } from '../app.module.js';
 import {
   adminUsers,
   categories,
+  productCategories,
   products,
   shops,
   shopWordPress,
   shopWordPressCategories,
+  shopWordPressImages,
+  shopWordPressProducts,
+  wordpressProductRuns,
 } from '../db/schema.js';
+import { WordPressProductSendService } from './wordpress-product-send.service.js';
 
 // Connecting a shop to WordPress, over HTTP against a real PostgreSQL, with
 // WooCommerce stood in for by a mocked fetch.
@@ -77,14 +85,37 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
     shopId = shop.id;
   });
 
-  // Each test starts with the shop not connected.
-  beforeEach(async () => {
+  /** The shop's links, runs, categories and this file's products. */
+  const cleanUp = async () => {
     await db
       .delete(shopWordPressCategories)
       .where(eq(shopWordPressCategories.shopId, shopId));
+    await db
+      .delete(shopWordPressProducts)
+      .where(eq(shopWordPressProducts.shopId, shopId));
+    await db
+      .delete(shopWordPressImages)
+      .where(eq(shopWordPressImages.shopId, shopId));
+    await db
+      .delete(wordpressProductRuns)
+      .where(eq(wordpressProductRuns.shopId, shopId));
     await db.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
+    const ours = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(like(products.sku, `wp-${run}-%`));
+    if (ours.length) {
+      const ids = ours.map((p) => p.id);
+      await db
+        .delete(productCategories)
+        .where(inArray(productCategories.productId, ids));
+      await db.delete(products).where(inArray(products.id, ids));
+    }
     await db.delete(categories).where(eq(categories.shopId, shopId));
-  });
+  };
+
+  // Each test starts with the shop not connected.
+  beforeEach(cleanUp);
 
   afterEach(() => vi.restoreAllMocks());
 
@@ -120,11 +151,7 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
 
   afterAll(async () => {
     if (shopId) {
-      await db
-        .delete(shopWordPressCategories)
-        .where(eq(shopWordPressCategories.shopId, shopId));
-      await db.delete(shopWordPress).where(eq(shopWordPress.shopId, shopId));
-      await db.delete(categories).where(eq(categories.shopId, shopId));
+      await cleanUp();
       await db.delete(shops).where(eq(shops.id, shopId));
     }
     if (userId) {
@@ -627,6 +654,220 @@ describe.skipIf(!url)('WordPress connections (PostgreSQL)', () => {
       .send({ fingerprint: preview.fingerprint })
       .expect(403);
     expect(woo.batches).toEqual([]);
+  });
+
+  /**
+   * Stands in for a WooCommerce site's products (trashed ones apart), its
+   * tax setting, and product batches as WooCommerce answers them. Other
+   * products in the database (a dev database's) are taken too, unchecked.
+   */
+  function wooProducts(
+    start: Array<{ id: number; sku: string; status?: string; type?: string }>,
+    pricesIncludeTax: 'yes' | 'no',
+  ) {
+    const store = new Map<number, Record<string, unknown> & { id: number }>(
+      start.map((p) => [
+        p.id,
+        { status: 'publish', type: 'simple', name: p.sku, ...p },
+      ]),
+    );
+    let nextId = 1000;
+    let nextMedia = 5000;
+    const sent: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(href(input));
+      if (url.pathname === '/wp-json/wc/v3/products') {
+        const trashed = url.searchParams.get('status') === 'trash';
+        const all = [...store.values()].filter(
+          (p) => (p.status === 'trash') === trashed,
+        );
+        return Response.json(all, {
+          headers: {
+            'x-wp-total': String(all.length),
+            'x-wp-totalpages': all.length ? '1' : '0',
+          },
+        });
+      }
+      if (
+        url.pathname ===
+        '/wp-json/wc/v3/settings/tax/woocommerce_prices_include_tax'
+      ) {
+        return Response.json({ value: pricesIncludeTax });
+      }
+      if (url.pathname === '/wp-json/wc/v3/products/batch') {
+        const body = JSON.parse(init?.body as string) as {
+          create?: Array<Record<string, unknown>>;
+          update?: Array<Record<string, unknown> & { id: number }>;
+        };
+        const media = (product: Record<string, unknown>) =>
+          ((product.images as Array<{ id?: number }> | undefined) ?? []).map(
+            (image) => ({ id: image.id ?? nextMedia++ }),
+          );
+        const answer = {
+          create: (body.create ?? []).map((product) => {
+            sent.push(product);
+            const id = nextId++;
+            const images = media(product);
+            store.set(id, { ...product, id, images });
+            return { id, images };
+          }),
+          update: (body.update ?? []).map((product) => {
+            sent.push(product);
+            const old = store.get(product.id);
+            if (!old) return { id: 0, error: { message: 'Invalid ID.' } };
+            const images = media(product);
+            store.set(product.id, { ...old, ...product, images });
+            return { id: product.id, images };
+          }),
+        };
+        return Response.json(answer);
+      }
+      throw new Error(`unexpected request: ${url.href}`);
+    });
+    return { store, sent };
+  }
+
+  const product = async (
+    sku: string,
+    fields: Partial<typeof products.$inferInsert> = {},
+  ) => {
+    const [row] = await db
+      .insert(products)
+      .values({
+        sku,
+        nameB2c: `Name ${sku}`,
+        active: true,
+        priceB2c: 1250,
+        stock: 5,
+        ...fields,
+      })
+      .returning();
+    return row.id;
+  };
+
+  const productRun = async (kind: 'full' | 'changes') => {
+    await http()
+      .post(`/shops/${shopId}/wordpress/products/runs`)
+      .set('Cookie', cookie)
+      .send({ kind })
+      .expect(202);
+    await app.get(WordPressProductSendService).idle(shopId);
+    const { body } = await http()
+      .get(`/shops/${shopId}/wordpress/products/runs`)
+      .set('Cookie', cookie)
+      .expect(200);
+    return (body as { runs: WordPressProductRun[] }).runs[0];
+  };
+
+  it('sends products to a .local test site, then only what changed', async () => {
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://my-shop.local',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    const books = await category('Bücher');
+    await db.insert(shopWordPressCategories).values({
+      shopId,
+      siteUrl: 'http://my-shop.local',
+      wooId: 1,
+      categoryId: books,
+    });
+    const a = await product(`wp-${run}-a`, { priceB2c: 1999 });
+    await db
+      .insert(productCategories)
+      .values({ productId: a, categoryId: books });
+    const b = await product(`wp-${run}-b`, { active: false, priceB2c: null });
+    const c = await product(`wp-${run}-c`);
+    const woo = wooProducts(
+      [
+        { id: 7, sku: `WP-${run}-A` },
+        { id: 8, sku: `wp-${run}-c`, status: 'trash' },
+      ],
+      'no',
+    );
+
+    const first = await productRun('full');
+    expect(first).toMatchObject({ kind: 'full', status: 'done', error: null });
+    expect(first.problems[0]).toContain('“Prices entered with tax” to Yes');
+    expect(woo.store.get(7)).toMatchObject({
+      sku: `wp-${run}-a`,
+      name: `Name wp-${run}-a`,
+      status: 'publish',
+      regular_price: '19.99',
+      stock_quantity: 5,
+      manage_stock: true,
+      categories: [{ id: 1 }],
+    });
+    expect(woo.store.get(8)).toMatchObject({ status: 'publish' });
+    const created = [...woo.store.values()].find(
+      (p) => p.sku === `wp-${run}-b`,
+    );
+    expect(created).toMatchObject({
+      type: 'simple',
+      status: 'private',
+      regular_price: '',
+    });
+    const links = await db
+      .select()
+      .from(shopWordPressProducts)
+      .where(eq(shopWordPressProducts.shopId, shopId));
+    const linkOf = new Map(links.map((l) => [l.productId, l.wooId]));
+    expect([linkOf.get(a), linkOf.get(b), linkOf.get(c)]).toEqual([
+      7,
+      created?.id,
+      8,
+    ]);
+
+    // Nothing changed: a changes run sends none of them.
+    woo.sent.length = 0;
+    const second = await productRun('changes');
+    expect(second.status).toBe('done');
+    const ours = (sent: Array<Record<string, unknown>>) =>
+      sent
+        .map((p) => String(p.sku))
+        .filter((sku) => sku.startsWith(`wp-${run}-`));
+    expect(ours(woo.sent)).toEqual([]);
+
+    // One changed: only it is sent.
+    await db.update(products).set({ stock: 2 }).where(eq(products.id, a));
+    const third = await productRun('changes');
+    expect(third.status).toBe('done');
+    expect(ours(woo.sent)).toEqual([`wp-${run}-a`]);
+    expect(woo.store.get(7)).toMatchObject({ stock_quantity: 2 });
+    // Every product in the database is sent: a dev database's take a while.
+  }, 120_000);
+
+  it('wants the categories sent first, and refuses a real site (403)', async () => {
+    await http()
+      .put(`/shops/${shopId}/wordpress`)
+      .set('Cookie', cookie)
+      .send({
+        url: 'http://my-shop.local',
+        consumerKey: key,
+        consumerSecret: secret,
+      })
+      .expect(200);
+    await category('Bücher');
+    const woo = wooProducts([], 'yes');
+    const refused = await http()
+      .post(`/shops/${shopId}/wordpress/products/runs`)
+      .set('Cookie', cookie)
+      .send({ kind: 'full' })
+      .expect(409);
+    expect((refused.body as { message: string }).message).toContain(
+      'categories first',
+    );
+    await connect();
+    await http()
+      .post(`/shops/${shopId}/wordpress/products/runs`)
+      .set('Cookie', cookie)
+      .send({ kind: 'full' })
+      .expect(403);
+    expect(woo.sent).toEqual([]);
   });
 
   it('stores nothing without SECRETS_KEY (503)', async () => {

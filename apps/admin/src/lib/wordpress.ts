@@ -1,5 +1,5 @@
 // A shop's WordPress (WooCommerce) site: connecting it, testing it and
-// previewing the takeover.
+// previewing the takeover, sending categories and products.
 import type {
   WordPressConnection,
   WordPressConnectionAnswer,
@@ -8,6 +8,8 @@ import type {
   WordPressCategorySendPreview,
   WordPressCategorySendResult,
   WordPressPreview,
+  WordPressProductRun,
+  WordPressProductSendKind,
 } from '@ecomshop/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { api } from './api';
@@ -92,4 +94,52 @@ export async function sendWordPressCategories(
       queryKey: wordpressCategorySendQuery(shopId).queryKey,
     });
   }
+}
+
+/** The shop's latest product sends, newest first. */
+export const wordpressProductRunsQuery = (shopId: string) =>
+  queryOptions({
+    queryKey: ['shops', shopId, 'wordpress', 'products', 'runs'],
+    queryFn: async () =>
+      (
+        await api<{ runs: WordPressProductRun[] }>(
+          `/shops/${shopId}/wordpress/products/runs`,
+        )
+      ).runs,
+    staleTime: 0,
+  });
+
+/** The shop's running product send (null: none), polled while one runs. */
+export const wordpressProductCurrentQuery = (shopId: string) =>
+  queryOptions({
+    queryKey: ['shops', shopId, 'wordpress', 'products', 'current'],
+    queryFn: async () =>
+      (
+        await api<{ run: WordPressProductRun | null }>(
+          `/shops/${shopId}/wordpress/products/runs/current`,
+        )
+      ).run,
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data ? 2000 : false),
+  });
+
+/** Starts sending the shop's products in the background. */
+export async function startWordPressProductRun(
+  shopId: string,
+  kind: WordPressProductSendKind,
+): Promise<WordPressProductRun> {
+  const run = await api<WordPressProductRun>(
+    `/shops/${shopId}/wordpress/products/runs`,
+    { method: 'POST', body: { kind } },
+  );
+  queryClient.setQueryData(wordpressProductCurrentQuery(shopId).queryKey, run);
+  return run;
+}
+
+export async function stopWordPressProductRun(shopId: string) {
+  const { run } = await api<{ run: WordPressProductRun | null }>(
+    `/shops/${shopId}/wordpress/products/runs/current/stop`,
+    { method: 'POST' },
+  );
+  queryClient.setQueryData(wordpressProductCurrentQuery(shopId).queryKey, run);
 }

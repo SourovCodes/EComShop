@@ -190,6 +190,13 @@
       "when": 1797063832128,
       "tag": "0026_wordpress_category_site",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797064335535,
+      "tag": "0027_wordpress_products",
+      "breakpoints": true
     }
   ]
 }

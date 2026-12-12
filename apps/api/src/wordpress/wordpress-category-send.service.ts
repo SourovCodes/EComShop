@@ -5,6 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { StorageDisk } from '@nestjs/storage';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import type {
   WordPressCategorySendPreview,
@@ -40,6 +41,13 @@ const MIN_BATCH_MS = 10_000;
 /** The most a batch may take (WooCommerce writes slowly). */
 const BATCH_TIMEOUT_MS = 60_000;
 
+/**
+ * Categories a batch call takes: fewer when pictures go with them, since
+ * WordPress fetches each one during the call.
+ */
+const batchSize = (items: Array<{ image: unknown }>) =>
+  items.some((item) => item.image) ? 10 : WOOCOMMERCE_BATCH_MAX;
+
 const chunks = <T>(items: T[], size = WOOCOMMERCE_BATCH_MAX) =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, n) =>
     items.slice(n * size, (n + 1) * size),
@@ -67,6 +75,7 @@ export class WordPressCategorySendService {
     private readonly connections: WordPressConnectionsService,
     private readonly woocommerce: WooCommerceClient,
     private readonly config: ConfigService,
+    private readonly disk: StorageDisk,
   ) {}
 
   async preview(shopId: string): Promise<WordPressCategorySendPreview> {
@@ -136,6 +145,7 @@ export class WordPressCategorySendService {
           name: categories.name,
           slug: categories.slug,
           active: categories.active,
+          imageKey: categories.imageKey,
         })
         .from(categories)
         .where(eq(categories.shopId, shopId)),
@@ -143,6 +153,7 @@ export class WordPressCategorySendService {
         .select({
           wooId: shopWordPressCategories.wooId,
           categoryId: shopWordPressCategories.categoryId,
+          imageKey: shopWordPressCategories.imageKey,
         })
         .from(shopWordPressCategories)
         .where(
@@ -154,7 +165,12 @@ export class WordPressCategorySendService {
         ),
     ]);
     const plan = planWordPressCategorySend({
-      categories: ours,
+      categories: ours.map(({ imageKey, ...category }) => ({
+        ...category,
+        image: imageKey
+          ? { key: imageKey, url: this.disk.url(imageKey) }
+          : null,
+      })),
       wooCategories: woo.items,
       links,
     });
@@ -213,16 +229,19 @@ export class WordPressCategorySendService {
         'Time ran out before the end: what was sent is kept; send again to do the rest.';
       return true;
     };
-    const link = async (rows: Array<{ id: string; wooId: number }>) => {
+    const link = async (
+      rows: Array<{ id: string; wooId: number; imageKey?: string | null }>,
+    ) => {
       if (!rows.length) return;
       await this.db
         .insert(shopWordPressCategories)
         .values(
-          rows.map(({ id, wooId }) => ({
+          rows.map(({ id, wooId, imageKey }) => ({
             shopId,
             siteUrl: site.url,
             wooId,
             categoryId: id,
+            imageKey: imageKey ?? null,
           })),
         )
         .onConflictDoNothing();
@@ -262,7 +281,7 @@ export class WordPressCategorySendService {
           });
           return false;
         });
-        for (const chunk of chunks(ready)) {
+        for (const chunk of chunks(ready, batchSize(ready))) {
           if (timeUp()) break creating;
           const outcome = await this.woocommerce.batchCategories(
             site,
@@ -272,14 +291,23 @@ export class WordPressCategorySendService {
                 slug: c.slug,
                 parent: parentOf(c.parentId) as number,
                 menu_order: c.position,
+                ...(c.image && { image: { src: c.image.url } }),
               })),
             },
             batchTime(),
           );
-          const made: Array<{ id: string; wooId: number }> = [];
+          const made: Array<{
+            id: string;
+            wooId: number;
+            imageKey: string | null;
+          }> = [];
           outcome.create.forEach((answer, n) => {
             if ('id' in answer)
-              made.push({ id: chunk[n].id, wooId: answer.id });
+              made.push({
+                id: chunk[n].id,
+                wooId: answer.id,
+                imageKey: chunk[n].image?.key ?? null,
+              });
             else
               result.problems.push({
                 path: chunk[n].path,
@@ -301,7 +329,7 @@ export class WordPressCategorySendService {
           });
           return false;
         });
-        for (const chunk of chunks(ready)) {
+        for (const chunk of chunks(ready, batchSize(ready))) {
           if (timeUp()) break;
           const outcome = await this.woocommerce.batchCategories(
             site,
@@ -311,18 +339,36 @@ export class WordPressCategorySendService {
                 name: c.name,
                 parent: parentOf(c.parentId) as number,
                 menu_order: c.position,
+                ...(c.image && { image: { src: c.image.url } }),
               })),
             },
             batchTime(),
           );
+          const pictured: Array<{ wooId: number; key: string }> = [];
           outcome.update.forEach((answer, n) => {
-            if ('id' in answer) result.updated++;
-            else
+            if ('id' in answer) {
+              result.updated++;
+              const image = chunk[n].image;
+              if (image)
+                pictured.push({ wooId: chunk[n].wooId, key: image.key });
+            } else
               result.problems.push({
                 path: chunk[n].path,
                 message: answer.error,
               });
           });
+          for (const { wooId, key } of pictured) {
+            await this.db
+              .update(shopWordPressCategories)
+              .set({ imageKey: key })
+              .where(
+                and(
+                  eq(shopWordPressCategories.shopId, shopId),
+                  eq(shopWordPressCategories.siteUrl, site.url),
+                  eq(shopWordPressCategories.wooId, wooId),
+                ),
+              );
+          }
         }
       }
 

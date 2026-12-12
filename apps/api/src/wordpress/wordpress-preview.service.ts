@@ -6,6 +6,7 @@ import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { categories, products, shops } from '../db/schema.js';
 import { WooCommerceClient } from './woocommerce.client.js';
 import { WordPressConnectionsService } from './wordpress-connections.service.js';
+import { taxSettingMismatch } from './wordpress-product-send-plan.js';
 import { planWordPressTakeover } from './wordpress-takeover-plan.js';
 
 /**
@@ -24,9 +25,10 @@ export class WordPressPreviewService {
     // 404 for an unknown shop, 409 when it isn't connected.
     const site = await this.connections.site(shopId);
     // WooCommerce first: it takes longest, and ours is then as fresh as can be.
-    const [wooProducts, wooCategories] = await Promise.all([
+    const [wooProducts, wooCategories, pricesIncludeTax] = await Promise.all([
       this.woocommerce.products(site),
       this.woocommerce.categories(site),
+      this.woocommerce.pricesIncludeTax(site),
     ]);
     const [shop] = await this.db
       .select({ type: shops.type })
@@ -87,6 +89,8 @@ export class WordPressPreviewService {
         );
       }
     }
+    const mismatch = taxSettingMismatch(shop.type, pricesIncludeTax);
+    if (mismatch) plan.warnings.unshift(mismatch);
     return { ...plan, fetchedAt: new Date().toISOString() };
   }
 }

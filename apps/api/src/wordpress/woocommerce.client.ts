@@ -48,12 +48,47 @@ const WRITE_TIMEOUT_MS = 60_000;
 /** The most items one batch call takes (WooCommerce's default limit). */
 export const WOOCOMMERCE_BATCH_MAX = 100;
 
+/** A picture to set: one already in WordPress's media, or a file to fetch. */
+export type WooImageWrite =
+  { id: number; alt?: string } | { src: string; alt?: string; name?: string };
+
 /** A category's fields to write (only those given change). */
 export type WooCategoryWrite = {
   name?: string;
   slug?: string;
   parent?: number;
   menu_order?: number;
+  image?: WooImageWrite;
+};
+
+/** A product's fields to write (only those given change). */
+export type WooProductWrite = {
+  name?: string;
+  type?: 'simple';
+  status?: 'publish' | 'private';
+  sku?: string;
+  regular_price?: string;
+  description?: string;
+  short_description?: string;
+  manage_stock?: boolean;
+  stock_quantity?: number;
+  categories?: Array<{ id: number }>;
+  images?: WooImageWrite[];
+};
+
+export type WooProductBatch = {
+  create?: WooProductWrite[];
+  update?: Array<WooProductWrite & { id: number }>;
+};
+
+/** One product's answer: its id and its pictures' media ids, in order. */
+export type WooProductBatchItem =
+  { id: number; images: number[] } | { error: string };
+
+/** Options for reading a whole list. */
+export type WooListOptions = {
+  /** How long the whole list may take (default 80 s, for the admin's wait). */
+  deadlineMs?: number;
 };
 
 export type WooCategoryBatch = {
@@ -108,6 +143,89 @@ export class WooCommerceClient {
     batch: WooCategoryBatch,
     { timeoutMs = WRITE_TIMEOUT_MS }: { timeoutMs?: number } = {},
   ): Promise<WooBatchOutcome> {
+    const answer = await this.batch(
+      site,
+      '/wp-json/wc/v3/products/categories/batch',
+      batch,
+      timeoutMs,
+    );
+    return {
+      create: answer('create', batch.create?.length ?? 0, 'category').map(
+        batchItem,
+      ),
+      update: answer('update', batch.update?.length ?? 0, 'category').map(
+        batchItem,
+      ),
+      delete: answer('delete', batch.delete?.length ?? 0, 'category').map(
+        batchItem,
+      ),
+    };
+  }
+
+  /**
+   * Creates and changes products in one call (at most
+   * `WOOCOMMERCE_BATCH_MAX`; pictures given by address are fetched by
+   * WordPress during the call, so keep batches small). Each answers on its
+   * own: its id and pictures' media ids, or WooCommerce's reason. Refused
+   * (403) unless this API may write to the site.
+   */
+  async batchProducts(
+    site: WooCommerceSite,
+    batch: WooProductBatch,
+    { timeoutMs = WRITE_TIMEOUT_MS }: { timeoutMs?: number } = {},
+  ): Promise<Record<'create' | 'update', WooProductBatchItem[]>> {
+    const answer = await this.batch(
+      site,
+      '/wp-json/wc/v3/products/batch',
+      batch,
+      timeoutMs,
+    );
+    const product = (value: unknown): WooProductBatchItem => {
+      const item = batchItem(value);
+      if ('error' in item) return item;
+      const images = (value as { images?: unknown }).images;
+      return {
+        id: item.id,
+        images: Array.isArray(images)
+          ? images.map((image) => integer((image as { id?: unknown })?.id))
+          : [],
+      };
+    };
+    return {
+      create: answer('create', batch.create?.length ?? 0, 'product').map(
+        product,
+      ),
+      update: answer('update', batch.update?.length ?? 0, 'product').map(
+        product,
+      ),
+    };
+  }
+
+  /**
+   * Whether the site's prices are entered with tax (WooCommerce's
+   * "Prices entered with tax" setting), or null when it can't be read.
+   */
+  async pricesIncludeTax(site: WooCommerceSite): Promise<boolean | null> {
+    try {
+      const { body } = await this.request(
+        site,
+        '/wp-json/wc/v3/settings/tax/woocommerce_prices_include_tax',
+        { auth: true },
+      );
+      const value = (body as { value?: unknown } | null)?.value;
+      return value === 'yes' ? true : value === 'no' ? false : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Sends one batch call; its answer lists, checked for their lengths. */
+  private async batch(
+    site: WooCommerceSite,
+    path: string,
+    batch: { create?: unknown[]; update?: unknown[]; delete?: unknown[] },
+    timeoutMs: number,
+  ) {
     if (
       wordpressWriteAccess(site.url, {
         get: (name) => this.config?.get<string>(name),
@@ -124,25 +242,25 @@ export class WooCommerceClient {
     if (size > WOOCOMMERCE_BATCH_MAX) {
       throw new Error(`A batch takes at most ${WOOCOMMERCE_BATCH_MAX} items`);
     }
-    const { body } = await this.request(
-      site,
-      '/wp-json/wc/v3/products/categories/batch',
-      { auth: true, timeoutMs, method: 'POST', body: batch },
-    );
+    const { body } = await this.request(site, path, {
+      auth: true,
+      timeoutMs,
+      method: 'POST',
+      body: batch,
+    });
     const answer = (body ?? {}) as Record<string, unknown>;
-    const outcomes = (key: 'create' | 'update' | 'delete', sent: number) => {
+    return (
+      key: 'create' | 'update' | 'delete',
+      sent: number,
+      what: string,
+    ) => {
       const list = Array.isArray(answer[key]) ? (answer[key] as unknown[]) : [];
       if (list.length !== sent) {
         throw new BadGatewayException(
-          `WooCommerce answered ${list.length} of ${sent} category ${key}s`,
+          `WooCommerce answered ${list.length} of ${sent} ${what} ${key}s`,
         );
       }
-      return list.map(batchItem);
-    };
-    return {
-      create: outcomes('create', batch.create?.length ?? 0),
-      update: outcomes('update', batch.update?.length ?? 0),
-      delete: outcomes('delete', batch.delete?.length ?? 0),
+      return list;
     };
   }
 
@@ -176,14 +294,23 @@ export class WooCommerceClient {
   }
 
   /**
-   * Every product (any status but trashed), with what matching needs, and
+   * Every product (any status but trashed; or only the trashed ones), with what matching needs, and
    * how many WooCommerce said it has (fewer read: changed while reading).
    */
-  async products(site: WooCommerceSite): Promise<WooList<WooProduct>> {
+  async products(
+    site: WooCommerceSite,
+    {
+      trashed = false,
+      ...options
+    }: WooListOptions & { trashed?: boolean } = {},
+  ): Promise<WooList<WooProduct>> {
     const { rows, total } = await this.list(
       site,
-      '/wp-json/wc/v3/products',
+      trashed
+        ? '/wp-json/wc/v3/products?status=trash'
+        : '/wp-json/wc/v3/products',
       'id,sku,name,status,type',
+      options,
     );
     return {
       total,
@@ -198,11 +325,15 @@ export class WooCommerceClient {
   }
 
   /** Every product category, and how many WooCommerce said it has. */
-  async categories(site: WooCommerceSite): Promise<WooList<WooCategory>> {
+  async categories(
+    site: WooCommerceSite,
+    options: WooListOptions = {},
+  ): Promise<WooList<WooCategory>> {
     const { rows, total } = await this.list(
       site,
       '/wp-json/wc/v3/products/categories',
       'id,name,parent,menu_order,slug',
+      options,
     );
     return {
       total,
@@ -225,6 +356,7 @@ export class WooCommerceClient {
     site: WooCommerceSite,
     path: string,
     fields: string,
+    { deadlineMs = LIST_DEADLINE_MS }: WooListOptions = {},
   ): Promise<{
     rows: Array<Record<string, unknown> & { id: number }>;
     total: number;
@@ -236,15 +368,15 @@ export class WooCommerceClient {
       () =>
         stop.abort(
           new BadGatewayException(
-            `Reading ${path} from WooCommerce took over ${LIST_DEADLINE_MS / 1000} seconds (${read} of ${pages} pages read): the site is too slow to preview at once`,
+            `Reading ${path} from WooCommerce took over ${deadlineMs / 1000} seconds (${read} of ${pages} pages read): the site is too slow to read at once`,
           ),
         ),
-      LIST_DEADLINE_MS,
+      deadlineMs,
     );
     const page = async (n: number) => {
       const { body, headers } = await this.request(
         site,
-        `${path}?per_page=${PAGE_SIZE}&page=${n}&orderby=id&order=asc&_fields=${fields}`,
+        `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${n}&orderby=id&order=asc&_fields=${fields}`,
         { auth: true, timeoutMs: LIST_TIMEOUT_MS, signal: stop.signal },
       );
       if (!Array.isArray(body)) {
