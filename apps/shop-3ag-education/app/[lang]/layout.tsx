@@ -1,4 +1,5 @@
 import { CartProvider } from '@ecomshop/storefront/components/cart';
+import { CatalogProvider } from '@ecomshop/storefront/components/catalog';
 import { Message } from '@ecomshop/storefront/components/message';
 import { getCategories, getShop } from '@ecomshop/storefront/lib/api';
 import { categoryTree } from '@ecomshop/storefront/lib/categories';
@@ -44,29 +45,32 @@ async function ShopFrame({
     return <Message title={t.noShopTitle}>{t.noShopText}</Message>;
   }
   const st = shopTexts(lang);
-  const { roots } = categoryTree(await getCategories(shop.id), lang);
+  const categories = await getCategories(shop.id);
+  const { roots } = categoryTree(categories, lang);
   return (
     <CartProvider shopId={shop.id}>
-      <Header
-        shopName={shop.name}
-        contact={CONTACT}
-        categories={roots}
-        language={lang}
-        t={t}
-        st={st}
-      />
-      <div className="flex-1">{children}</div>
-      <Footer shop={shop} contact={CONTACT} language={lang} t={t} st={st} />
-      <BottomNav
-        language={lang}
-        labels={{
-          home: st.home,
-          categories: t.categories,
-          products: t.products,
-          cart: t.cart,
-          menu: t.menu,
-        }}
-      />
+      <CatalogProvider categories={categories} language={lang}>
+        <Header
+          shopName={shop.name}
+          contact={CONTACT}
+          categories={roots}
+          language={lang}
+          t={t}
+          st={st}
+        />
+        <div className="flex-1">{children}</div>
+        <Footer shop={shop} contact={CONTACT} language={lang} t={t} st={st} />
+        <BottomNav
+          language={lang}
+          labels={{
+            home: st.home,
+            categories: t.categories,
+            products: t.products,
+            cart: t.cart,
+            menu: t.menu,
+          }}
+        />
+      </CatalogProvider>
     </CartProvider>
   );
 }

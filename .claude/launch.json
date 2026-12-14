@@ -24,6 +24,20 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["turbo", "run", "dev", "--filter=api", "--ui=stream"],
       "port": 4000
+    },
+    {
+      "name": "shop-3ag-education-built",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "shop-3ag-education",
+        "exec",
+        "next",
+        "start",
+        "--port",
+        "3100"
+      ],
+      "port": 3100
     }
   ]
 }

@@ -1,17 +1,15 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { Breadcrumbs } from '../components/breadcrumbs';
-import { CatalogLayout } from '../components/catalog-layout';
-import { CategoryChips } from '../components/category-cards';
-import { PageSkeleton } from '../components/page-skeleton';
-import { PageTitle } from '../components/page-title';
+import { ListingSkeleton } from '../components/page-skeleton';
 import { first, ProductListing } from '../components/product-listing';
 import { getCategories } from '../lib/api';
 import { categoryTree } from '../lib/categories';
 import { pageContext, pageTitle, type PageContext } from '../lib/page';
 
-// A category, by its path of slugs: /<language>/c/<slugs…>
+// A category, by its path of slugs: /<language>/c/<slugs…>. Its path,
+// title and subcategories come from the CatalogFrame around it (the app's
+// layout for these pages), which has them already; this is its products.
 
 export type CategoryScreenProps = {
   shopKey: string;
@@ -38,54 +36,27 @@ export async function categoryMetadata(
 
 async function Content({ shopKey, params, searchParams }: CategoryScreenProps) {
   const context = await pageContext(shopKey, params);
-  const { t } = context;
   const category = await findCategory(context, (await params).slugs);
   if (!category) notFound();
   const query = await searchParams;
   return (
-    <main>
-      <Breadcrumbs
-        context={context}
-        items={category.trail.map((step) =>
-          step === category
-            ? { name: step.name }
-            : { name: step.name, href: step.href },
-        )}
-      />
-      <CatalogLayout context={context} categoryId={category.id}>
-        <PageTitle>{category.name}</PageTitle>
-        {/* From lg the sidebar's tree lists these. */}
-        {category.children.length > 0 && (
-          <div className="lg:hidden">
-            <CategoryChips
-              categories={category.children}
-              first={{
-                href: category.href,
-                label: t.allIn,
-                current: true,
-              }}
-            />
-          </div>
-        )}
-        <ProductListing
-          context={context}
-          path={category.href}
-          category={category.id}
-          params={{
-            page: first(query.page),
-            sort: first(query.sort),
-            stock: first(query.stock),
-          }}
-          empty={t.noProductsInCategory}
-        />
-      </CatalogLayout>
-    </main>
+    <ProductListing
+      context={context}
+      path={category.href}
+      category={category.id}
+      params={{
+        page: first(query.page),
+        sort: first(query.sort),
+        stock: first(query.stock),
+      }}
+      empty={context.t.noProductsInCategory}
+    />
   );
 }
 
 export function CategoryScreen(props: CategoryScreenProps) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<ListingSkeleton />}>
       <Content {...props} />
     </Suspense>
   );

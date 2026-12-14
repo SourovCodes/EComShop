@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cartCount, parseCart, withAdded, withQuantity } from './cart-store';
+import type { StorefrontCart } from '@ecomshop/shared';
+import {
+  cartCount,
+  estimateCart,
+  parseCart,
+  withAdded,
+  withQuantity,
+} from './cart-store';
 
 describe('parseCart', () => {
   it('reads a stored cart and leaves out what is odd in it', () => {
@@ -50,5 +57,65 @@ describe('changing a cart', () => {
 
   it('counts the pieces', () => {
     expect(cartCount([...items, { sku: 'B', quantity: 3 }])).toBe(5);
+  });
+});
+
+describe('estimateCart', () => {
+  const line = (sku: string, price: number | null, quantity: number) =>
+    ({
+      product: { sku, price },
+      quantity,
+      minQuantity: null,
+      quantityStep: null,
+      total: price === null ? null : price * quantity,
+      problem: price === null ? 'noPrice' : null,
+    }) as unknown as StorefrontCart['lines'][number];
+  const priced: StorefrontCart = {
+    lines: [line('A-1', 700, 2), line('B-2', 350, 1)],
+    removed: [],
+    subtotal: 1750,
+    shipping: 900,
+    total: 2650,
+    orderable: true,
+  };
+  const rule = { shippingFee: 900, freeShippingFrom: 5000 };
+
+  it('does the sums again for the browser’s quantities', () => {
+    const cart = estimateCart(
+      priced,
+      [
+        { sku: 'a-1', quantity: 3 },
+        { sku: 'B-2', quantity: 1 },
+      ],
+      rule,
+    );
+    expect(cart.lines.map((each) => each.total)).toEqual([2100, 350]);
+    expect(cart).toMatchObject({ subtotal: 2450, shipping: 900, total: 3350 });
+  });
+
+  it('sends free from the shop’s amount, and nothing for an empty cart', () => {
+    expect(
+      estimateCart(priced, [{ sku: 'A-1', quantity: 8 }], rule),
+    ).toMatchObject({ subtotal: 5600, shipping: 0, total: 5600 });
+    expect(estimateCart(priced, [], rule)).toMatchObject({
+      lines: [],
+      shipping: 0,
+      total: 0,
+      orderable: false,
+    });
+  });
+
+  it('leaves out what the last answer didn’t have, and lines with a problem from the sum', () => {
+    const cart = estimateCart(
+      { ...priced, lines: [line('A-1', 700, 1), line('C-3', null, 1)] },
+      [
+        { sku: 'A-1', quantity: 1 },
+        { sku: 'C-3', quantity: 4 },
+        { sku: 'NEW', quantity: 1 },
+      ],
+      rule,
+    );
+    expect(cart.lines).toHaveLength(2);
+    expect(cart).toMatchObject({ subtotal: 700, orderable: false });
   });
 });

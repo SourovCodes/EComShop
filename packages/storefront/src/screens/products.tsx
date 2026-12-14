@@ -1,20 +1,15 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { Breadcrumbs } from '../components/breadcrumbs';
-import { CatalogLayout } from '../components/catalog-layout';
-import { CategoryChips } from '../components/category-cards';
-import { PageSkeleton } from '../components/page-skeleton';
-import { PageTitle } from '../components/page-title';
+import { ListingSkeleton } from '../components/page-skeleton';
 import { first, ProductListing } from '../components/product-listing';
-import { getCategories } from '../lib/api';
-import { categoryTree } from '../lib/categories';
 import { pageContext, pageTitle } from '../lib/page';
 
 // Every product of the shop: /<language>/products. A shop's app shows it
-// from its own app/[lang]/products/page.tsx, passing its shop's key.
+// from its own page, passing its shop's key, inside the CatalogFrame (the
+// app's layout for these pages), which has the title and the categories.
 
 export type ScreenProps = {
-  /** The shop the app is for (its key in SHOPS, shared). */
+  /** The shop the app is for, by its short name. */
   shopKey: string;
   params: Promise<{ lang: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -29,37 +24,25 @@ export function productsMetadata(
 
 async function Content({ shopKey, params, searchParams }: ScreenProps) {
   const context = await pageContext(shopKey, params);
-  const { shop, language, t } = context;
   const query = await searchParams;
-  const { roots } = categoryTree(await getCategories(shop.id), language);
   return (
-    <main>
-      <Breadcrumbs context={context} items={[{ name: t.allProducts }]} />
-      <CatalogLayout context={context}>
-        <PageTitle>{t.allProducts}</PageTitle>
-        <div className="lg:hidden">
-          <CategoryChips categories={roots} />
-        </div>
-        <ProductListing
-          context={context}
-          path={`/${language}/products`}
-          params={{
-            page: first(query.page),
-            sort: first(query.sort),
-            stock: first(query.stock),
-          }}
-          empty={t.noProductsInShop}
-        />
-      </CatalogLayout>
-    </main>
+    <ProductListing
+      context={context}
+      path={`/${context.language}/products`}
+      params={{
+        page: first(query.page),
+        sort: first(query.sort),
+        stock: first(query.stock),
+      }}
+      empty={context.t.noProductsInShop}
+    />
   );
 }
 
-// The page reads its address and the catalog, known only per request: the
-// placeholder shows until that has loaded.
+// The list is known only per request: cards hold its place until then.
 export function ProductsScreen(props: ScreenProps) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<ListingSkeleton />}>
       <Content {...props} />
     </Suspense>
   );

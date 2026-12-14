@@ -182,7 +182,7 @@ async function Content({
 
 export function ProductScreen(props: ProductScreenProps) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton shape="product" />}>
       <Content {...props} />
     </Suspense>
   );

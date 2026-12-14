@@ -12,6 +12,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -21,12 +22,16 @@ import { priceCart } from '../lib/cart-actions';
 import {
   cartCount,
   emptyCart,
+  estimateCart,
   readCart,
+  readPriced,
   subscribeCart,
   withAdded,
   withQuantity,
   writeCart,
+  writePriced,
   type CartItem,
+  type ShippingRule,
 } from '../lib/cart-store';
 import { formatPrice } from '../lib/format';
 import type { Language } from '../lib/i18n';
@@ -49,8 +54,19 @@ export function CartProvider({
   return <ShopContext value={shopId}>{children}</ShopContext>;
 }
 
-/** The cart's items (empty until the browser has read them) and its shop. */
-export function useCart(): { shopId: string; items: CartItem[] } {
+const yes = () => true;
+const no = () => false;
+
+/**
+ * The cart's items and its shop. `loaded` is false on the server and
+ * until the browser has taken the page over: the items are empty then,
+ * whatever is in the cart.
+ */
+export function useCart(): {
+  shopId: string;
+  items: CartItem[];
+  loaded: boolean;
+} {
   const shopId = useContext(ShopContext);
   if (!shopId) throw new Error('The cart needs a CartProvider around it');
   const items = useSyncExternalStore(
@@ -58,7 +74,8 @@ export function useCart(): { shopId: string; items: CartItem[] } {
     () => readCart(shopId),
     emptyCart,
   );
-  return { shopId, items };
+  const loaded = useSyncExternalStore(subscribeCart, yes, no);
+  return { shopId, items, loaded };
 }
 
 /** How many pieces are in the cart, as a small badge; nothing when empty. */
@@ -277,21 +294,24 @@ function sameItems(a: CartItem[], b: CartItem[]) {
 
 /**
  * The cart's page: its lines with quantities to change, shipping and the
- * total, priced by the API each time the list changes. `children` is the
+ * total. A change shows at once, worked out here from the API's last
+ * answer (estimateCart), and the API is asked again a moment later; its
+ * answer is what counts. A visit starts from the last answer kept in the
+ * browser, so the cart is there without a wait. `children` is the
  * shop's way on from here (to the checkout), shown under the total when
  * the cart can be ordered.
  */
 export function CartView({
   language,
   productsHref,
-  freeShippingFrom,
+  shipping: rule,
   labels,
   children,
 }: {
   language: Language;
   productsHref: string;
-  /** The shop's amount for free shipping (rappen), if it has one. */
-  freeShippingFrom: number | null;
+  /** The shop's shipping fee and its amount for free shipping. */
+  shipping: ShippingRule;
   labels: CartLabels;
   children?: ReactNode;
 }) {
@@ -305,6 +325,7 @@ export function CartView({
 
   useEffect(() => {
     const id = ++request.current;
+    const known = cart ?? (items.length ? readPriced(shopId) : null);
     // A moment's wait, so quick taps on plus ask once.
     const timer = setTimeout(
       () => {
@@ -320,6 +341,7 @@ export function CartView({
           }
           setFailed(false);
           setCart(priced);
+          writePriced(shopId, priced);
           if (!priced) return;
           if (priced.removed.length) {
             setRemoved((before) => [
@@ -335,13 +357,39 @@ export function CartView({
           if (!sameItems(kept, items)) writeCart(shopId, kept);
         })();
       },
-      cart ? 250 : 0,
+      // Not for a product the last answer doesn't have: it shows only
+      // once the API has answered.
+      known &&
+        items.every((item) =>
+          known.lines.some(
+            (line) => line.product.sku.toLowerCase() === item.sku.toLowerCase(),
+          ),
+        )
+        ? 400
+        : 0,
     );
     return () => clearTimeout(timer);
     // `cart` only picks the wait: asking again when it changes would loop.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [shopId, items, attempt]);
 
+  // What is shown: the last answer (this visit's, else the one kept in the
+  // browser) with the browser's quantities. The items are empty while the
+  // page is put together from the server's HTML, so that matches it.
+  const { shippingFee } = rule;
+  const freeShippingFrom = shippingFee === null ? null : rule.freeShippingFrom;
+  const hasItems = items.length > 0;
+  const last = useMemo(
+    () => cart ?? (hasItems ? readPriced(shopId) : null),
+    [cart, hasItems, shopId],
+  );
+  const shown = useMemo(
+    () =>
+      last
+        ? estimateCart(last, items, { shippingFee, freeShippingFrom })
+        : null,
+    [last, items, shippingFee, freeShippingFrom],
+  );
   const price = (rappen: number) => formatPrice(rappen, language);
   const box = 'rounded-card border-line border-2 bg-white';
   const note = (
@@ -354,14 +402,14 @@ export function CartView({
     </>
   );
 
-  if (!ready && !cart) {
+  if (!ready && !last) {
     return (
       <p aria-busy className="text-muted py-16 text-center">
         {labels.loading}
       </p>
     );
   }
-  if (failed && !cart) {
+  if (failed && !last) {
     return (
       <div className="bg-surface rounded-card px-6 py-12 text-center">
         <p className="text-heading font-semibold">{labels.error}</p>
@@ -375,7 +423,7 @@ export function CartView({
       </div>
     );
   }
-  if (!cart || cart.lines.length === 0) {
+  if (!shown || shown.lines.length === 0) {
     return (
       <>
         {note}
@@ -396,8 +444,8 @@ export function CartView({
   }
 
   const missing =
-    freeShippingFrom !== null && cart.subtotal < freeShippingFrom
-      ? freeShippingFrom - cart.subtotal
+    freeShippingFrom !== null && shown.subtotal < freeShippingFrom
+      ? freeShippingFrom - shown.subtotal
       : 0;
   const setQuantity = (line: StorefrontCartLine, quantity: number) =>
     writeCart(
@@ -409,7 +457,7 @@ export function CartView({
       <div>
         {note}
         <ul className="space-y-3">
-          {cart.lines.map((line) => {
+          {shown.lines.map((line) => {
             const { product } = line;
             const href = `/${language}/p/${product.sku}`;
             return (
@@ -502,7 +550,7 @@ export function CartView({
       <aside
         className={`${box} mt-6 p-5 lg:sticky lg:top-[calc(var(--header-height,7rem)+1rem)] lg:mt-0`}
       >
-        {freeShippingFrom !== null && cart.subtotal > 0 && (
+        {freeShippingFrom !== null && shown.subtotal > 0 && (
           <p className="bg-surface text-heading mb-4 rounded-2xl px-4 py-3 text-sm font-semibold">
             {missing > 0
               ? labels.freeShippingMissing.replace('{amount}', price(missing))
@@ -513,26 +561,26 @@ export function CartView({
           <div className="flex justify-between gap-4">
             <dt>{labels.subtotal}</dt>
             <dd className="text-heading font-semibold tabular-nums">
-              {price(cart.subtotal)}
+              {price(shown.subtotal)}
             </dd>
           </div>
           <div className="flex justify-between gap-4">
             <dt>{labels.shipping}</dt>
             <dd className="text-heading font-semibold tabular-nums">
-              {cart.shipping > 0 ? price(cart.shipping) : labels.shippingFree}
+              {shown.shipping > 0 ? price(shown.shipping) : labels.shippingFree}
             </dd>
           </div>
           <div className="border-line flex items-baseline justify-between gap-4 border-t-2 pt-3">
             <dt className="text-heading font-bold">{labels.total}</dt>
             <dd className="text-right">
               <span className="font-heading text-heading text-2xl font-semibold tabular-nums">
-                {price(cart.total)}
+                {price(shown.total)}
               </span>
               <span className="text-muted block text-xs">{labels.vat}</span>
             </dd>
           </div>
         </dl>
-        {cart.orderable ? (
+        {shown.orderable ? (
           children && <div className="mt-5">{children}</div>
         ) : (
           <p className="text-primary mt-4 text-sm font-bold">

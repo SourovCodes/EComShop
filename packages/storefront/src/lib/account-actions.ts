@@ -232,7 +232,8 @@ async function change(
   if (!valid(place)) return { error: 'errorGeneral' };
   const answer = await accountApi(place.shopId, path, { method, body });
   if (!answer.ok) return failure(answer.status, conflict);
-  revalidatePath(`/${place.language}/account`);
+  // Every page of the account, and the frame around them.
+  revalidatePath(`/${place.language}/account`, 'layout');
   return { ok: true };
 }
 

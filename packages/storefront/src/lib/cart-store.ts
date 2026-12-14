@@ -1,12 +1,15 @@
 import {
   CART_LINES_MAX,
   CART_QUANTITY_MAX,
+  shippingCost,
   type CartInputData,
+  type StorefrontCart,
 } from '@ecomshop/shared';
 
 // The visitor's cart: SKUs and quantities in the browser's localStorage,
 // one per shop. Prices and names are asked from the API when shown
-// (priceCart), so nothing here can go stale but the list itself.
+// (priceCart); its last answer is kept beside the list, only to have
+// something to show at once while the API is asked again.
 
 export type CartItem = CartInputData['items'][number];
 
@@ -128,4 +131,76 @@ export function withQuantity(
 /** How many pieces are in the cart. */
 export function cartCount(items: CartItem[]): number {
   return items.reduce((sum, item) => sum + item.quantity, 0);
+}
+
+/** What the shop charges for sending an order (from its public answer). */
+export type ShippingRule = {
+  shippingFee: number | null;
+  freeShippingFrom: number | null;
+};
+
+/**
+ * The cart as it will most likely be after a change in the browser, worked
+ * out from the API's last answer: the same products with the browser's
+ * quantities, and the sums done again. Shown at once, until the API has
+ * answered for the new list (it alone decides). A product the last answer
+ * didn't have is left out until then.
+ */
+export function estimateCart(
+  priced: StorefrontCart,
+  items: CartItem[],
+  rule: ShippingRule,
+): StorefrontCart {
+  const lines = items.flatMap((item) => {
+    const line = priced.lines.find((each) =>
+      sameSku(each.product.sku, item.sku),
+    );
+    if (!line) return [];
+    const price = line.product.price;
+    return [
+      {
+        ...line,
+        quantity: item.quantity,
+        total: price === null ? null : price * item.quantity,
+      },
+    ];
+  });
+  const subtotal = lines.reduce(
+    (sum, line) => sum + (line.problem ? 0 : (line.total ?? 0)),
+    0,
+  );
+  const shipping = subtotal > 0 ? shippingCost(rule, subtotal) : 0;
+  return {
+    lines,
+    removed: priced.removed,
+    subtotal,
+    shipping,
+    total: subtotal + shipping,
+    orderable: lines.length > 0 && lines.every((line) => !line.problem),
+  };
+}
+
+const pricedKey = (shopId: string) => `cart-priced:${shopId}`;
+
+/** The API's last answer for this shop's cart, kept to show at once. */
+export function readPriced(shopId: string): StorefrontCart | null {
+  try {
+    const text = window.localStorage.getItem(pricedKey(shopId));
+    const cart = text ? (JSON.parse(text) as StorefrontCart) : null;
+    return cart && Array.isArray(cart.lines) ? cart : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writePriced(shopId: string, cart: StorefrontCart | null) {
+  try {
+    if (cart) {
+      window.localStorage.setItem(pricedKey(shopId), JSON.stringify(cart));
+    } else {
+      window.localStorage.removeItem(pricedKey(shopId));
+    }
+  } catch {
+    // Not kept: the next visit asks first.
+  }
 }

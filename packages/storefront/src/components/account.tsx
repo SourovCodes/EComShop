@@ -5,6 +5,7 @@ import {
   CUSTOMER_PASSWORD_MIN,
   ORGANIZATION_PERMISSIONS,
   ROLE_PERMISSIONS,
+  memberPermissions,
   type Address,
   type InvitationPreview,
   type OrganizationInvitation,
@@ -798,6 +799,14 @@ export function Locations({
   );
 }
 
+/** What can be switched for a member, in plain words; the rest is the admins'. */
+const MEMBER_RIGHTS = [
+  'placeOrders',
+  'viewOrganizationOrders',
+  'inviteMembers',
+  'manageLocations',
+] as const satisfies readonly (typeof ORGANIZATION_PERMISSIONS)[number][];
+
 function MemberForm({
   place,
   a,
@@ -805,6 +814,13 @@ function MemberForm({
   locations,
 }: Base & { member: OrganizationMember; locations: OrganizationLocation[] }) {
   const [role, setRole] = useState(member.role);
+  // As a member: what they may do (an admin may do everything).
+  const [rights, setRights] = useState(() =>
+    memberPermissions(
+      'member',
+      member.role === 'member' ? member.overrides : {},
+    ),
+  );
   const [all, setAll] = useState(member.locationIds === null);
   return (
     <ActionForm
@@ -838,35 +854,49 @@ function MemberForm({
         />
         {a.memberActive}
       </label>
-      <fieldset className="space-y-2">
-        <legend className="text-heading mb-1 text-sm font-bold">
-          {a.memberPermissions}
-        </legend>
-        {ORGANIZATION_PERMISSIONS.map((permission) => {
-          const own = member.overrides[permission];
-          const byRole = ROLE_PERMISSIONS[role].includes(permission);
-          return (
+      {role === 'admin' ? (
+        <p className="text-muted text-sm">{a.memberAdminHint}</p>
+      ) : (
+        <fieldset className="space-y-2">
+          <legend className="text-heading mb-1 text-sm font-bold">
+            {a.memberMay}
+          </legend>
+          {MEMBER_RIGHTS.map((permission) => (
             <label
               key={permission}
-              className="flex items-center justify-between gap-3 text-sm"
+              className="flex items-center gap-2.5 text-sm"
             >
-              <span>{a[permission]}</span>
-              <select
-                name={`permission-${permission}`}
-                defaultValue={own === undefined ? '' : own ? 'yes' : 'no'}
-                className="border-line rounded-control h-10 border-2 bg-white px-2"
-              >
-                <option value="">
-                  {a.permissionDefault} (
-                  {byRole ? a.permissionYes : a.permissionNo})
-                </option>
-                <option value="yes">{a.permissionYes}</option>
-                <option value="no">{a.permissionNo}</option>
-              </select>
+              <input
+                type="checkbox"
+                checked={rights.includes(permission)}
+                onChange={(event) =>
+                  setRights((before) =>
+                    event.target.checked
+                      ? [...before, permission]
+                      : before.filter((each) => each !== permission),
+                  )
+                }
+                className="accent-primary size-5"
+              />
+              {a[permission]}
             </label>
+          ))}
+        </fieldset>
+      )}
+      {/* What the action reads: only a member's differences from the role. */}
+      {role === 'member' &&
+        ORGANIZATION_PERMISSIONS.map((permission) => {
+          const wanted = rights.includes(permission);
+          const byRole = ROLE_PERMISSIONS.member.includes(permission);
+          return wanted === byRole ? null : (
+            <input
+              key={permission}
+              type="hidden"
+              name={`permission-${permission}`}
+              value={wanted ? 'yes' : 'no'}
+            />
           );
         })}
-      </fieldset>
       <fieldset className="space-y-2">
         <legend className="text-heading mb-1 text-sm font-bold">
           {a.memberLocations}

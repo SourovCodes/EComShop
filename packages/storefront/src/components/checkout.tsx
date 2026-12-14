@@ -2,13 +2,15 @@
 
 import {
   ORDER_REFERENCE_MAX,
+  type Address,
   type OrganizationLocation,
   type StorefrontCart,
 } from '@ecomshop/shared';
+import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { priceCart } from '../lib/cart-actions';
-import { writeCart } from '../lib/cart-store';
+import { readPriced, writeCart, writePriced } from '../lib/cart-store';
 import { formatPrice } from '../lib/format';
 import type { AccountTexts, Language } from '../lib/i18n';
 import { placeOrder, type PlaceOrderError } from '../lib/order-actions';
@@ -27,16 +29,19 @@ export function CheckoutView({
   language,
   a,
   locations,
+  billing,
   pricesIncludeVat,
 }: {
   language: Language;
   a: AccountTexts;
   /** The delivery addresses this member may use, the default first. */
   locations: OrganizationLocation[];
+  /** Where the invoice goes: the organization's billing address. */
+  billing: Address & { email: string };
   pricesIncludeVat: boolean;
 }) {
-  const { shopId, items } = useCart();
-  const [cart, setCart] = useState<StorefrontCart | null | 'failed'>(null);
+  const { shopId, items, loaded } = useCart();
+  const [fresh, setCart] = useState<StorefrontCart | null | 'failed'>(null);
   const [locationId, setLocationId] = useState(
     (locations.find((each) => each.isDefault) ?? locations[0])?.id ?? '',
   );
@@ -50,19 +55,30 @@ export function CheckoutView({
     if (items.length === 0) return;
     let current = true;
     void priceCart(shopId, { items }).then((priced) => {
-      if (current) setCart(priced ?? 'failed');
+      if (!current) return;
+      setCart(priced ?? 'failed');
+      if (priced) writePriced(shopId, priced);
     });
     return () => {
       current = false;
     };
   }, [shopId, items, round]);
 
+  // Until the API has answered, the cart as it was last shown (the cart
+  // page's answer, kept in the browser): to look at, not yet to order.
+  const hasItems = items.length > 0;
+  const kept = useMemo(
+    () => (hasItems ? readPriced(shopId) : null),
+    [hasItems, shopId],
+  );
+  const cart = fresh ?? kept;
   const cartHref = `/${language}/cart`;
+  if (!loaded) return <p className="text-muted">{a.loading}</p>;
   if (items.length === 0) {
     return (
       <div className="space-y-4">
         <p className="text-body">{a.checkoutEmpty}</p>
-        <Link href={`/${language}/products`} className={linkClass}>
+        <Link href={cartHref} className={linkClass}>
           {a.checkoutToCart}
         </Link>
       </div>
@@ -98,12 +114,13 @@ export function CheckoutView({
   }
 
   function order() {
-    if (cart === null || cart === 'failed') return;
+    if (fresh === null || fresh === 'failed') return;
+    const { total } = fresh;
     setError(undefined);
     start(async () => {
       const answer = await placeOrder(
         { shopId, language },
-        { items, locationId, reference, total: cart.total },
+        { items, locationId, reference, total },
       );
       if ('paymentUrl' in answer) {
         window.location.assign(answer.paymentUrl);
@@ -162,6 +179,15 @@ export function CheckoutView({
             {a.checkoutReferenceHint}
           </span>
         </label>
+        <section>
+          <h2 className="font-heading text-heading mb-3 text-xl font-semibold">
+            {a.checkoutBilling}
+          </h2>
+          <div className="border-line rounded-card border-2 bg-white p-4">
+            <AddressLines address={billing} />
+            <p className="text-body text-sm break-all">{billing.email}</p>
+          </div>
+        </section>
       </div>
 
       <section className="border-line rounded-card space-y-4 border-2 bg-white p-5">
@@ -170,11 +196,26 @@ export function CheckoutView({
         </h2>
         <ul className="divide-line divide-y-2 text-sm">
           {cart.lines.map((line) => (
-            <li key={line.product.sku} className="flex gap-3 py-2.5">
-              <span className="text-heading w-9 shrink-0 font-bold tabular-nums">
-                {line.quantity} ×
+            <li
+              key={line.product.sku}
+              className="flex items-center gap-3 py-2.5"
+            >
+              <span className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-white">
+                {line.product.thumbnailUrl && (
+                  <Image
+                    src={line.product.thumbnailUrl}
+                    alt=""
+                    fill
+                    unoptimized
+                    sizes="48px"
+                    className="object-contain"
+                  />
+                )}
               </span>
               <span className="text-body min-w-0 flex-1">
+                <span className="text-heading font-bold tabular-nums">
+                  {line.quantity} ×
+                </span>{' '}
                 {line.product.name}
               </span>
               <span className="text-heading font-bold tabular-nums">
@@ -213,7 +254,7 @@ export function CheckoutView({
         {error && <AccountNotice tone="error">{a[error]}</AccountNotice>}
         <button
           type="button"
-          disabled={pending}
+          disabled={pending || fresh === null}
           onClick={order}
           className={primaryButton}
         >

@@ -32,9 +32,10 @@ async function Content({ shopKey, params, next }: Props) {
       <CartView
         language={language}
         productsHref={`/${language}/products`}
-        freeShippingFrom={
-          shop.shippingFee === null ? null : shop.freeShippingFrom
-        }
+        shipping={{
+          shippingFee: shop.shippingFee,
+          freeShippingFrom: shop.freeShippingFrom,
+        }}
         labels={{
           quantity: t.quantity,
           decrease: t.decrease,
@@ -67,7 +68,7 @@ async function Content({ shopKey, params, next }: Props) {
 
 export function CartScreen(props: Props) {
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton shape="boxes" />}>
       <Content {...props} />
     </Suspense>
   );

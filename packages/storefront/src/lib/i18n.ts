@@ -223,10 +223,6 @@ const de = {
     memberActive: 'Aktiv (kann sich anmelden und bestellen)',
     memberInactive: 'Deaktiviert',
     memberRole: 'Rolle',
-    memberPermissions: 'Rechte',
-    permissionDefault: 'Wie die Rolle',
-    permissionYes: 'Erlaubt',
-    permissionNo: 'Nicht erlaubt',
     manageOrganization: 'Organisation bearbeiten',
     manageBilling: 'Rechnungsadresse bearbeiten',
     manageLocations: 'Lieferadressen verwalten',
@@ -252,6 +248,17 @@ const de = {
     inviteResend: 'Erneut senden',
     inviteRevoke: 'Zurückziehen',
 
+    navOverview: 'Übersicht',
+    navTeam: 'Team',
+    /** `{name}` is replaced. */
+    hello: 'Hallo {name}',
+    recentOrders: 'Letzte Bestellungen',
+    allOrders: 'Alle Bestellungen',
+    memberMay: 'Darf',
+    memberAdminHint:
+      'Verwaltung: darf alles, auch Mitglieder, Adressen und die Organisation verwalten.',
+    checkoutStepCheck: 'Prüfen',
+    checkoutStepPay: 'Bezahlen',
     checkout: 'Zur Kasse',
     checkoutTitle: 'Bestellung abschliessen',
     checkoutSignIn: 'Zum Bestellen melden Sie sich bitte an.',
@@ -294,7 +301,6 @@ const de = {
     statusOrderPaid: 'Bezahlt, in Bearbeitung',
     statusOrderShipped: 'Versendet',
     statusOrderCancelled: 'Storniert',
-    backToAccount: 'Zurück zum Konto',
 
     cartSignIn: 'Zum Bestellen bitte anmelden.',
 

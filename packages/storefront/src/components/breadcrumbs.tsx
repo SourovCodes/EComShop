@@ -26,7 +26,7 @@ export function Breadcrumbs({
   context: { language, t },
   items,
 }: {
-  context: PageContext;
+  context: Pick<PageContext, 'language' | 't'>;
   items: { name: string; href?: string }[];
 }) {
   const start = { name: t.start, href: `/${language}` };
