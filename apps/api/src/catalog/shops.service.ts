@@ -189,7 +189,5 @@ function toShop(row: ShopRow): Shop {
     domain: row.domain,
     kontorShopId: row.kontorShopId,
     paymentMethods: row.paymentMethods,
-    headerVariant: row.headerVariant,
-    footerVariant: row.footerVariant,
   };
 }

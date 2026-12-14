@@ -53,8 +53,6 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     domain: null,
     kontorShopId,
     paymentMethods: ['invoice'],
-    headerVariant: 'default',
-    footerVariant: 'default',
   });
 
   beforeAll(async () => {

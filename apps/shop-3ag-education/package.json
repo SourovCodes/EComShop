@@ -1,5 +1,5 @@
 {
-  "name": "storefront",
+  "name": "shop-3ag-education",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -13,7 +13,8 @@
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@ecomshop/shared": "workspace:*"
+    "@ecomshop/shared": "workspace:*",
+    "@ecomshop/storefront": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

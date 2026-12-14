@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // Monorepo: trace dependencies from the repo root so workspace packages are included.
   outputFileTracingRoot: path.join(import.meta.dirname, '../../'),
+  // The code every shop's storefront shares, used from its source.
+  transpilePackages: ['@ecomshop/storefront'],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

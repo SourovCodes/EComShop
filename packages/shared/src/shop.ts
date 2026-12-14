@@ -66,9 +66,6 @@ export const shopInputSchema = z.object({
     .array(paymentMethodSchema)
     .min(1, 'Pick at least one payment method')
     .refine(isUnique, 'Each payment method only once'),
-  /** Which coded header/footer design the storefront uses for this shop. */
-  headerVariant: z.string().trim().min(1).max(50).default('default'),
-  footerVariant: z.string().trim().min(1).max(50).default('default'),
 });
 export type ShopInput = z.input<typeof shopInputSchema>;
 /** A shop input after validation (defaults filled in, domain normalised). */

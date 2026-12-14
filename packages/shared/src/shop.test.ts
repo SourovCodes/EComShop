@@ -11,12 +11,14 @@ const valid = {
 };
 
 describe('shopInputSchema', () => {
-  it('accepts a valid shop and fills in default header and footer', () => {
-    expect(shopInputSchema.parse(valid)).toEqual({
-      ...valid,
-      headerVariant: 'default',
-      footerVariant: 'default',
-    });
+  it('accepts a valid shop', () => {
+    expect(shopInputSchema.parse(valid)).toEqual(valid);
+  });
+
+  it('leaves out what it does not know (an older admin still sends header and footer)', () => {
+    expect(
+      shopInputSchema.parse({ ...valid, headerVariant: 'default' }),
+    ).toEqual(valid);
   });
 
   it.each(['', '   ', null])('takes %j as no domain', (domain) => {

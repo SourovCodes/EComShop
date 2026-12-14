@@ -1,17 +1,18 @@
 # EComShop
 
-pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages; the storefront has no business logic yet.
+pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages. Each shop gets its own storefront app (`apps/shop-<name>`), built from a shared package; the first, 3ag Education, is only a placeholder page so far.
 
 ## Layout
 
-| Path                         | What                                                                                                                                         | Dev port |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `apps/api`                   | NestJS 12 API (ESM, Vitest)                                                                                                                  | 4000     |
-| `apps/storefront`            | Next.js 16 (App Router, Tailwind v4)                                                                                                         | 3000     |
-| `apps/admin`                 | Vite + React SPA, TanStack Router (file-based, `src/routes`), Tailwind v4, shadcn/ui on Base UI                                              | 5173     |
-| `packages/shared`            | `@ecomshop/shared`: Zod schemas, types and constants shared by all apps (money in integer rappen); Vitest tests; built to `dist/` with `tsc` | –        |
-| `packages/typescript-config` | `@ecomshop/typescript-config`: `base`, `nestjs`, `nextjs`, `vite-react`, `library`                                                           | –        |
-| `packages/oxlint-config`     | `@ecomshop/oxlint-config`: `base`, `node`, `react`, `next`                                                                                   | –        |
+| Path                         | What                                                                                                                                             | Dev port |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| `apps/api`                   | NestJS 12 API (ESM, Vitest)                                                                                                                      | 4000     |
+| `apps/shop-3ag-education`    | The 3ag Education shop's storefront: Next.js 16 (App Router, Tailwind v4). One app per shop: its header, footer, start page and theme            | 3000     |
+| `apps/admin`                 | Vite + React SPA, TanStack Router (file-based, `src/routes`), Tailwind v4, shadcn/ui on Base UI                                                  | 5173     |
+| `packages/shared`            | `@ecomshop/shared`: Zod schemas, types and constants shared by all apps (money in integer rappen); Vitest tests; built to `dist/` with `tsc`     | –        |
+| `packages/storefront`        | `@ecomshop/storefront`: what every shop's storefront shares (components, later the API client and catalog pages), used from its source, no build | –        |
+| `packages/typescript-config` | `@ecomshop/typescript-config`: `base`, `nestjs`, `nextjs`, `vite-react`, `library`                                                               | –        |
+| `packages/oxlint-config`     | `@ecomshop/oxlint-config`: `base`, `node`, `react`, `next`                                                                                       | –        |
 
 Each app has its own `AGENTS.md` with framework-specific notes; read it before working in that app.
 
@@ -28,7 +29,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 - Turbo runs in strict env mode: a task only sees env vars declared in `turbo.json` (`env` / `passThroughEnv`). Declare new ones there (e.g. `DATABASE_URL`).
 - Linting is oxlint everywhere; app `.oxlintrc.json` files extend `@ecomshop/oxlint-config`.
 - App tsconfigs extend `@ecomshop/typescript-config`.
-- Each app keeps the TypeScript version its CLI picked (api ^6, storefront ^5, admin ~7).
+- Each app keeps the TypeScript version its CLI picked (api ^6, the shop apps and `packages/storefront` ^5, admin ~7).
 - `apps/admin/src/routeTree.gen.ts` is generated by `tsr generate` / the Vite plugin; don't edit it.
 
 ## CI and repo rules
@@ -39,7 +40,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 
 ## Deployment (FlyWP Docker Compose App)
 
-- `docker-compose.yml` at the root is the production stack; FlyWP builds it from GitHub using the root `Dockerfile` targets `api`, `storefront`, `admin`.
+- `docker-compose.yml` at the root is the production stack; FlyWP builds it from GitHub using the root `Dockerfile` targets `api`, `storefront` (the 3ag Education app; the name FlyWP's service and domain are set up for), `admin`.
 - Domains route to internal ports: api → `api:4000`, storefront → `storefront:3000`, admin → `admin:8080` (nginx serving the static build, and forwarding `/api/*` to `api:4000` so admin sign-in cookies stay on the admin's origin, waiting up to 120 s for an answer; Cloudflare cuts at 100 s). No host ports are published.
 - Uploaded files (product images) live in Cloudflare R2, bucket `ecomshop-media` (EU jurisdiction), served at `ecomshop-media.sourov.me` (a custom domain on the bucket). The API needs `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` from FlyWP's Environment page (compose refuses to start without them; locally too, so a local `docker compose up` needs them in `.env`). The admin's nginx accepts request bodies up to 21 MB for uploads.
 - `db` is PostgreSQL 18 (no domain, internal only), with data in the `pgdata` volume. `POSTGRES_PASSWORD` must be set on FlyWP's Environment page or the deploy fails; the API gets it as `PGPASSWORD`, apart from `DATABASE_URL`. Postgres only applies it when the volume is first created, so changing it later also needs `ALTER USER` in the db container. The first admin is created on start from `ADMIN_EMAIL` and `ADMIN_PASSWORD` when no admin exists. The API container runs pending migrations (`dist/db/migrate.js`, from `apps/api/drizzle`) before it starts.

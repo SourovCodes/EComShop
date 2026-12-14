@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+@import '../../../packages/storefront/src/styles/base.css';
+
+/* The shared pages and components are styled with Tailwind classes too. */
+@source '../../../packages/storefront/src';
+
+/*
+ * 3ag Education's look. The shared components take their colours, fonts
+ * and corners from these names (packages/storefront/src/styles/base.css
+ * lists them all); the real design comes with the shop's pages.
+ */
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono);
+}

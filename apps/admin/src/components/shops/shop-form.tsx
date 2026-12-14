@@ -43,11 +43,7 @@ import {
 import { KontorShopPicker } from '@/components/shops/kontor-shop-picker';
 import { lastShopListSearch } from '@/components/shops/shop-list';
 import { saveShop } from '@/lib/catalog';
-import {
-  LAYOUT_VARIANTS,
-  PAYMENT_METHOD_LABELS,
-  SHOP_TYPE_LABELS,
-} from '@/lib/labels';
+import { PAYMENT_METHOD_LABELS, SHOP_TYPE_LABELS } from '@/lib/labels';
 
 const emptyShop: ShopInput = {
   name: '',
@@ -55,8 +51,6 @@ const emptyShop: ShopInput = {
   domain: '',
   kontorShopId: '',
   paymentMethods: ['invoice'],
-  headerVariant: 'default',
-  footerVariant: 'default',
 };
 
 const typeItems = SHOP_TYPES.map((type) => ({
@@ -77,8 +71,6 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           domain: displayDomain(shop.domain) ?? '',
           kontorShopId: shop.kontorShopId ?? '',
           paymentMethods: usablePaymentMethods(shop.paymentMethods),
-          headerVariant: shop.headerVariant,
-          footerVariant: shop.footerVariant,
         }
       : emptyShop,
     validators: {
@@ -314,45 +306,6 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                 );
               }}
             </form.Field>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(['headerVariant', 'footerVariant'] as const).map((name) => (
-                <form.Field key={name} name={name}>
-                  {(field) => (
-                    <Field data-disabled>
-                      <FieldLabel htmlFor={field.name}>
-                        {name === 'headerVariant' ? 'Header' : 'Footer'}{' '}
-                        <ComingLater />
-                      </FieldLabel>
-                      <Select
-                        disabled
-                        items={LAYOUT_VARIANTS}
-                        value={field.state.value}
-                        onValueChange={(value) => {
-                          if (value) field.handleChange(value);
-                        }}
-                      >
-                        <SelectTrigger id={field.name} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {LAYOUT_VARIANTS.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                  )}
-                </form.Field>
-              ))}
-              <FieldDescription className="sm:col-span-2">
-                Not in use yet: our storefront is still in development. Until
-                then, the shops’ WordPress sites keep their own header and
-                footer.
-              </FieldDescription>
-            </div>
 
             <div className="flex gap-2">
               <form.Subscribe selector={(state) => state.isSubmitting}>

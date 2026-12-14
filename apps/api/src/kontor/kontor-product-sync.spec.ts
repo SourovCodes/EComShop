@@ -186,8 +186,6 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       domain: null,
       kontorShopId: null,
       paymentMethods: ['invoice'],
-      headerVariant: 'default',
-      footerVariant: 'default',
     });
     shopId = shop.id;
     const [k, l] = await db

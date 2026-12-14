@@ -1,0 +1,21 @@
+/*
+ * Styles every shop's storefront starts from. A shop's app imports this
+ * after Tailwind and then sets the tokens below in its own globals.css;
+ * shared components only use these names, never fixed colours or fonts.
+ */
+@theme {
+  --color-primary: #1f2937;
+  --color-heading: #111827;
+  --color-body: #374151;
+  --color-muted: #6b7280;
+  --color-line: #e5e7eb;
+  --color-surface: #f3f4f6;
+  --color-page: #ffffff;
+  --radius-card: 12px;
+  --radius-control: 8px;
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-body);
+}
