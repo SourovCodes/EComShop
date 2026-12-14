@@ -37,6 +37,7 @@ describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
       domain: null,
       kontorShopId,
       key: null,
+      email: null,
       shippingFee: null,
       freeShippingFrom: null,
       paymentMethods: ['invoice'],

@@ -186,6 +186,7 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       domain: null,
       kontorShopId: null,
       key: null,
+      email: null,
       shippingFee: null,
       freeShippingFrom: null,
       paymentMethods: ['invoice'],

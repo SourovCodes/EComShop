@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { DrizzleModule } from '@nestjs/drizzle';
 import { StorageModule } from '@nestjs/storage';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { AccountsModule } from './accounts/accounts.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { connectionConfig } from './db/connection.js';
@@ -31,6 +32,7 @@ import { StorefrontModule } from './storefront/storefront.module.js';
     CatalogModule,
     KontorModule,
     StorefrontModule,
+    AccountsModule,
     HealthModule,
   ],
   controllers: [MediaController],

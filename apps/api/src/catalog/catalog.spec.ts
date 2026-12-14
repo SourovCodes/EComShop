@@ -40,6 +40,7 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     domain: `${name.toLowerCase()}-${run}.example.ch`,
     kontorShopId: null,
     key: null,
+    email: null,
     shippingFee: null,
     freeShippingFrom: null,
     paymentMethods: ['invoice'],

@@ -96,6 +96,15 @@ export const shopInputSchema = z.object({
     .min(1, 'Pick at least one payment method')
     .refine(isUnique, 'Each payment method only once'),
   /**
+   * Where the shop gets its notices (a new organization, later orders),
+   * and the Reply-To of what it sends customers; null (or empty) for none.
+   */
+  email: z
+    .string()
+    .nullable()
+    .transform((value) => value?.trim().toLowerCase() || null)
+    .pipe(z.email('Enter an email address').max(254).nullable()),
+  /**
    * What sending one order costs, in rappen, with or without VAT as the
    * shop's prices are (PRICES_INCLUDE_VAT); null: shipping isn't charged.
    */

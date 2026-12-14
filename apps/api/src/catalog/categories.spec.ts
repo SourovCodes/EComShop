@@ -54,6 +54,7 @@ describe.skipIf(!url)('categories (PostgreSQL)', () => {
       domain: `cat-${n}-${run}.example.ch`,
       kontorShopId: null,
       key: null,
+      email: null,
       shippingFee: null,
       freeShippingFrom: null,
       paymentMethods: ['invoice'],

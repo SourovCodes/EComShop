@@ -53,6 +53,7 @@ const emptyShop: ShopInput = {
   kontorShopId: '',
   key: '',
   paymentMethods: ['invoice'],
+  email: '',
   shippingFee: null,
   freeShippingFrom: null,
 };
@@ -76,6 +77,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           kontorShopId: shop.kontorShopId ?? '',
           key: shop.key ?? '',
           paymentMethods: usablePaymentMethods(shop.paymentMethods),
+          email: shop.email ?? '',
           shippingFee: shop.shippingFee,
           freeShippingFrom: shop.freeShippingFrom,
         }
@@ -293,6 +295,39 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                         . Only an admin can change it.
                       </FieldDescription>
                     )}
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="email">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor={field.name}>
+                      Email{' '}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
+                    <Input
+                      id={field.name}
+                      type="email"
+                      autoComplete="off"
+                      placeholder="shop@example.ch"
+                      value={field.state.value ?? ''}
+                      onChange={(event) =>
+                        field.handleChange(event.target.value)
+                      }
+                      onBlur={field.handleBlur}
+                      aria-invalid={errors.length > 0}
+                    />
+                    <FieldDescription>
+                      Where the shop is told about new organizations, and where
+                      customers’ replies to its emails go.
+                    </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>
                 );

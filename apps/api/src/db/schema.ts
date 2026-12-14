@@ -4,7 +4,14 @@
 import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { AdminRole } from '@ecomshop/shared';
 import type { PaymentMethod } from '@ecomshop/shared/constants';
-import type { KontorImageSkip } from '@ecomshop/shared';
+import type {
+  BillingAddress,
+  Address,
+  KontorImageSkip,
+  OrganizationRole,
+  OrganizationStatus,
+  PermissionOverrides,
+} from '@ecomshop/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -119,6 +126,8 @@ export const shops = pgTable(
       .array()
       .notNull()
       .$type<PaymentMethod[]>(),
+    /** Where the shop gets notices and replies; null for none. */
+    email: text(),
     /** Shipping per order in rappen; null: not charged (migration 0038). */
     shippingFee: integer('shipping_fee'),
     /** Orders from this much (rappen) are sent free; null: never. */
@@ -432,3 +441,180 @@ export type ManufacturerRow = typeof manufacturers.$inferSelect;
 export type ProductImageRow = typeof productImages.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;
 export type KontorSyncRunRow = typeof kontorSyncRuns.$inferSelect;
+
+/**
+ * People who can sign in to a shop's storefront: each belongs to one shop
+ * (the same email may sign up in another) and, through
+ * organization_members, to one organization there (migration 0039).
+ */
+export const customers = pgTable(
+  'customers',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    /** Stored lower case. */
+    email: text().notNull(),
+    firstName: text('first_name').notNull(),
+    lastName: text('last_name').notNull(),
+    /** scrypt, as `PasswordHasher` encodes it. */
+    passwordHash: text('password_hash').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('customers_shop_email_key').on(table.shopId, table.email),
+  ],
+);
+
+/**
+ * Signed-in customers. The storefront keeps the token (in its own cookie)
+ * and sends it with each request; only its SHA-256 is stored.
+ */
+export const customerSessions = pgTable(
+  'customer_sessions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('customer_sessions_token_key').on(table.tokenHash),
+    index('customer_sessions_customer_idx').on(table.customerId),
+  ],
+);
+
+/** Links sent by email to set a new password; used once. */
+export const customerPasswordResets = pgTable(
+  'customer_password_resets',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('customer_password_resets_token_key').on(table.tokenHash),
+  ],
+);
+
+/** A school or company that orders in a shop. */
+export const organizations = pgTable(
+  'organizations',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    name: text().notNull(),
+    /** Empty for none. */
+    taxId: text('tax_id').notNull().default(''),
+    /** pending until the shop approves it; only active ones can order. */
+    status: text().$type<OrganizationStatus>().notNull().default('pending'),
+    billing: jsonb().$type<BillingAddress>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index('organizations_shop_idx').on(table.shopId),
+    check(
+      'organizations_status_check',
+      sql`${table.status} in ('pending', 'active', 'suspended', 'rejected')`,
+    ),
+  ],
+);
+
+/** Who belongs to an organization: a customer is in one at most. */
+export const organizationMembers = pgTable(
+  'organization_members',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    role: text().$type<OrganizationRole>().notNull(),
+    active: boolean().notNull().default(true),
+    /** Their own changes to the role's permissions (memberPermissions). */
+    permissions: jsonb().$type<PermissionOverrides>().notNull().default({}),
+    /** The delivery addresses they may use; null: all. */
+    locationIds: uuid('location_ids').array(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('organization_members_customer_key').on(table.customerId),
+    index('organization_members_organization_idx').on(table.organizationId),
+    check(
+      'organization_members_role_check',
+      sql`${table.role} in ('admin', 'member')`,
+    ),
+  ],
+);
+
+/** An organization's delivery addresses; one is the default. */
+export const organizationLocations = pgTable(
+  'organization_locations',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    /** What members pick it by. */
+    name: text().notNull(),
+    isDefault: boolean('is_default').notNull().default(false),
+    address: jsonb().$type<Address>().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('organization_locations_organization_idx').on(table.organizationId),
+  ],
+);
+
+/** Invitations to join an organization, sent by email; used once. */
+export const organizationInvitations = pgTable(
+  'organization_invitations',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    email: text().notNull(),
+    role: text().$type<OrganizationRole>().notNull(),
+    /** SHA-256 of the token in the emailed link. */
+    tokenHash: text('token_hash').notNull(),
+    /** pending, accepted or revoked. */
+    status: text()
+      .$type<'pending' | 'accepted' | 'revoked'>()
+      .notNull()
+      .default('pending'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    invitedBy: uuid('invited_by').references(() => customers.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('organization_invitations_token_key').on(table.tokenHash),
+    index('organization_invitations_organization_idx').on(table.organizationId),
+  ],
+);
+
+export type CustomerRow = typeof customers.$inferSelect;
+export type OrganizationRow = typeof organizations.$inferSelect;
+export type OrganizationMemberRow = typeof organizationMembers.$inferSelect;
+export type OrganizationLocationRow = typeof organizationLocations.$inferSelect;
+export type OrganizationInvitationRow =
+  typeof organizationInvitations.$inferSelect;

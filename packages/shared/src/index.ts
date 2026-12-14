@@ -7,6 +7,7 @@ export * from './domain.js';
 export * from './kontor.js';
 export * from './manufacturer.js';
 export * from './money.js';
+export * from './organization.js';
 export * from './product.js';
 export * from './product-image.js';
 export * from './product-list.js';

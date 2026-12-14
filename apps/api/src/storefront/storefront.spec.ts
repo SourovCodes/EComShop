@@ -47,6 +47,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       domain: domain === undefined ? `sf-${n}-${run}.example.ch` : domain,
       kontorShopId: null,
       paymentMethods: ['invoice'],
+      email: null,
       shippingFee: 900,
       freeShippingFrom: 10000,
     });

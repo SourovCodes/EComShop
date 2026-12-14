@@ -36,6 +36,9 @@
         "KONTOR_IMAGES_URL",
         "KONTOR_USER_ID",
         "KONTOR_WRITES",
+        "SMTP_URL",
+        "MAIL_FROM",
+        "STOREFRONT_URL",
         "API_INTERNAL_URL",
         "NEXT_PUBLIC_API_URL"
       ]

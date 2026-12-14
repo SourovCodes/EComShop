@@ -9,6 +9,7 @@ const valid = {
   kontorShopId: null,
   key: null,
   paymentMethods: ['stripe', 'invoice'],
+  email: null,
   shippingFee: null,
   freeShippingFrom: null,
 };

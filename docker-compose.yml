@@ -37,6 +37,10 @@ services:
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?Set R2_SECRET_ACCESS_KEY}
       R2_BUCKET: ${R2_BUCKET:-ecomshop-media}
       MEDIA_URL: ${MEDIA_URL:-https://ecomshop-media.sourov.me}
+      # Emails (registrations, invitations, new passwords). Optional:
+      # without SMTP_URL none are sent. Set both on FlyWP.
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       # Kontor (the CRM), to sync categories from. Optional: without the
       # key the admin says Kontor isn't set up. Set it on FlyWP.
       KONTOR_API_KEY: ${KONTOR_API_KEY:-}
