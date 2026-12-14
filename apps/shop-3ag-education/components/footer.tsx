@@ -25,7 +25,10 @@ export function Footer({
     'flex items-center gap-3 rounded-2xl bg-white/10 px-4 py-3 font-semibold text-white hover:bg-white/15';
   const link = 'hover:text-white';
   return (
-    <footer id="contact" className="mt-16 scroll-mt-28 md:mt-24">
+    <footer
+      id="contact"
+      className="mt-16 scroll-mt-[var(--header-height)] md:mt-24"
+    >
       {/* A wavy edge, like a line a child drew. */}
       <svg
         aria-hidden

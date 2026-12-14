@@ -70,6 +70,7 @@ const de = {
   allNProducts: (count: number) => `Alle ${count} Produkte`,
   sortBy: 'Sortieren',
   sortName: 'Name',
+  sortNewest: 'Neueste zuerst',
   sortPriceAsc: 'Preis aufsteigend',
   sortPriceDesc: 'Preis absteigend',
   pages: 'Seiten',

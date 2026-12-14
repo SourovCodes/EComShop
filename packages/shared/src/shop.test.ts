@@ -7,12 +7,13 @@ const valid = {
   type: 'edu',
   domain: 'school.example.ch',
   kontorShopId: null,
+  key: null,
   paymentMethods: ['stripe', 'invoice'],
 };
 
 describe('shopInputSchema', () => {
   it('accepts a valid shop', () => {
-    expect(shopInputSchema.parse(valid)).toEqual({ ...valid, key: null });
+    expect(shopInputSchema.parse(valid)).toEqual(valid);
   });
 
   it('takes a short name, lower case, or none', () => {
@@ -20,6 +21,9 @@ describe('shopInputSchema', () => {
       shopInputSchema.safeParse({ ...valid, key: value });
     expect(key(' 3AG-Education ').data?.key).toBe('3ag-education');
     for (const none of ['', '  ', null]) expect(key(none).data?.key).toBeNull();
+    // Left out: refused, never read as "no short name".
+    const { key: _, ...without } = valid;
+    expect(shopInputSchema.safeParse(without).success).toBe(false);
     for (const bad of [
       '3ag education',
       '-3ag',

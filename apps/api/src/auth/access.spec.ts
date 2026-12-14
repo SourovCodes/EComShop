@@ -52,6 +52,7 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     type: 'b2c',
     domain: null,
     kontorShopId,
+    key: null,
     paymentMethods: ['invoice'],
   });
 

@@ -230,6 +230,12 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       'Leer',
       'Ohne Preis',
     ]);
+    // Newest: the one added last first.
+    expect(titles(await list(shop.id, { sort: 'newest' }))).toEqual([
+      'Ohne Preis',
+      'Leer',
+      'Aktiv',
+    ]);
   });
 
   it('shows no prices in b2b shops, the edu price in edu shops, and their own titles', async () => {

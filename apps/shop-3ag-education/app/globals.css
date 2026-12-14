@@ -52,6 +52,20 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * How tall the sticky header is (components/header.tsx), for what sticks
+ * or scrolls to just under it. Phones: logo row and search; from md: logo
+ * row and menu. Change it with the header.
+ */
+:root {
+  --header-height: 7.875rem;
+}
+@media (min-width: 48rem) {
+  :root {
+    --header-height: 8.5rem;
+  }
+}
+
 body {
   background: var(--color-page);
   color: var(--color-body);

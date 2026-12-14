@@ -16,6 +16,7 @@ export type ListingParams = { page?: string; sort?: string; stock?: string };
 
 const SORT_LABELS: Record<StorefrontSort, (t: Texts) => string> = {
   name: (t) => t.sortName,
+  newest: (t) => t.sortNewest,
   'price-asc': (t) => t.sortPriceAsc,
   'price-desc': (t) => t.sortPriceDesc,
 };

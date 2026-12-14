@@ -103,7 +103,7 @@ async function Content({
         ]}
       />
       <div className="grid gap-6 md:grid-cols-2 md:gap-10 lg:gap-14">
-        <div className="md:sticky md:top-32 md:self-start">
+        <div className="md:sticky md:top-[calc(var(--header-height,7rem)+1rem)] md:self-start">
           <Gallery
             images={product.images}
             name={product.name}

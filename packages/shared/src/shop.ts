@@ -80,13 +80,14 @@ export const shopInputSchema = z.object({
     .transform((value) => value?.trim() || null)
     .pipe(z.string().max(100, 'At most 100 characters').nullable()),
   /**
-   * Its short name (shopKeySchema), unique; null (or empty, or left out)
-   * while it has none: a shop without one has no storefront app yet.
+   * Its short name (shopKeySchema), unique; null (or empty) while it has
+   * none: a shop without one has no storefront app yet. No default, so a
+   * client that leaves it out (an older admin) is refused instead of
+   * taking the shop's storefront away.
    */
   key: z
     .string()
     .nullable()
-    .default(null)
     .transform((value) => value?.trim() || null)
     .pipe(shopKeySchema.nullable()),
   paymentMethods: z

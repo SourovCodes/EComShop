@@ -32,10 +32,13 @@ const de = {
   shopLinks: 'Shop',
   strip:
     'Pädagogisch wertvoll · Bis zu 5 Jahre Garantie · Persönliche Beratung',
+  /** The same on a phone's width. */
+  stripShort: 'Pädagogisch wertvoll · Bis zu 5 Jahre Garantie',
   discoverCategories: 'Entdecken nach Thema',
   allCategories: 'Alle Kategorien',
   ourStory: 'Unsere Geschichte',
   readMore: 'Weiterlesen',
+  readLess: 'Weniger anzeigen',
   madeWithLove: 'Mit Herz für Kinder, Krippe, Kindergarten und Schule.',
   copyright: '© 3ag Education',
 };

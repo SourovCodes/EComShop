@@ -260,6 +260,13 @@
       "when": 1797242581371,
       "tag": "0036_shop_key",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797244015209,
+      "tag": "0037_drop_shop_variants",
+      "breakpoints": true
     }
   ]
 }

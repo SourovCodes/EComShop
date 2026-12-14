@@ -75,8 +75,9 @@ export function Header({
     'hover:bg-surface flex items-center gap-2 rounded-full px-3 py-2 transition-colors';
   return (
     <>
-      <p className="bg-heading truncate px-4 py-1.5 text-center text-xs font-bold text-white">
-        {st.strip}
+      <p className="bg-heading px-4 py-1.5 text-center text-xs font-bold text-white">
+        <span className="sm:hidden">{st.stripShort}</span>
+        <span className="hidden sm:inline">{st.strip}</span>
       </p>
       <header className="border-line sticky top-0 z-30 border-b-2 bg-white">
         <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-4 px-4 sm:px-6 md:h-20 md:gap-8">

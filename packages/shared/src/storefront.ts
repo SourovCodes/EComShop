@@ -48,8 +48,16 @@ export type StorefrontCategory = {
 export const STOREFRONT_PAGE_SIZE = 24;
 export const STOREFRONT_PAGE_MAX = 100;
 
-/** By price: products without a price come last, both ways. */
-export const STOREFRONT_SORTS = ['name', 'price-asc', 'price-desc'] as const;
+/**
+ * `newest`: the product added last first. By price: products without a
+ * price come last, both ways.
+ */
+export const STOREFRONT_SORTS = [
+  'name',
+  'newest',
+  'price-asc',
+  'price-desc',
+] as const;
 export type StorefrontSort = (typeof STOREFRONT_SORTS)[number];
 
 /**

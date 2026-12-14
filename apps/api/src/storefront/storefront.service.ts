@@ -16,6 +16,7 @@ import {
   and,
   asc,
   count,
+  desc,
   eq,
   gt,
   ilike,
@@ -141,14 +142,16 @@ export class StorefrontService {
     const where = and(...conditions);
     const byName = sql`${columns.name} collate "natural_de"`;
     const order =
-      query.sort === 'name' || !PRICES_PUBLIC[type]
-        ? [byName, asc(products.id)]
-        : [
-            // Without a price last, both ways.
-            sql`${priceColumn[type]} ${sql.raw(query.sort === 'price-asc' ? 'asc' : 'desc')} nulls last`,
-            byName,
-            asc(products.id),
-          ];
+      query.sort === 'newest'
+        ? [desc(products.createdAt), byName, asc(products.id)]
+        : query.sort === 'name' || !PRICES_PUBLIC[type]
+          ? [byName, asc(products.id)]
+          : [
+              // Without a price last, both ways.
+              sql`${priceColumn[type]} ${sql.raw(query.sort === 'price-asc' ? 'asc' : 'desc')} nulls last`,
+              byName,
+              asc(products.id),
+            ];
     const [rows, [{ total }]] = await Promise.all([
       this.db
         .select(columns)

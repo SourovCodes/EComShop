@@ -64,8 +64,9 @@ export async function CatalogLayout({
       <aside className="hidden text-sm lg:block">
         <nav
           aria-label={t.categories}
-          // Scrolls on its own when taller than the screen (a long tree).
-          className="no-scrollbar sticky top-32 max-h-[calc(100vh-9rem)] overflow-y-auto overscroll-contain pb-4"
+          // Under the app's sticky header (--header-height in its CSS);
+          // scrolls on its own when taller than the screen (a long tree).
+          className="no-scrollbar sticky top-[calc(var(--header-height,7rem)+1rem)] max-h-[calc(100vh-var(--header-height,7rem)-2rem)] overflow-y-auto overscroll-contain pb-4"
         >
           <h2 className="text-muted mb-2 px-2.5 text-xs font-semibold tracking-wider uppercase">
             {t.categories}

@@ -89,6 +89,7 @@ function Story({
   heading,
   paragraphs,
   more,
+  less,
   tint,
   flip = false,
 }: {
@@ -98,6 +99,8 @@ function Story({
   paragraphs: string[];
   /** The label of the fold with every paragraph after the first. */
   more: string;
+  /** Its label while open. */
+  less: string;
   /** The colour behind the picture. */
   tint: string;
   /** Picture on the right on large screens. */
@@ -124,11 +127,13 @@ function Story({
         <p className="mt-3 text-[17px] leading-relaxed">{first}</p>
         {rest.length > 0 && (
           <details className="group mt-4 [&_summary::-webkit-details-marker]:hidden">
-            <summary className="btn-block text-heading inline-flex h-11 cursor-pointer list-none items-center gap-2 rounded-full bg-white px-5 text-[15px] font-extrabold group-open:hidden">
-              {more}
-              <ArrowIcon className="size-4 rotate-90" />
+            {/* Stays in place when open, so it can be folded again. */}
+            <summary className="btn-block text-heading inline-flex h-11 cursor-pointer list-none items-center gap-2 rounded-full bg-white px-5 text-[15px] font-extrabold">
+              <span className="group-open:hidden">{more}</span>
+              <span className="hidden group-open:inline">{less}</span>
+              <ArrowIcon className="size-4 rotate-90 transition-transform group-open:-rotate-90" />
             </summary>
-            <div className="space-y-3 text-[17px] leading-relaxed">
+            <div className="mt-4 space-y-3 text-[17px] leading-relaxed">
               {rest.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
@@ -146,7 +151,7 @@ async function HomePageContent({ params }: PageProps<'/[lang]'>) {
   const st = shopTexts(language);
   const [categories, newest, inStock] = await Promise.all([
     getCategories(shop.id),
-    getProducts(shop.id, { limit: 10 }),
+    getProducts(shop.id, { limit: 10, sort: 'newest' }),
     getProducts(shop.id, { limit: 10, inStock: true }),
   ]);
   const { roots } = categoryTree(categories, language);
@@ -274,7 +279,7 @@ async function HomePageContent({ params }: PageProps<'/[lang]'>) {
             id="home-new"
             title={st.newInShop}
             link={{
-              href: `/${language}/products`,
+              href: `/${language}/products?sort=newest`,
               label: t.allNProducts(newest.total),
             }}
           />
@@ -392,6 +397,7 @@ async function HomePageContent({ params }: PageProps<'/[lang]'>) {
             heading={future.title}
             paragraphs={future.paragraphs}
             more={st.readMore}
+            less={st.readLess}
             tint="bg-sky-soft"
           />
           <Story
@@ -400,6 +406,7 @@ async function HomePageContent({ params }: PageProps<'/[lang]'>) {
             heading={development.title}
             paragraphs={development.paragraphs}
             more={st.readMore}
+            less={st.readLess}
             tint="bg-leaf-soft"
             flip
           />
