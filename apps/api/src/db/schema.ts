@@ -1,9 +1,8 @@
 // Database tables, defined with Drizzle.
 // After changing this file: `pnpm db:generate` writes a migration to
 // ./drizzle (commit it), and `pnpm db:migrate` applies it locally.
-import { PAYMENT_METHODS, SHOP_TYPES } from '@ecomshop/shared/constants';
+import { SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { AdminRole } from '@ecomshop/shared';
-import type { PaymentMethod } from '@ecomshop/shared/constants';
 import type { KontorImageSkip } from '@ecomshop/shared';
 import { sql } from 'drizzle-orm';
 import {
@@ -87,7 +86,6 @@ export const sessions = pgTable(
 export type AdminUserRow = typeof adminUsers.$inferSelect;
 
 export const shopType = pgEnum('shop_type', SHOP_TYPES);
-export const paymentMethod = pgEnum('payment_method', PAYMENT_METHODS);
 
 /** The storefronts: each sells at its type's price, on its own domain once it has one. */
 export const shops = pgTable(
@@ -110,12 +108,6 @@ export const shops = pgTable(
     domainDisplay: text('domain_display'),
     /** Its id in Kontor (the CRM), to sync categories from; null if none. */
     kontorShopId: text('kontor_shop_id'),
-    paymentMethods: paymentMethod('payment_methods')
-      .array()
-      .notNull()
-      .$type<PaymentMethod[]>(),
-    headerVariant: text('header_variant').notNull().default('default'),
-    footerVariant: text('footer_variant').notNull().default('default'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -42,9 +42,6 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
       type: 'b2c',
       domain: null,
       kontorShopId,
-      paymentMethods: ['invoice'],
-      headerVariant: 'default',
-      footerVariant: 'default',
     });
     shopIds.push(shop.id);
     return shop.id;
