@@ -39,7 +39,8 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       .values([
         {
           sku: `SF-A-${run}`,
-          nameB2c: 'Teddy',
+          // "0 …" sorts first (natural_de: numbers by value, before letters).
+          nameB2c: '0 Teddy',
           nameEdu: 'Teddy for schools',
           shortDescriptionB2c: '<p>Soft</p>',
           priceB2c: 2990,
@@ -100,7 +101,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     expect(await service.product(b2cShop, active)).toEqual({
       id: active,
       sku: `SF-A-${run}`,
-      name: 'Teddy',
+      name: '0 Teddy',
       shortDescription: '<p>Soft</p>',
       longDescription: '',
       price: 2990,
@@ -142,5 +143,14 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     expect(page.items.length).toBe(Math.min(100, total));
     expect(page.nextOffset).toBe(total > 100 ? 100 : null);
     expect(page.items.some((item) => item.id === inactive)).toBe(false);
+    // Its main image (position 0) as the thumbnail.
+    expect(page.items.find((item) => item.id === active)).toEqual({
+      id: active,
+      sku: `SF-A-${run}`,
+      name: '0 Teddy',
+      price: 2990,
+      inStock: true,
+      thumbnailUrl: `https://media.test/products/${active}/0-thumb.webp`,
+    });
   });
 });

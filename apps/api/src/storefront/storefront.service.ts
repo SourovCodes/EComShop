@@ -33,11 +33,15 @@ function titleFor(type: ShopType): SQL<string> {
   return sql<string>`coalesce(nullif(${nameColumns[type]}, ''), nullif(${products.nameB2c}, ''), nullif(${products.nameB2b}, ''), ${products.nameEdu})`;
 }
 
-/** The main image's thumbnail key (position 0), or null. */
+/**
+ * The main image's thumbnail key (position 0), or null. Written out in
+ * full: in a one-table select Drizzle leaves columns unqualified, so
+ * `${products.id}` here would mean product_images.id.
+ */
 const mainThumbnailKey = sql<string | null>`(
-  select ${productImages.thumbnailKey} from ${productImages}
-  where ${productImages.productId} = ${products.id}
-  order by ${productImages.position} limit 1
+  select pi.thumbnail_key from product_images pi
+  where pi.product_id = "products"."id"
+  order by pi.position limit 1
 )`;
 
 /** What the shops' storefronts may read: public, read-only, active products only. */
