@@ -94,7 +94,7 @@ export class OrdersService {
 
   /**
    * Places an order for the cart as the customer saw it and answers where
-   * to pay. 403 for someone who may not order; 409 when the cart would be
+   * to pay. 403 for someone who may not order; 409 only when the cart would be
    * something else by now (a price, the shipping, what is in stock: the
    * storefront shows the cart again); 503 while the shop takes no payments.
    */
@@ -111,7 +111,9 @@ export class OrdersService {
       !PRICES_INCLUDE_VAT[shop.type]
     ) {
       // Shops whose prices exclude VAT need it added: not built yet.
-      throw new ConflictException('This shop doesn’t take orders online');
+      throw new ServiceUnavailableException(
+        'This shop doesn’t take orders online',
+      );
     }
     if (!this.payments.configured(shop)) {
       throw new ServiceUnavailableException('Paying online isn’t set up yet');
@@ -140,7 +142,9 @@ export class OrdersService {
       );
     }
     if (cart.total < MIN_TOTAL) {
-      throw new ConflictException('This order is too small to pay online');
+      throw new ServiceUnavailableException(
+        'This order is too small to pay online',
+      );
     }
 
     const lines: OrderLine[] = cart.lines.map((line) => ({
