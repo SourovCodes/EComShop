@@ -6,7 +6,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { phoneHref, type Contact } from '@/lib/shop';
 import type { ShopTexts } from '@/lib/texts';
-import { PhoneIcon, SearchIcon } from './icons';
+import { PhoneIcon, SearchIcon, UserIcon } from './icons';
 
 type Props = {
   shopName: string;
@@ -81,7 +81,7 @@ export function Header({
         <span className="hidden sm:inline">{st.strip}</span>
       </p>
       <header className="border-line sticky top-0 z-30 border-b-2 bg-white">
-        <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-4 px-4 sm:px-6 md:h-20 md:gap-8">
+        <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-2.5 px-4 sm:gap-4 sm:px-6 md:h-20 md:gap-8">
           <Link
             href={`/${language}`}
             className="shrink-0"
@@ -116,6 +116,13 @@ export function Header({
               </span>
             </span>
           </a>
+          <Link
+            href={`/${language}/account`}
+            aria-label={t.account.account}
+            className="bg-sky-soft text-heading flex size-11 shrink-0 items-center justify-center rounded-full"
+          >
+            <UserIcon className="size-5" />
+          </Link>
           <Link
             href={`/${language}/cart`}
             aria-label={t.cart}

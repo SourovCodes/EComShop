@@ -27,8 +27,17 @@ describe('texts', () => {
       const t = texts(language);
       expect(Object.keys(t).toSorted()).toEqual(keys);
       for (const value of Object.values(t)) {
-        expect(typeof value === 'function' || value.length > 0).toBe(true);
+        // A group of texts (account) is checked text by text.
+        const group = typeof value === 'object' ? Object.values(value) : [];
+        expect(
+          typeof value === 'function' ||
+            (typeof value === 'string' ? value.length > 0 : group.length > 0),
+        ).toBe(true);
+        for (const text of group) expect(text.length).toBeGreaterThan(0);
       }
+      expect(Object.keys(t.account).toSorted()).toEqual(
+        Object.keys(texts('de').account).toSorted(),
+      );
     }
   });
 

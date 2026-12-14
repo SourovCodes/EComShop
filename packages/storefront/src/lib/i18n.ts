@@ -128,9 +128,151 @@ const de = {
   cartRemoved: 'Nicht mehr erhältlich und entfernt: {skus}',
   cartProblems:
     'Bitte entfernen Sie die Produkte, die nicht bestellt werden können.',
+  /** Accounts: plain texts only, handed whole to the forms in the browser. */
+  account: {
+    account: 'Konto',
+    signIn: 'Anmelden',
+    signInTitle: 'Anmelden',
+    signInIntro: 'Melden Sie sich mit Ihrer E-Mail-Adresse an.',
+    signOut: 'Abmelden',
+    register: 'Registrieren',
+    registerTitle: 'Organisation registrieren',
+    registerIntro:
+      'Registrieren Sie Ihre Schule, Kita oder Firma. Nach unserer Freigabe können Sie und Ihr Team bestellen.',
+    noAccount: 'Noch kein Konto?',
+    registerLink: 'Organisation registrieren',
+    haveAccount: 'Schon registriert?',
+    forgotLink: 'Passwort vergessen?',
+    forgotTitle: 'Passwort vergessen',
+    forgotIntro:
+      'Geben Sie Ihre E-Mail-Adresse ein. Wir senden Ihnen einen Link, über den Sie ein neues Passwort setzen.',
+    forgotSend: 'Link senden',
+    forgotSent:
+      'Wenn es zu dieser Adresse ein Konto gibt, ist eine E-Mail mit dem Link unterwegs.',
+    resetTitle: 'Neues Passwort setzen',
+    resetSave: 'Passwort speichern',
+    resetDone: 'Ihr Passwort ist geändert. Sie können sich jetzt anmelden.',
+    invitationTitle: 'Einladung annehmen',
+    /** `{organization}` is replaced by its name. */
+    invitationIntro:
+      'Sie wurden eingeladen, für {organization} zu bestellen. Legen Sie Ihr Konto an.',
+    invitationAccept: 'Konto anlegen',
+    invitationInvalid:
+      'Diese Einladung ist nicht mehr gültig. Bitten Sie um eine neue Einladung.',
+    linkMissing:
+      'Dieser Link ist unvollständig. Öffnen Sie ihn bitte direkt aus der E-Mail.',
+    loading: 'Wird geladen …',
+
+    organizationSection: 'Organisation',
+    organizationName: 'Name der Organisation',
+    taxId: 'UID / MwSt-Nummer',
+    optional: 'optional',
+    billingSection: 'Rechnungsadresse',
+    billingEmail: 'E-Mail für Rechnungen',
+    personSection: 'Ihre Angaben',
+    firstName: 'Vorname',
+    lastName: 'Nachname',
+    contactFirstName: 'Vorname Kontaktperson',
+    contactLastName: 'Nachname Kontaktperson',
+    company: 'Firma / Zusatz',
+    street: 'Strasse und Nummer',
+    street2: 'Adresszusatz',
+    postcode: 'PLZ',
+    city: 'Ort',
+    country: 'Land',
+    countryCH: 'Schweiz',
+    countryLI: 'Liechtenstein',
+    phone: 'Telefon',
+    email: 'E-Mail',
+    password: 'Passwort',
+    passwordAgain: 'Passwort wiederholen',
+    passwordHint: 'Mindestens 10 Zeichen.',
+    currentPassword: 'Aktuelles Passwort',
+    newPassword: 'Neues Passwort',
+
+    save: 'Speichern',
+    saved: 'Gespeichert.',
+    edit: 'Bearbeiten',
+    delete: 'Löschen',
+    cancel: 'Abbrechen',
+    confirmDelete: 'Wirklich löschen?',
+
+    statusPending:
+      'Ihre Organisation wartet auf unsere Freigabe. Wir melden uns per E-Mail; danach können Sie bestellen.',
+    statusSuspended:
+      'Ihre Organisation ist zurzeit gesperrt. Bitte melden Sie sich bei uns.',
+    statusRejected:
+      'Die Registrierung Ihrer Organisation wurde nicht freigegeben. Bitte melden Sie sich bei uns.',
+    statusInactive:
+      'Ihr Zugang ist zurzeit deaktiviert. Bitte wenden Sie sich an die Verwaltung Ihrer Organisation.',
+    statusNoOrders: 'Sie können mit diesem Konto nicht bestellen.',
+
+    profileSection: 'Mein Profil',
+    passwordSection: 'Passwort ändern',
+    passwordChanged: 'Passwort geändert. Andere Geräte wurden abgemeldet.',
+    roleAdmin: 'Verwaltung',
+    roleMember: 'Mitglied',
+
+    locationsSection: 'Lieferadressen',
+    locationsEmpty: 'Es gibt noch keine Lieferadresse.',
+    locationName: 'Bezeichnung (z. B. Schulhaus Nord)',
+    locationDefault: 'Standardadresse',
+    locationAdd: 'Lieferadresse hinzufügen',
+
+    membersSection: 'Mitglieder',
+    memberActive: 'Aktiv (kann sich anmelden und bestellen)',
+    memberInactive: 'Deaktiviert',
+    memberRole: 'Rolle',
+    memberPermissions: 'Rechte',
+    permissionDefault: 'Wie die Rolle',
+    permissionYes: 'Erlaubt',
+    permissionNo: 'Nicht erlaubt',
+    manageOrganization: 'Organisation bearbeiten',
+    manageBilling: 'Rechnungsadresse bearbeiten',
+    manageLocations: 'Lieferadressen verwalten',
+    manageMembers: 'Mitglieder verwalten',
+    inviteMembers: 'Mitglieder einladen',
+    viewOrganizationOrders: 'Alle Bestellungen sehen',
+    placeOrders: 'Bestellen',
+    memberLocations: 'Lieferadressen',
+    memberAllLocations: 'Alle Lieferadressen',
+    memberRemove: 'Mitglied entfernen',
+    memberRemoveConfirm:
+      'Dieses Mitglied wirklich entfernen? Sein Konto wird gelöscht.',
+    you: 'Sie',
+
+    invitationsSection: 'Einladungen',
+    inviteEmail: 'E-Mail der Person',
+    inviteSend: 'Einladen',
+    inviteSent: 'Einladung gesendet.',
+    inviteOpen: 'Offene Einladungen',
+    inviteExpired: 'abgelaufen',
+    /** `{date}` is replaced. */
+    inviteUntil: 'gültig bis {date}',
+    inviteResend: 'Erneut senden',
+    inviteRevoke: 'Zurückziehen',
+
+    cartSignIn: 'Zum Bestellen bitte anmelden.',
+
+    errorInput: 'Bitte prüfen Sie Ihre Eingaben.',
+    errorSignIn: 'E-Mail oder Passwort ist falsch.',
+    errorEmailTaken:
+      'Zu dieser E-Mail-Adresse gibt es bereits ein Konto oder eine Einladung.',
+    errorLink:
+      'Dieser Link ist nicht mehr gültig. Fordern Sie bitte einen neuen an.',
+    errorNotAllowed: 'Dazu haben Sie keine Berechtigung.',
+    errorPassword: 'Die Passwörter stimmen nicht überein.',
+    errorLastManager:
+      'Das geht nicht: Mindestens eine aktive Person muss die Mitglieder verwalten können.',
+    errorTooMany:
+      'Zu viele auf einmal. Bitte versuchen Sie es später noch einmal.',
+    errorSession: 'Bitte melden Sie sich erneut an.',
+    errorGeneral: 'Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.',
+  },
 };
 
 export type Texts = typeof de;
+export type AccountTexts = Texts['account'];
 
 const TEXTS: Record<Language, Texts> = { de };
 
