@@ -3,6 +3,7 @@ import { Link, useLocation, useRouter } from '@tanstack/react-router';
 import { type Admin, adminDisplayName } from '@ecomshop/shared';
 import { useState } from 'react';
 import {
+  Building2,
   Factory,
   FolderTree,
   LayoutDashboard,
@@ -40,6 +41,7 @@ const navItems = [
   { to: '/categories', label: 'Categories', icon: FolderTree },
   { to: '/manufacturers', label: 'Manufacturers', icon: Factory, admins: true },
   { to: '/kontor-sync', label: 'Kontor sync', icon: RefreshCw, admins: true },
+  { to: '/organizations', label: 'Organizations', icon: Building2 },
   { to: '/orders', label: 'Orders', icon: ShoppingCart, soon: true },
   { to: '/users', label: 'Users', icon: Users, admins: true },
 ] as const;
