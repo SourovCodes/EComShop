@@ -1,5 +1,8 @@
 import { NotFoundException } from '@nestjs/common';
-import { storefrontProductQuerySchema } from '@ecomshop/shared';
+import {
+  storefrontProductQuerySchema,
+  type StorefrontProductSummary,
+} from '@ecomshop/shared';
 import { count, eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { InMemoryDisk } from '@nestjs/storage';
@@ -39,7 +42,6 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       .values([
         {
           sku: `SF-A-${run}`,
-          // "0 …" sorts first (natural_de: numbers by value, before letters).
           nameB2c: '0 Teddy',
           nameEdu: 'Teddy for schools',
           shortDescriptionB2c: '<p>Soft</p>',
@@ -143,8 +145,21 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     expect(page.items.length).toBe(Math.min(100, total));
     expect(page.nextOffset).toBe(total > 100 ? 100 : null);
     expect(page.items.some((item) => item.id === inactive)).toBe(false);
-    // Its main image (position 0) as the thumbnail.
-    expect(page.items.find((item) => item.id === active)).toEqual({
+    // Page through every active product (the test's own may sort anywhere
+    // in a large database): its main image (position 0) is the thumbnail,
+    // and the inactive one never shows.
+    const seen: StorefrontProductSummary[] = [];
+    for (let offset: number | null = 0; offset !== null;) {
+      const next = await service.products(
+        b2cShop,
+        storefrontProductQuerySchema.parse({ offset, limit: 100 }),
+      );
+      seen.push(...next.items);
+      offset = next.nextOffset;
+    }
+    expect(seen.length).toBe(total);
+    expect(seen.some((item) => item.id === inactive)).toBe(false);
+    expect(seen.find((item) => item.id === active)).toEqual({
       id: active,
       sku: `SF-A-${run}`,
       name: '0 Teddy',
