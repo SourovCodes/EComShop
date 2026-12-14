@@ -10,27 +10,21 @@ import {
   shopInputSchema,
 } from '@ecomshop/shared';
 import {
-  PAYMENT_METHODS,
   PRICES_INCLUDE_VAT,
   SHOP_TYPES,
-  type PaymentMethod,
   type ShopType,
 } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
 import { FormError } from '@/components/forms/form-error';
 import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
-import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Field,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -43,20 +37,13 @@ import {
 import { KontorShopPicker } from '@/components/shops/kontor-shop-picker';
 import { lastShopListSearch } from '@/components/shops/shop-list';
 import { saveShop } from '@/lib/catalog';
-import {
-  LAYOUT_VARIANTS,
-  PAYMENT_METHOD_LABELS,
-  SHOP_TYPE_LABELS,
-} from '@/lib/labels';
+import { SHOP_TYPE_LABELS } from '@/lib/labels';
 
 const emptyShop: ShopInput = {
   name: '',
   type: 'b2c',
   domain: '',
   kontorShopId: '',
-  paymentMethods: ['invoice'],
-  headerVariant: 'default',
-  footerVariant: 'default',
 };
 
 const typeItems = SHOP_TYPES.map((type) => ({
@@ -76,9 +63,6 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           type: shop.type,
           domain: displayDomain(shop.domain) ?? '',
           kontorShopId: shop.kontorShopId ?? '',
-          paymentMethods: usablePaymentMethods(shop.paymentMethods),
-          headerVariant: shop.headerVariant,
-          footerVariant: shop.footerVariant,
         }
       : emptyShop,
     validators: {
@@ -259,101 +243,6 @@ export function ShopForm({ shop }: { shop?: Shop }) {
               }}
             </form.Field>
 
-            <form.Field name="paymentMethods">
-              {(field) => {
-                const errors = visibleErrors(field.state.meta, submitted);
-                return (
-                  <FieldSet data-invalid={errors.length > 0}>
-                    <FieldLegend
-                      variant="label"
-                      className="flex items-center gap-2 opacity-50"
-                    >
-                      Payment methods <ComingLater />
-                    </FieldLegend>
-                    <FieldGroup data-slot="checkbox-group" className="gap-3">
-                      {PAYMENT_METHODS.map((method) => (
-                        <Field
-                          key={method}
-                          orientation="horizontal"
-                          data-disabled
-                        >
-                          <Checkbox
-                            id={`payment-${method}`}
-                            disabled
-                            checked={field.state.value.includes(method)}
-                            onCheckedChange={(next) => {
-                              field.handleChange(
-                                next
-                                  ? PAYMENT_METHODS.filter(
-                                      (m) =>
-                                        m === method ||
-                                        field.state.value.includes(m),
-                                    )
-                                  : field.state.value.filter(
-                                      (m) => m !== method,
-                                    ),
-                              );
-                              field.handleBlur();
-                            }}
-                          />
-                          <FieldLabel
-                            htmlFor={`payment-${method}`}
-                            className="font-normal"
-                          >
-                            {PAYMENT_METHOD_LABELS[method]}
-                          </FieldLabel>
-                        </Field>
-                      ))}
-                    </FieldGroup>
-                    <FieldDescription>
-                      Not in use yet: our storefront is still in development.
-                      Until then, the shops’ WordPress sites keep their own
-                      payment settings.
-                    </FieldDescription>
-                  </FieldSet>
-                );
-              }}
-            </form.Field>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              {(['headerVariant', 'footerVariant'] as const).map((name) => (
-                <form.Field key={name} name={name}>
-                  {(field) => (
-                    <Field data-disabled>
-                      <FieldLabel htmlFor={field.name}>
-                        {name === 'headerVariant' ? 'Header' : 'Footer'}{' '}
-                        <ComingLater />
-                      </FieldLabel>
-                      <Select
-                        disabled
-                        items={LAYOUT_VARIANTS}
-                        value={field.state.value}
-                        onValueChange={(value) => {
-                          if (value) field.handleChange(value);
-                        }}
-                      >
-                        <SelectTrigger id={field.name} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {LAYOUT_VARIANTS.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </Field>
-                  )}
-                </form.Field>
-              ))}
-              <FieldDescription className="sm:col-span-2">
-                Not in use yet: our storefront is still in development. Until
-                then, the shops’ WordPress sites keep their own header and
-                footer.
-              </FieldDescription>
-            </div>
-
             <div className="flex gap-2">
               <form.Subscribe selector={(state) => state.isSubmitting}>
                 {(isSubmitting) => (
@@ -378,26 +267,4 @@ export function ShopForm({ shop }: { shop?: Shop }) {
       </form.Subscribe>
     </form>
   );
-}
-
-/**
- * Marks a setting kept for later (payment methods, header and footer): shown
- * and disabled, its saved value sent back unchanged.
- */
-function ComingLater() {
-  return (
-    <Badge variant="secondary" className="font-normal">
-      Coming later
-    </Badge>
-  );
-}
-
-/**
- * A shop's saved payment methods as the form can send them back: known ones,
- * each once, else Invoice. They can't be changed while the field is
- * disabled, so a saved value the schema refuses mustn't block every save.
- */
-function usablePaymentMethods(saved: readonly string[]): PaymentMethod[] {
-  const known = PAYMENT_METHODS.filter((method) => saved.includes(method));
-  return known.length > 0 ? known : ['invoice'];
 }

@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { PAYMENT_METHODS, SHOP_TYPES } from './constants.js';
+import { SHOP_TYPES } from './constants.js';
 
 export const shopTypeSchema = z.enum(SHOP_TYPES);
-export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 
 const DOMAIN_HINT = 'Enter a domain like shop.example.ch';
 
@@ -62,13 +61,6 @@ export const shopInputSchema = z.object({
     .nullable()
     .transform((value) => value?.trim() || null)
     .pipe(z.string().max(100, 'At most 100 characters').nullable()),
-  paymentMethods: z
-    .array(paymentMethodSchema)
-    .min(1, 'Pick at least one payment method')
-    .refine(isUnique, 'Each payment method only once'),
-  /** Which coded header/footer design the storefront uses for this shop. */
-  headerVariant: z.string().trim().min(1).max(50).default('default'),
-  footerVariant: z.string().trim().min(1).max(50).default('default'),
 });
 export type ShopInput = z.input<typeof shopInputSchema>;
 /** A shop input after validation (defaults filled in, domain normalised). */
@@ -79,7 +71,3 @@ export const shopSchema = shopInputSchema.extend({
   id: z.string().min(1),
 });
 export type Shop = z.infer<typeof shopSchema>;
-
-function isUnique(values: readonly unknown[]): boolean {
-  return new Set(values).size === values.length;
-}

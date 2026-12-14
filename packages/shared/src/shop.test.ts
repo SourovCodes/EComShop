@@ -7,16 +7,11 @@ const valid = {
   type: 'edu',
   domain: 'school.example.ch',
   kontorShopId: null,
-  paymentMethods: ['stripe', 'invoice'],
 };
 
 describe('shopInputSchema', () => {
-  it('accepts a valid shop and fills in default header and footer', () => {
-    expect(shopInputSchema.parse(valid)).toEqual({
-      ...valid,
-      headerVariant: 'default',
-      footerVariant: 'default',
-    });
+  it('accepts a valid shop', () => {
+    expect(shopInputSchema.parse(valid)).toEqual(valid);
   });
 
   it.each(['', '   ', null])('takes %j as no domain', (domain) => {
@@ -83,27 +78,6 @@ describe('shopInputSchema', () => {
     expect(
       shopInputSchema.safeParse({ ...valid, type: 'retail' }).success,
     ).toBe(false);
-  });
-
-  it('needs at least one payment method, each only once', () => {
-    expect(
-      shopInputSchema.safeParse({ ...valid, paymentMethods: [] }).success,
-    ).toBe(false);
-    expect(
-      shopInputSchema.safeParse({
-        ...valid,
-        paymentMethods: ['stripe', 'stripe'],
-      }).success,
-    ).toBe(false);
-  });
-
-  it('refuses payment methods other than Stripe and invoice', () => {
-    for (const method of ['twint', 'card']) {
-      expect(
-        shopInputSchema.safeParse({ ...valid, paymentMethods: [method] })
-          .success,
-      ).toBe(false);
-    }
   });
 });
 
