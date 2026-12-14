@@ -53,7 +53,7 @@ async function ProductDetails({
   const t = MESSAGES[locale];
   const { id } = await params;
   const [shop, product] = await Promise.all([getShop(), getProduct(id)]);
-  if (!shop || !product) notFound();
+  if (!product) notFound();
   return (
     <article className="mt-6 flex flex-col gap-10">
       <div className="grid gap-8 md:grid-cols-2 md:gap-12">

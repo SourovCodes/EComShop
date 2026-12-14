@@ -7,6 +7,7 @@ import {
   ProductGridSkeleton,
 } from '@ecomshop/storefront/components';
 import { MESSAGES, type Locale } from '@ecomshop/storefront/i18n';
+import { parsePage } from '@ecomshop/storefront/paging';
 import { currentLocale } from './locale';
 import { TEXTS } from './texts';
 
@@ -53,13 +54,12 @@ async function Products({
   searchParams: PageProps<'/[lang]'>['searchParams'];
 }) {
   const t = MESSAGES[locale];
-  const { page: pageParam } = await searchParams;
-  const page = Math.max(1, Math.floor(Number(pageParam)) || 1);
+  const page = parsePage((await searchParams).page);
+  if (page === null) notFound();
   const [shop, products] = await Promise.all([
     getShop(),
     getProducts(page, PAGE_SIZE),
   ]);
-  if (!shop) notFound();
   const pages = Math.max(1, Math.ceil(products.total / PAGE_SIZE));
   if (page > pages) notFound();
   return (

@@ -8,7 +8,8 @@
     "./i18n": "./src/i18n.ts",
     "./locale-proxy": "./src/locale-proxy.ts",
     "./format": "./src/format.ts",
-    "./components": "./src/components/index.ts"
+    "./components": "./src/components/index.ts",
+    "./paging": "./src/paging.ts"
   },
   "scripts": {
     "lint": "oxlint",
