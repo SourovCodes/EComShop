@@ -29,9 +29,12 @@ export function Price({
     );
   }
   return (
-    <p className={`flex flex-wrap items-baseline gap-x-1.5 ${className}`}>
+    <p
+      // In a card the note sits under the price, so every card reads alike.
+      className={`flex ${size === 'lg' ? 'flex-wrap items-baseline gap-x-1.5' : 'flex-col'} ${className}`}
+    >
       <span
-        className={`font-heading text-heading font-bold tracking-tight tabular-nums ${size === 'lg' ? 'text-3xl' : 'text-[15px]'}`}
+        className={`font-heading text-heading font-semibold tabular-nums ${size === 'lg' ? 'text-4xl' : 'text-lg'}`}
       >
         {formatPrice(price, language)}
       </span>
@@ -47,7 +50,7 @@ export function Price({
 export function Stock({ inStock, t }: { inStock: boolean; t: Texts }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs font-medium ${inStock ? 'text-success' : 'text-muted'}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-bold ${inStock ? 'text-success' : 'text-muted'}`}
     >
       <span
         aria-hidden
@@ -73,34 +76,33 @@ export function ProductCard({
     <li className={`min-w-0 ${className}`}>
       <Link
         href={`/${context.language}/p/${product.sku}`}
-        className="group rounded-card ring-line hover:shadow-card flex h-full flex-col bg-white p-2 ring-1 transition-shadow sm:p-2.5"
+        className="group rounded-card border-line hover:shadow-card flex h-full flex-col border-2 bg-white p-2 transition-[box-shadow,transform] duration-200 hover:-translate-y-1 active:scale-[0.98] sm:p-2.5"
       >
-        <div className="bg-surface relative aspect-square overflow-hidden rounded-[calc(var(--radius-card)-6px)]">
+        <div className="relative aspect-square overflow-hidden rounded-[calc(var(--radius-card)-8px)] bg-white">
           {product.thumbnailUrl && (
-            // Already a small WebP: shown as it is. Multiply sets white
-            // product shots on the soft background.
+            // Already a small WebP: shown as it is.
             <Image
               src={product.thumbnailUrl}
               alt=""
               fill
               unoptimized
               sizes="320px"
-              className="object-contain p-3 mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.04]"
+              className="object-contain p-2 transition-transform duration-300 group-hover:scale-[1.05]"
             />
           )}
           {!product.inStock && (
-            <span className="text-muted absolute top-2 left-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold">
+            <span className="bg-surface text-heading absolute top-2 left-2 rounded-full px-2.5 py-1 text-[11px] font-bold">
               {t.outOfStock}
             </span>
           )}
         </div>
         <div className="flex flex-1 flex-col px-1 pt-3 pb-1">
           {product.manufacturerName && (
-            <p className="text-muted truncate text-[11px] font-semibold tracking-wider uppercase">
+            <p className="text-muted truncate text-[11px] font-bold tracking-wider uppercase">
               {product.manufacturerName}
             </p>
           )}
-          <h3 className="text-heading mt-1 line-clamp-2 min-h-[2.6em] text-sm leading-snug font-semibold">
+          <h3 className="text-heading mt-1 line-clamp-2 min-h-[2.6em] text-[15px] leading-snug font-bold">
             {product.name}
           </h3>
           <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1 pt-3">

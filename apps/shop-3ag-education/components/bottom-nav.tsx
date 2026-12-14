@@ -65,21 +65,20 @@ export function BottomNav({
   return (
     <nav
       aria-label={labels.menu}
-      className="border-line fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      className="border-line fixed inset-x-0 bottom-0 z-40 rounded-t-3xl border-t-2 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-12px_rgb(29_39_87/0.25)] md:hidden"
     >
-      <ul className="mx-auto flex max-w-lg">
+      <ul className="mx-auto flex max-w-lg px-2">
         {items.map((item) => {
           const active = item.active(path);
-          const className = `relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${active ? 'text-primary' : 'text-muted'}`;
+          const className = `flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-bold ${active ? 'text-heading' : 'text-muted'}`;
           const content = (
             <>
-              {active && (
-                <span
-                  aria-hidden
-                  className="bg-primary absolute top-0 h-0.5 w-8 rounded-b-full"
-                />
-              )}
-              {item.icon}
+              {/* The tab shown sits on a sunny pill. */}
+              <span
+                className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors ${active ? 'bg-sun' : ''}`}
+              >
+                {item.icon}
+              </span>
               {item.label}
             </>
           );

@@ -26,7 +26,7 @@ export function first(value: string | string[] | undefined) {
 }
 
 const pill =
-  'inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium transition';
+  'inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold transition';
 
 /**
  * A page of products with its toolbar (count, in stock only, order) and

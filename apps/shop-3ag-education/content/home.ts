@@ -35,6 +35,40 @@ export const benefits = {
   ],
 };
 
+export const topBrands = {
+  label: 'Top Marken',
+  title: 'Unsere Hersteller stehen für Qualität',
+  text: 'Unsere Marken sprechen für sich. Namhafte Hersteller begleiten seit Generationen Kinder beim Entdecken und Lernen mit ihren Produkten.',
+  button: 'Alle Marken',
+  items: [
+    {
+      name: 'Dusyma',
+      text: 'Komplettausstatter für Krippe, Kindergarten, Kita, Hort und Schule.',
+      image: '/images/brand-dusyma.jpg',
+    },
+    {
+      name: 'Tiger Media',
+      text: 'Die sichere Hörspielbox, intuitiv und voller kindgerechter Vielfalt. Für kleine Ohren mit großem Entdeckergeist.',
+      image: '/images/brand-tiger-media.jpg',
+    },
+    {
+      name: 'waytoplay',
+      text: 'Ob traditionellen Spielstrassen oder die mit dem Toy Award ausgezeichneten Arches - waytoplay steht für Qualität.',
+      image: '/images/brand-waytoplay.jpg',
+    },
+    {
+      name: 'Magna-Tiles',
+      text: 'Die originalen Magna-Tiles aus den USA bieten stundenlangen OpenEnded Spielspass.',
+      image: '/images/brand-magna-tiles.jpg',
+    },
+    {
+      name: 'Wikki Stix',
+      text: 'sind aus Garn und Wachs hergestellte Stix, welche immer wieder verwendet werden können.',
+      image: '/images/brand-wikki-stix.jpg',
+    },
+  ],
+};
+
 export const knowHow = {
   title: 'Unser Know-How für Eure Kinder',
   text: 'Dusyma und die Spielzeug 3 AG blicken zusammen auf eine fast 150 jährige Erfahrung im Spielwaren- und Bildungsmarkt zurück. Gemeinsam sind wir für Euch und Eure Kinder da.',

@@ -5,32 +5,47 @@
 @source '../../../packages/storefront/src';
 
 /*
- * 3ag Education's look: the logo's red for actions, a deep ink blue for
- * text, warm off-white surfaces, one friendly sans-serif (Plus Jakarta
- * Sans), soft round corners. The shared components take their colours,
- * fonts and corners from here.
+ * 3ag Education's look: a toy shop for people who teach. Round, friendly
+ * letters (Fredoka for headings, Nunito for text), the logo's red for
+ * actions, a deep ink blue for text on a warm cream page, and a box of toy
+ * colours (sun, sky, leaf, berry, grape) for tiles, stickers and shapes.
+ * Big round corners and a soft "block" shadow under cards and buttons. The
+ * shared components take colours, fonts and corners from the first group.
  */
 @theme inline {
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-nunito), ui-rounded, system-ui, sans-serif;
+  --font-heading: var(--font-fredoka), ui-rounded, system-ui, sans-serif;
 }
 
 @theme {
-  --color-primary: #a8120f;
-  --color-primary-strong: #860e0b;
-  --color-primary-soft: #fbeeea;
-  --color-heading: #14213d;
-  --color-body: #3b4559;
-  --color-muted: #6b7489;
-  --color-line: #e8e3db;
-  --color-surface: #f5f1ea;
-  --color-page: #fcfbf8;
-  --color-success: #1d7a4b;
-  --color-sun: #f4b63f;
-  --radius-card: 16px;
-  --radius-control: 10px;
-  --shadow-card:
-    0 1px 2px rgb(20 33 61 / 0.04), 0 8px 24px rgb(20 33 61 / 0.08);
+  --color-primary: #e2332b;
+  --color-primary-strong: #bd1f18;
+  --color-primary-soft: #ffe8e2;
+  --color-heading: #1d2757;
+  --color-body: #414a6b;
+  --color-muted: #7a819c;
+  --color-line: #efe6d3;
+  --color-surface: #fff3d9;
+  --color-page: #fffaf0;
+  --color-success: #1c9a58;
+  --radius-card: 24px;
+  --radius-control: 14px;
+  --shadow-card: 0 6px 0 0 #efe6d3, 0 18px 30px -12px rgb(29 39 87 / 0.18);
+
+  /* The toy box: this shop's own colours, each with a soft version. */
+  --color-sun: #ffc83a;
+  --color-sun-soft: #fff0c2;
+  --color-sky: #3fb0ee;
+  --color-sky-soft: #dbf1fd;
+  --color-leaf: #3fbf7f;
+  --color-leaf-soft: #dcf5e6;
+  --color-berry: #f2679f;
+  --color-berry-soft: #fde3ee;
+  --color-grape: #8a6be6;
+  --color-grape-soft: #e9e2fb;
+  /* The block under a button: pressed down on tap. */
+  --shadow-block: 0 4px 0 0 rgb(29 39 87 / 0.18);
+  --shadow-block-primary: 0 4px 0 0 #9f1812;
 }
 
 html {
@@ -40,4 +55,41 @@ html {
 body {
   background: var(--color-page);
   color: var(--color-body);
+}
+
+/* A button that sits on a block and sinks into it when pressed. */
+.btn-block {
+  box-shadow: var(--shadow-block);
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s,
+    background-color 0.15s;
+}
+.btn-block:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 0 rgb(29 39 87 / 0.18);
+}
+.btn-block-primary {
+  box-shadow: var(--shadow-block-primary);
+}
+.btn-block-primary:active {
+  box-shadow: 0 1px 0 0 #9f1812;
+}
+
+/* Shapes that drift a little; still for those who asked for less motion. */
+@keyframes float {
+  from {
+    transform: translateY(0) rotate(var(--turn, 0deg));
+  }
+  to {
+    transform: translateY(-8px) rotate(calc(var(--turn, 0deg) + 6deg));
+  }
+}
+.float {
+  animation: float 4s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .float {
+    animation: none;
+  }
 }

@@ -10,7 +10,7 @@ export function PageTitle({
 }) {
   return (
     <div className="mb-5 md:mb-6">
-      <h1 className="font-heading text-heading text-2xl font-bold tracking-tight sm:text-3xl">
+      <h1 className="font-heading text-heading text-3xl leading-tight font-semibold sm:text-4xl">
         {children}
       </h1>
       {subtitle && <p className="text-muted mt-1 text-sm">{subtitle}</p>}

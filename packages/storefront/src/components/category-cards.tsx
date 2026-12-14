@@ -170,7 +170,7 @@ export function CategoryChips({
 }) {
   if (categories.length === 0) return null;
   const chip = (active: boolean) =>
-    `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${active ? 'bg-heading text-white' : 'bg-white text-heading ring-1 ring-line hover:ring-[var(--color-heading)]'}`;
+    `inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition ${active ? 'bg-heading text-white' : 'bg-white text-heading ring-1 ring-line hover:ring-[var(--color-heading)]'}`;
   return (
     <ul className="no-scrollbar -mx-4 mb-5 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0">
       {first && (

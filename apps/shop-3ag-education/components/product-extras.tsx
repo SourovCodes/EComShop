@@ -21,11 +21,11 @@ export function ProductActions({
   );
   return (
     <div>
-      <div className="flex flex-col gap-2.5 sm:flex-row">
+      <div className="flex flex-col gap-3 sm:flex-row">
         {contact.email && (
           <a
             href={`mailto:${contact.email}?subject=${subject}`}
-            className="bg-primary hover:bg-primary-strong inline-flex h-12 shrink-0 items-center sm:flex-1 justify-center gap-2 rounded-full px-6 text-[15px] font-semibold text-white transition-colors"
+            className="btn-block btn-block-primary bg-primary hover:bg-primary-strong inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-full px-6 text-lg font-extrabold text-white sm:flex-1"
           >
             <MailIcon className="size-5" />
             {st.inquiry}
@@ -34,14 +34,14 @@ export function ProductActions({
         {contact.phone && (
           <a
             href={phoneHref(contact.phone)}
-            className="text-heading ring-line hover:ring-heading inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-[15px] font-semibold ring-1 transition"
+            className="btn-block text-heading inline-flex h-14 items-center justify-center gap-2 rounded-full bg-white px-6 text-lg font-extrabold"
           >
             <PhoneIcon className="size-5" />
             {st.call}
           </a>
         )}
       </div>
-      <p className="text-muted mt-2.5 text-xs">{st.inquiryHint}</p>
+      <p className="text-muted mt-3.5 text-sm">{st.inquiryHint}</p>
     </div>
   );
 }

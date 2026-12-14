@@ -26,7 +26,7 @@ export function SortSelect({
           const option = options.find((o) => o.value === event.target.value);
           if (option) router.push(option.href, { scroll: false });
         }}
-        className="text-heading ring-line hover:ring-heading appearance-none rounded-full bg-white py-2 pr-9 pl-3.5 text-sm font-medium ring-1 outline-none focus-visible:ring-2"
+        className="text-heading ring-line hover:ring-heading appearance-none rounded-full bg-white py-2.5 pr-9 pl-4 text-sm font-bold ring-1 outline-none focus-visible:ring-2"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

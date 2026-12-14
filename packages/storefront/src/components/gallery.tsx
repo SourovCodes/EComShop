@@ -36,7 +36,7 @@ export function Gallery({
           const element = event.currentTarget;
           setShown(Math.round(element.scrollLeft / element.clientWidth));
         }}
-        className="no-scrollbar rounded-card bg-surface flex snap-x snap-mandatory overflow-x-auto"
+        className="no-scrollbar rounded-card border-line flex snap-x snap-mandatory overflow-x-auto border-2 bg-white"
       >
         {images.map((image, index) => (
           <li
@@ -49,7 +49,7 @@ export function Gallery({
               fill
               priority={index === 0}
               sizes="(min-width: 768px) 560px, 100vw"
-              className="object-contain p-4 mix-blend-multiply sm:p-6"
+              className="object-contain p-4 sm:p-6"
             />
           </li>
         ))}
@@ -75,7 +75,7 @@ export function Gallery({
                   onClick={() => show(index)}
                   aria-label={showLabel.replace('{n}', String(index + 1))}
                   aria-pressed={index === shown}
-                  className={`bg-surface relative block aspect-square w-full overflow-hidden rounded-xl ring-2 transition ${index === shown ? 'ring-heading' : 'ring-transparent hover:ring-[var(--color-line)]'}`}
+                  className={`relative block aspect-square w-full overflow-hidden rounded-xl bg-white ring-2 transition ${index === shown ? 'ring-heading' : 'ring-transparent hover:ring-[var(--color-line)]'}`}
                 >
                   <Image
                     src={item.thumbnailUrl}
@@ -83,7 +83,7 @@ export function Gallery({
                     fill
                     unoptimized
                     sizes="96px"
-                    className="object-contain p-1.5 mix-blend-multiply"
+                    className="object-contain p-1.5"
                   />
                 </button>
               </li>

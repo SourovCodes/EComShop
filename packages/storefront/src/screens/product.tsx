@@ -116,7 +116,7 @@ async function Content({
               {product.manufacturerName}
             </p>
           )}
-          <h1 className="font-heading text-heading text-2xl leading-tight font-bold tracking-tight sm:text-3xl">
+          <h1 className="font-heading text-heading text-[1.75rem] leading-tight font-semibold sm:text-4xl">
             {product.name}
           </h1>
           <p className="text-muted mt-2 text-sm">

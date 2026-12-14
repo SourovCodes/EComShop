@@ -15,14 +15,14 @@ export function SectionHeader({
     <div className="mb-4 flex items-end justify-between gap-4">
       <h2
         id={id}
-        className="font-heading text-heading text-xl font-bold tracking-tight sm:text-2xl"
+        className="font-heading text-heading text-2xl leading-tight font-semibold sm:text-3xl"
       >
         {title}
       </h2>
       {link && (
         <Link
           href={link.href}
-          className="text-primary hover:text-primary-strong inline-flex shrink-0 items-center gap-1 text-sm font-semibold"
+          className="text-primary hover:text-primary-strong inline-flex shrink-0 items-center gap-1 text-sm font-bold"
         >
           {link.label}
           <svg

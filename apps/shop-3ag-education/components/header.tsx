@@ -1,4 +1,3 @@
-import { LanguageSwitcher } from '@ecomshop/storefront/components/language-switcher';
 import type { CategoryNode } from '@ecomshop/storefront/lib/categories';
 import type { Language, Texts } from '@ecomshop/storefront/lib/i18n';
 import Form from 'next/form';
@@ -18,6 +17,9 @@ type Props = {
   st: ShopTexts;
 };
 
+/** The toy box's colours in turn, for dots and tiles. */
+const DOTS = ['bg-sun', 'bg-sky', 'bg-leaf', 'bg-berry', 'bg-grape'];
+
 /** The search, always in view: Enter searches (the button is for readers). */
 function SearchBox({
   language,
@@ -30,7 +32,6 @@ function SearchBox({
         <label htmlFor={id} className="sr-only">
           {t.search}
         </label>
-        <SearchIcon className="text-muted pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2" />
         <input
           id={id}
           name="q"
@@ -39,10 +40,14 @@ function SearchBox({
           maxLength={200}
           enterKeyHint="search"
           placeholder={t.search}
-          className="bg-surface text-heading placeholder:text-muted focus:ring-heading/20 h-11 w-full rounded-full pr-4 pl-11 text-[15px] outline-none focus:bg-white focus:ring-2"
+          className="border-line text-heading placeholder:text-muted focus:border-sun h-12 w-full rounded-full border-2 bg-white pr-14 pl-5 text-base font-semibold outline-none"
         />
-        <button type="submit" className="sr-only">
-          {t.searchButton}
+        <button
+          type="submit"
+          aria-label={t.searchButton}
+          className="bg-sun text-heading absolute top-1.5 right-1.5 flex size-9 items-center justify-center rounded-full"
+        >
+          <SearchIcon className="size-5" />
         </button>
       </Form>
     </search>
@@ -53,9 +58,10 @@ function SearchBox({
 const MENU_CATEGORIES = 7;
 
 /**
- * The header, sticky. Phones: logo and languages, then the search across
- * the whole width. Large screens: logo, search, phone and languages in one
- * row, and the top categories as a menu under it.
+ * The header. Phones: a thin strip of promises, then logo and a call
+ * button, then the search across the whole width (the part that stays in
+ * view). Large screens: logo, search and phone in one row, and the top
+ * categories as a menu under it.
  */
 export function Header({
   shopName,
@@ -66,92 +72,101 @@ export function Header({
   st,
 }: Props) {
   const menuLink =
-    'hover:text-heading block rounded-full px-3 py-2 transition-colors hover:bg-surface';
+    'hover:bg-surface flex items-center gap-2 rounded-full px-3 py-2 transition-colors';
   return (
-    <header className="border-line sticky top-0 z-30 border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
-      <div className="mx-auto flex h-14 w-full max-w-[1240px] items-center gap-4 px-4 sm:px-6 md:h-[4.5rem] md:gap-8">
-        <Link href={`/${language}`} className="shrink-0" aria-label={shopName}>
-          <Image
-            src="/images/logo.png"
-            alt={shopName}
-            width={500}
-            height={130}
-            priority
-            className="h-8 w-auto md:h-10"
-          />
-        </Link>
-        <div className="hidden max-w-xl flex-1 md:block">
-          <SearchBox language={language} t={t} id="search-wide" />
-        </div>
-        {contact.phone && (
+    <>
+      <p className="bg-heading truncate px-4 py-1.5 text-center text-xs font-bold text-white">
+        {st.strip}
+      </p>
+      <header className="border-line sticky top-0 z-30 border-b-2 bg-white">
+        <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center gap-4 px-4 sm:px-6 md:h-20 md:gap-8">
+          <Link
+            href={`/${language}`}
+            className="shrink-0"
+            aria-label={shopName}
+          >
+            <Image
+              src="/images/logo.png"
+              alt={shopName}
+              width={500}
+              height={130}
+              priority
+              className="h-9 w-auto md:h-11"
+            />
+          </Link>
+          <div className="hidden max-w-xl flex-1 md:block">
+            <SearchBox language={language} t={t} id="search-wide" />
+          </div>
           <a
             href={phoneHref(contact.phone)}
             aria-label={`${st.callUs}: ${contact.phone}`}
-            className="ml-auto hidden items-center gap-2.5 lg:flex"
+            className="ml-auto flex items-center gap-2.5"
           >
-            <span className="bg-primary-soft text-primary flex size-9 items-center justify-center rounded-full">
-              <PhoneIcon className="size-[18px]" />
+            <span className="bg-leaf-soft text-heading flex size-11 items-center justify-center rounded-full">
+              <PhoneIcon className="size-5" />
             </span>
-            <span className="leading-tight">
-              <span className="text-heading block text-sm font-semibold">
+            <span className="hidden leading-tight lg:block">
+              <span className="font-heading text-heading block text-base font-semibold">
                 {contact.phone}
               </span>
-              {contact.phoneHours && (
-                <span className="text-muted block text-xs">
-                  {contact.phoneHours}
-                </span>
-              )}
+              <span className="text-muted block text-xs font-semibold">
+                {contact.phoneHours}
+              </span>
             </span>
           </a>
-        )}
-        <div className="ml-auto lg:ml-0">
-          <LanguageSwitcher language={language} label={t.language} />
         </div>
-      </div>
-      <div className="px-4 pb-3 sm:px-6 md:hidden">
-        <SearchBox language={language} t={t} id="search" />
-      </div>
-      <nav aria-label={t.menu} className="border-line hidden border-t md:block">
-        {/* Tablets: one row that scrolls sideways; from lg the hover menus. */}
-        <ul className="text-body no-scrollbar mx-auto flex w-full max-w-[1240px] items-center gap-1 overflow-x-auto px-4 py-1.5 text-sm font-medium whitespace-nowrap sm:px-6 lg:overflow-visible">
-          <li>
-            <Link
-              href={`/${language}/categories`}
-              className={`${menuLink} text-heading font-semibold`}
-            >
-              {t.categories}
-            </Link>
-          </li>
-          {categories.slice(0, MENU_CATEGORIES).map((category) => (
-            <li key={category.id} className="group relative">
-              <Link href={category.href} className={menuLink}>
-                {category.name}
+        <div className="px-4 pb-3 sm:px-6 md:hidden">
+          <SearchBox language={language} t={t} id="search" />
+        </div>
+        <nav
+          aria-label={t.menu}
+          className="border-line hidden border-t-2 md:block"
+        >
+          {/* Tablets: one row that scrolls sideways; from lg the hover menus. */}
+          <ul className="text-heading no-scrollbar mx-auto flex w-full max-w-[1240px] items-center gap-1 overflow-x-auto px-4 py-2 text-sm font-bold whitespace-nowrap sm:px-6 lg:overflow-visible">
+            <li>
+              <Link
+                href={`/${language}/categories`}
+                className="bg-heading rounded-full px-4 py-2 text-white"
+              >
+                {st.allCategories}
               </Link>
-              {category.children.length > 0 && (
-                // Opens on hover and for the keyboard (from lg: on tablets the
-                // row scrolls, which would clip it).
-                <ul className="ring-line invisible absolute top-full left-0 z-20 hidden min-w-60 lg:block rounded-2xl bg-white p-2 opacity-0 shadow-[var(--shadow-card)] ring-1 transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-                  {category.children.map((child) => (
-                    <li key={child.id}>
-                      <Link
-                        href={child.href}
-                        className="hover:bg-surface hover:text-heading block rounded-lg px-3 py-2"
-                      >
-                        {child.name}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </li>
-          ))}
-          <li className="ml-auto">
-            <a href="#contact" className={menuLink}>
-              {t.contact}
-            </a>
-          </li>
-        </ul>
-      </nav>
-    </header>
+            {categories.slice(0, MENU_CATEGORIES).map((category, index) => (
+              <li key={category.id} className="group relative">
+                <Link href={category.href} className={menuLink}>
+                  <span
+                    aria-hidden
+                    className={`size-2.5 rounded-full ${DOTS[index % DOTS.length]}`}
+                  />
+                  {category.name}
+                </Link>
+                {category.children.length > 0 && (
+                  // Opens on hover and for the keyboard (from lg: on tablets
+                  // the row scrolls, which would clip it).
+                  <ul className="border-line invisible absolute top-full left-0 z-20 hidden max-h-[70vh] min-w-64 overflow-y-auto rounded-3xl border-2 bg-white p-2 font-semibold opacity-0 shadow-[var(--shadow-card)] transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 lg:block">
+                    {category.children.map((child) => (
+                      <li key={child.id}>
+                        <Link
+                          href={child.href}
+                          className="hover:bg-surface block rounded-2xl px-3.5 py-2"
+                        >
+                          {child.name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+            <li className="ml-auto">
+              <a href="#contact" className={menuLink}>
+                {t.contact}
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </header>
+    </>
   );
 }
