@@ -11,6 +11,7 @@ import { HealthModule } from './health/health.module.js';
 import { MediaController } from './media/media.controller.js';
 import { storageOptions } from './media/storage.config.js';
 import { KontorModule } from './kontor/kontor.module.js';
+import { OrdersModule } from './orders/orders.module.js';
 import { StorefrontModule } from './storefront/storefront.module.js';
 
 @Module({
@@ -33,6 +34,7 @@ import { StorefrontModule } from './storefront/storefront.module.js';
     KontorModule,
     StorefrontModule,
     AccountsModule,
+    OrdersModule,
     HealthModule,
   ],
   controllers: [MediaController],

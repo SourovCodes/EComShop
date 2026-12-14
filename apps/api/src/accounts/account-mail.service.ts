@@ -4,7 +4,7 @@ import { INVITATION_DAYS, PASSWORD_RESET_HOURS } from '@ecomshop/shared';
 import type { ShopRow } from '../db/schema.js';
 import { storefrontUrl } from './mail.config.js';
 
-type MailShop = Pick<ShopRow, 'name' | 'domain' | 'email'>;
+export type MailShop = Pick<ShopRow, 'name' | 'domain' | 'email'>;
 
 /**
  * The emails about accounts, in German like the storefronts. Sending never
@@ -135,7 +135,7 @@ export class AccountMailService {
    * The token goes after `#`, which browsers don't send to servers or put
    * in the Referer, so it stays out of logs.
    */
-  private link(shop: MailShop, path: string, token?: string): string | null {
+  link(shop: MailShop, path: string, token?: string): string | null {
     const base = storefrontUrl(shop);
     if (!base) return null;
     return `${base}/de${path}${token ? `#${token}` : ''}`;
@@ -148,7 +148,7 @@ export class AccountMailService {
     return Promise.resolve(false);
   }
 
-  private async send(
+  async send(
     shop: MailShop,
     to: string | string[],
     subject: string,

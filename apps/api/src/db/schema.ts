@@ -8,6 +8,8 @@ import type {
   BillingAddress,
   Address,
   KontorImageSkip,
+  OrderLine,
+  OrderStatus,
   OrganizationRole,
   OrganizationStatus,
   PermissionOverrides,
@@ -20,6 +22,7 @@ import {
   integer,
   jsonb,
   pgEnum,
+  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -612,6 +615,67 @@ export const organizationInvitations = pgTable(
   ],
 );
 
+/** Order numbers: one run for every shop, starting at 100001. */
+export const orderNumbers = pgSequence('order_number_seq', {
+  startWith: 100001,
+});
+
+/**
+ * Orders (migration 0040), each a snapshot: what was bought, for how much
+ * and where to, as it was when placed. Never deleted; the organization and
+ * customer may go (their names stay here).
+ */
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    number: integer()
+      .notNull()
+      .default(sql`nextval('order_number_seq')`),
+    shopId: uuid('shop_id')
+      .notNull()
+      .references(() => shops.id),
+    organizationId: uuid('organization_id').references(() => organizations.id, {
+      onDelete: 'set null',
+    }),
+    customerId: uuid('customer_id').references(() => customers.id, {
+      onDelete: 'set null',
+    }),
+    status: text().$type<OrderStatus>().notNull().default('pending'),
+    organizationName: text('organization_name').notNull(),
+    customerName: text('customer_name').notNull(),
+    customerEmail: text('customer_email').notNull(),
+    /** The customer's own reference; empty for none. */
+    reference: text().notNull().default(''),
+    lines: jsonb().$type<OrderLine[]>().notNull(),
+    /** In rappen. */
+    subtotal: integer().notNull(),
+    shipping: integer().notNull(),
+    total: integer().notNull(),
+    pricesIncludeVat: boolean('prices_include_vat').notNull(),
+    billing: jsonb().$type<BillingAddress>().notNull(),
+    delivery: jsonb().$type<Address & { name: string }>().notNull(),
+    /** Stripe's Checkout Session and, once paid, its payment. */
+    stripeSessionId: text('stripe_session_id'),
+    stripePaymentId: text('stripe_payment_id'),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    shippedAt: timestamp('shipped_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('orders_number_key').on(table.number),
+    index('orders_shop_created_idx').on(table.shopId, table.createdAt),
+    index('orders_organization_idx').on(table.organizationId),
+    index('orders_customer_idx').on(table.customerId),
+    check(
+      'orders_status_check',
+      sql`${table.status} in ('pending', 'paid', 'shipped', 'cancelled')`,
+    ),
+  ],
+);
+
+export type OrderRow = typeof orders.$inferSelect;
 export type CustomerRow = typeof customers.$inferSelect;
 export type OrganizationRow = typeof organizations.$inferSelect;
 export type OrganizationMemberRow = typeof organizationMembers.$inferSelect;

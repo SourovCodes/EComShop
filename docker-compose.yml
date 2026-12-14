@@ -41,6 +41,11 @@ services:
       # without SMTP_URL none are sent. Set both on FlyWP.
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Stripe, one account per shop, named after the shop's short name
+      # (3ag-education). Optional: without the key that shop takes no
+      # orders. A new shop that takes payments needs its two lines here.
+      STRIPE_SECRET_KEY_3AG_EDUCATION: ${STRIPE_SECRET_KEY_3AG_EDUCATION:-}
+      STRIPE_WEBHOOK_SECRET_3AG_EDUCATION: ${STRIPE_WEBHOOK_SECRET_3AG_EDUCATION:-}
       # Kontor (the CRM), to sync categories from. Optional: without the
       # key the admin says Kontor isn't set up. Set it on FlyWP.
       KONTOR_API_KEY: ${KONTOR_API_KEY:-}

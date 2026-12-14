@@ -39,6 +39,8 @@
         "SMTP_URL",
         "MAIL_FROM",
         "STOREFRONT_URL",
+        "STRIPE_SECRET_KEY_3AG_EDUCATION",
+        "STRIPE_WEBHOOK_SECRET_3AG_EDUCATION",
         "API_INTERNAL_URL",
         "NEXT_PUBLIC_API_URL"
       ]

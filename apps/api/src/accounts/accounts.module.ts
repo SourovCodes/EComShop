@@ -30,6 +30,11 @@ import { OrganizationsService } from './organizations.service.js';
     CustomerSessionsService,
     OrganizationsService,
   ],
-  exports: [CustomerGuard, CustomerSessionsService],
+  exports: [
+    AccountMailService,
+    CustomerGuard,
+    CustomerSessionsService,
+    OrganizationsService,
+  ],
 })
 export class AccountsModule {}
