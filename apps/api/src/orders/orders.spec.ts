@@ -247,6 +247,16 @@ describe.skipIf(!url)('Orders (PostgreSQL)', () => {
     await send(cart()).expect(409);
     await db.update(products).set({ stock: 10 }).where(eq(products.sku, skuB));
     await send({ ...cart(), locationId: shop }).expect(400);
+    // A shop that isn't set to take Stripe: not the cart's fault, so 503.
+    await db
+      .update(shops)
+      .set({ paymentMethods: [] })
+      .where(eq(shops.id, shop));
+    await send(cart()).expect(503);
+    await db
+      .update(shops)
+      .set({ paymentMethods: ['stripe'] })
+      .where(eq(shops.id, shop));
     expect(payments.sessions.size).toBe(0);
   });
 
