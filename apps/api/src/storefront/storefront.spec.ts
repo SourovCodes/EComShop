@@ -47,6 +47,8 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       domain: domain === undefined ? `sf-${n}-${run}.example.ch` : domain,
       kontorShopId: null,
       paymentMethods: ['invoice'],
+      shippingFee: 900,
+      freeShippingFrom: 10000,
     });
     shopIds.push(shop.id);
     return shop;
@@ -130,6 +132,8 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       type: 'b2c',
       pricesShown: true,
       pricesIncludeVat: true,
+      shippingFee: 900,
+      freeShippingFrom: 10000,
     };
     expect(await storefront.shop(shop.id)).toEqual(expected);
     expect(await storefront.shopByKey(`SF-${run}-1`)).toEqual(expected);
@@ -423,5 +427,65 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
         .where(eq(products.manufacturerId, maker.id));
       await db.delete(manufacturers).where(eq(manufacturers.id, maker.id));
     }
+  });
+
+  it('prices a cart: fitted quantities, problems, shipping and total', async () => {
+    const shop = await newShop('b2c');
+    const pens = await newProduct('Stifte', {
+      minQuantity: 5,
+      quantityStep: 5,
+    });
+    const empty = await newProduct('Leer', { stock: 0 });
+    const unpriced = await newProduct('Gratis', {
+      prices: { b2c: null, b2b: 1, edu: 1 },
+    });
+    const off = await newProduct('Weg', { active: false });
+
+    const cart = await storefront.cart(shop.id, {
+      items: [
+        { sku: pens.sku.toLowerCase(), quantity: 2 },
+        { sku: pens.sku, quantity: 4 },
+        { sku: empty.sku, quantity: 1 },
+        { sku: unpriced.sku, quantity: 1 },
+        { sku: off.sku, quantity: 1 },
+        { sku: 'nicht-da', quantity: 1 },
+      ],
+    });
+    expect(
+      cart.lines.map(({ product, quantity, total, problem }) => ({
+        sku: product.sku,
+        quantity,
+        total,
+        problem,
+      })),
+    ).toEqual([
+      // 2 + 4 asked: the next step above the minimum of 5.
+      { sku: pens.sku, quantity: 10, total: 10000, problem: null },
+      { sku: empty.sku, quantity: 1, total: 1000, problem: 'outOfStock' },
+      { sku: unpriced.sku, quantity: 1, total: null, problem: 'noPrice' },
+    ]);
+    expect(cart.removed).toEqual([off.sku, 'nicht-da']);
+    // Only what can be ordered counts; from 100.00 shipping is free.
+    expect(cart).toMatchObject({
+      subtotal: 10000,
+      shipping: 0,
+      total: 10000,
+      orderable: false,
+    });
+
+    const small = await storefront.cart(shop.id, {
+      items: [{ sku: pens.sku, quantity: 5 }],
+    });
+    expect(small).toMatchObject({
+      subtotal: 5000,
+      shipping: 900,
+      total: 5900,
+      orderable: true,
+    });
+    expect(await storefront.cart(shop.id, { items: [] })).toMatchObject({
+      lines: [],
+      total: 0,
+      orderable: false,
+    });
   });
 });

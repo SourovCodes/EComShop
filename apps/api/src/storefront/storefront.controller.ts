@@ -1,6 +1,9 @@
 import {
+  Body,
   Controller,
   Get,
+  HttpCode,
+  Post,
   Param,
   ParseUUIDPipe,
   Query,
@@ -8,7 +11,10 @@ import {
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import {
+  cartInputSchema,
   storefrontProductsQuerySchema,
+  type CartInputData,
+  type StorefrontCart,
   type StorefrontCategory,
   type StorefrontProduct,
   type StorefrontProductPage,
@@ -19,6 +25,11 @@ import { StorefrontService } from './storefront.service.js';
 
 const validProductsQuery = {
   schema: storefrontProductsQuerySchema,
+  pipes: [new StandardSchemaValidationPipe()],
+};
+
+const validCart = {
+  schema: cartInputSchema,
   pipes: [new StandardSchemaValidationPipe()],
 };
 
@@ -58,6 +69,20 @@ export class StorefrontController {
     @Query(validProductsQuery) query: StorefrontProductsQueryData,
   ): Promise<StorefrontProductPage> {
     return this.storefront.products(shopId, query);
+  }
+
+  /**
+   * What a cart (SKUs and quantities, kept in the visitor's browser) is
+   * right now: prices, what can't be ordered, shipping, total. A POST only
+   * for its body: it changes nothing.
+   */
+  @Post(':shopId/cart')
+  @HttpCode(200)
+  cart(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Body(validCart) body: CartInputData,
+  ): Promise<StorefrontCart> {
+    return this.storefront.cart(shopId, body);
   }
 
   @Get(':shopId/products/:sku')

@@ -4,6 +4,11 @@ import { StorageDisk } from '@nestjs/storage';
 import {
   PRICES_INCLUDE_VAT,
   PRICES_PUBLIC,
+  fitQuantity,
+  shippingCost,
+  type CartInputData,
+  type StorefrontCart,
+  type StorefrontCartLine,
   type ShopType,
   type StorefrontCategory,
   type StorefrontProduct,
@@ -226,6 +231,75 @@ export class StorefrontService {
   }
 
   /**
+   * What a cart is right now in this shop: each asked product that is
+   * still sold, with its price and a quantity that can be ordered, then
+   * shipping and the total. Stores nothing.
+   */
+  async cart(shopId: string, input: CartInputData): Promise<StorefrontCart> {
+    const shop = await this.shopRow(shopId);
+    // A SKU asked twice (in any case) is one line with both quantities.
+    const asked = new Map<string, { sku: string; quantity: number }>();
+    for (const item of input.items) {
+      const key = item.sku.toLowerCase();
+      const line = asked.get(key);
+      if (line) line.quantity += item.quantity;
+      else asked.set(key, { ...item });
+    }
+    const rows = asked.size
+      ? await this.db
+          .select({
+            ...listColumns(shop.type),
+            minQuantity: products.minQuantity,
+            quantityStep: products.quantityStep,
+          })
+          .from(products)
+          .where(
+            and(
+              eq(products.active, true),
+              inArray(sql`lower(${products.sku})`, [...asked.keys()]),
+            ),
+          )
+      : [];
+    const found = new Map(rows.map((row) => [row.sku.toLowerCase(), row]));
+    const lines: StorefrontCartLine[] = [];
+    const removed: string[] = [];
+    for (const [key, item] of asked) {
+      const row = found.get(key);
+      if (!row) {
+        removed.push(item.sku);
+        continue;
+      }
+      const quantity = fitQuantity(
+        item.quantity,
+        row.minQuantity,
+        row.quantityStep,
+      );
+      lines.push({
+        product: this.toListItem(row),
+        minQuantity: row.minQuantity,
+        quantityStep: row.quantityStep,
+        quantity,
+        total: row.price === null ? null : row.price * quantity,
+        problem:
+          row.price === null ? 'noPrice' : row.inStock ? null : 'outOfStock',
+      });
+    }
+    const subtotal = lines.reduce(
+      (sum, line) => sum + (line.problem ? 0 : (line.total ?? 0)),
+      0,
+    );
+    const shipping = subtotal > 0 ? shippingCost(shop, subtotal) : 0;
+    return {
+      lines,
+      removed,
+      subtotal,
+      shipping,
+      total: subtotal + shipping,
+      orderable: subtotal > 0 && lines.every((line) => !line.problem),
+    };
+  }
+
+  /**
    * The category and every one under it, of those the shop shows; none
    * when the shop doesn't show the category itself.
    */
@@ -272,6 +346,8 @@ function toShop(row: ShopRow): StorefrontShop {
     type: row.type,
     pricesShown: PRICES_PUBLIC[row.type],
     pricesIncludeVat: PRICES_INCLUDE_VAT[row.type],
+    shippingFee: row.shippingFee,
+    freeShippingFrom: row.freeShippingFrom,
   };
 }
 

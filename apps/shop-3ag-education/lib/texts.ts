@@ -22,10 +22,10 @@ const de = {
     'Unser Team hilft bei der Auswahl, bei Mengen für Ihre Einrichtung und bei allem rund um Ihre Bestellung.',
   call: 'Anrufen',
   writeEmail: 'E-Mail schreiben',
-  inquiry: 'Per E-Mail anfragen',
-  inquirySubject: (name: string, sku: string) => `Anfrage: ${name} (${sku})`,
   inquiryHint:
-    'Online bestellen ist bald möglich. Bis dahin beantworten wir Ihre Anfrage persönlich.',
+    'Online bezahlen ist bald möglich. Bis dahin nehmen wir Ihre Bestellung gerne telefonisch entgegen.',
+  checkoutSoon:
+    'Online bezahlen ist bald möglich. Bis dahin nehmen wir Ihre Bestellung gerne telefonisch entgegen.',
   guarantee: 'Bis zu 5 Jahre Garantie',
   pedagogical: 'Pädagogisch wertvoll',
   advice: 'Persönliche Beratung',

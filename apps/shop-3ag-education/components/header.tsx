@@ -1,5 +1,6 @@
 import type { CategoryNode } from '@ecomshop/storefront/lib/categories';
 import type { Language, Texts } from '@ecomshop/storefront/lib/i18n';
+import { CartCount, CartIcon } from '@ecomshop/storefront/components/cart';
 import Form from 'next/form';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -115,6 +116,14 @@ export function Header({
               </span>
             </span>
           </a>
+          <Link
+            href={`/${language}/cart`}
+            aria-label={t.cart}
+            className="bg-sun-soft text-heading relative flex size-11 shrink-0 items-center justify-center rounded-full"
+          >
+            <CartIcon className="size-5" />
+            <CartCount className="absolute -top-1 -right-1" />
+          </Link>
         </div>
         <div className="px-4 pb-3 sm:px-6 md:hidden">
           <SearchBox language={language} t={t} id="search" />

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { rappenSchema } from './money.js';
 import { PAYMENT_METHODS, SHOP_TYPES } from './constants.js';
 
 export const shopTypeSchema = z.enum(SHOP_TYPES);
@@ -94,6 +95,16 @@ export const shopInputSchema = z.object({
     .array(paymentMethodSchema)
     .min(1, 'Pick at least one payment method')
     .refine(isUnique, 'Each payment method only once'),
+  /**
+   * What sending one order costs, in rappen, with or without VAT as the
+   * shop's prices are (PRICES_INCLUDE_VAT); null: shipping isn't charged.
+   */
+  shippingFee: rappenSchema.nullable(),
+  /**
+   * Orders whose products come to at least this much (rappen) are sent
+   * free; null: never free.
+   */
+  freeShippingFrom: rappenSchema.nullable(),
 });
 export type ShopInput = z.input<typeof shopInputSchema>;
 /** A shop input after validation (defaults filled in, domain normalised). */
@@ -104,6 +115,22 @@ export const shopSchema = shopInputSchema.extend({
   id: z.string().min(1),
 });
 export type Shop = z.infer<typeof shopSchema>;
+
+/**
+ * What sending an order costs in this shop, given what its products come
+ * to (both in rappen): 0 when shipping isn't charged or the order is large
+ * enough.
+ */
+export function shippingCost(
+  shop: Pick<Shop, 'shippingFee' | 'freeShippingFrom'>,
+  subtotal: number,
+): number {
+  if (shop.shippingFee === null) return 0;
+  if (shop.freeShippingFrom !== null && subtotal >= shop.freeShippingFrom) {
+    return 0;
+  }
+  return shop.shippingFee;
+}
 
 function isUnique(values: readonly unknown[]): boolean {
   return new Set(values).size === values.length;

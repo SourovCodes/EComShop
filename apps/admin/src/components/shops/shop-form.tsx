@@ -17,6 +17,7 @@ import {
   type ShopType,
 } from '@ecomshop/shared/constants';
 import { visibleErrors } from '@/components/forms/field-errors';
+import { PriceInput } from '@/components/forms/price-input';
 import { FormError } from '@/components/forms/form-error';
 import { isConflict, saveErrorMessage } from '@/components/forms/save-error';
 import { useLeaveGuard } from '@/components/forms/use-leave-guard';
@@ -52,6 +53,8 @@ const emptyShop: ShopInput = {
   kontorShopId: '',
   key: '',
   paymentMethods: ['invoice'],
+  shippingFee: null,
+  freeShippingFrom: null,
 };
 
 const typeItems = SHOP_TYPES.map((type) => ({
@@ -73,6 +76,8 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           kontorShopId: shop.kontorShopId ?? '',
           key: shop.key ?? '',
           paymentMethods: usablePaymentMethods(shop.paymentMethods),
+          shippingFee: shop.shippingFee,
+          freeShippingFrom: shop.freeShippingFrom,
         }
       : emptyShop,
     validators: {
@@ -288,6 +293,66 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                         . Only an admin can change it.
                       </FieldDescription>
                     )}
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="shippingFee">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor={field.name}>
+                      Shipping fee{' '}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
+                    <div className="w-40">
+                      <PriceInput
+                        id={field.name}
+                        value={field.state.value}
+                        invalid={errors.length > 0}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                      />
+                    </div>
+                    <FieldDescription>
+                      What sending one order costs, with or without VAT as the
+                      shop’s prices are. Leave it empty to charge no shipping.
+                    </FieldDescription>
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="freeShippingFrom">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor={field.name}>
+                      Free shipping from{' '}
+                      <span className="font-normal text-muted-foreground">
+                        (optional)
+                      </span>
+                    </FieldLabel>
+                    <div className="w-40">
+                      <PriceInput
+                        id={field.name}
+                        value={field.state.value}
+                        invalid={errors.length > 0}
+                        onChange={field.handleChange}
+                        onBlur={field.handleBlur}
+                      />
+                    </div>
+                    <FieldDescription>
+                      Orders whose products come to at least this much are sent
+                      free. Leave it empty to always charge the fee.
+                    </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>
                 );

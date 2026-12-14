@@ -13,18 +13,20 @@ export function generateMetadata({ params }: Props) {
   return productMetadata(SHOP_KEY, params);
 }
 
-// The shared product page, with this shop's ways to ask about a product
-// and its promises.
+// The shared product page, with this shop's buttons under the price (into
+// the cart, or call) and its promises.
 export default function Page({ params }: Props) {
   return (
     <PageFrame>
       <ProductScreen
         shopKey={SHOP_KEY}
         params={params}
-        actions={(product, { language }) => (
+        actions={(product, { language, t }) => (
           <ProductActions
             product={product}
             contact={CONTACT}
+            language={language}
+            t={t}
             st={shopTexts(language)}
           />
         )}

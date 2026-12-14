@@ -40,6 +40,8 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     domain: `${name.toLowerCase()}-${run}.example.ch`,
     kontorShopId: null,
     key: null,
+    shippingFee: null,
+    freeShippingFrom: null,
     paymentMethods: ['invoice'],
   });
   const product = (sku: string): ProductInputData => ({

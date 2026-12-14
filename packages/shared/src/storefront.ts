@@ -28,6 +28,10 @@ export type StorefrontShop = {
   pricesShown: boolean;
   /** Whether its prices include VAT (PRICES_INCLUDE_VAT). */
   pricesIncludeVat: boolean;
+  /** Shipping per order in rappen (null: not charged); see shippingCost. */
+  shippingFee: number | null;
+  /** Orders from this much are sent free (null: never). */
+  freeShippingFrom: number | null;
 };
 
 /**
@@ -152,4 +156,72 @@ export type StorefrontProduct = StorefrontProductListItem & {
   quantityStep: number | null;
   /** The categories of this shop it is in, of those the shop shows. */
   categoryIds: string[];
+};
+
+// The cart. A storefront keeps what the visitor picked (SKUs and
+// quantities) in the browser and asks the API what that is right now:
+// names, prices, what can't be bought any more, shipping and the total.
+// Nothing is stored for it.
+
+/** Different products in one cart, and the most of one product. */
+export const CART_LINES_MAX = 100;
+export const CART_QUANTITY_MAX = 10_000;
+
+export const cartInputSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        sku: z.string().trim().min(1).max(64),
+        quantity: z.number().int().min(1).max(CART_QUANTITY_MAX),
+      }),
+    )
+    .max(CART_LINES_MAX),
+});
+export type CartInput = z.input<typeof cartInputSchema>;
+export type CartInputData = z.output<typeof cartInputSchema>;
+
+/**
+ * The quantity of a product nearest to the one asked for that can be
+ * ordered: at least its minimum (1 without one), then up in its steps
+ * (rounded up to the next one), never over CART_QUANTITY_MAX.
+ */
+export function fitQuantity(
+  asked: number,
+  minQuantity: number | null,
+  quantityStep: number | null,
+): number {
+  const min = Math.max(1, minQuantity ?? 1);
+  const step = Math.max(1, quantityStep ?? 1);
+  const wanted = Math.max(min, Math.floor(asked) || min);
+  let fitted = min + Math.ceil((wanted - min) / step) * step;
+  while (fitted > CART_QUANTITY_MAX && fitted - step >= min) fitted -= step;
+  return fitted;
+}
+
+/** Why a line can't be ordered as it is. */
+export type CartProblem = 'noPrice' | 'outOfStock';
+
+export type StorefrontCartLine = {
+  product: StorefrontProductListItem;
+  minQuantity: number | null;
+  quantityStep: number | null;
+  /** As asked, fitted to the product's minimum and step (fitQuantity). */
+  quantity: number;
+  /** Price times quantity in rappen; null without a price. */
+  total: number | null;
+  problem: CartProblem | null;
+};
+
+export type StorefrontCart = {
+  /** In the order asked; a SKU asked twice is one line. */
+  lines: StorefrontCartLine[];
+  /** SKUs asked for that the shop doesn't sell (any more). */
+  removed: string[];
+  /** The lines that can be ordered, in rappen. */
+  subtotal: number;
+  /** For that subtotal (shippingCost); 0 when free or not charged. */
+  shipping: number;
+  total: number;
+  /** Something to order, and no line with a problem. */
+  orderable: boolean;
 };

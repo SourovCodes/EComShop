@@ -104,6 +104,30 @@ const de = {
   contact: 'Kontakt',
   menu: 'Menü',
   showImage: (number: number) => `Bild ${number} zeigen`,
+  cart: 'Warenkorb',
+  addToCart: 'In den Warenkorb',
+  addedToCart: 'Im Warenkorb',
+  toCart: 'Zum Warenkorb',
+  cartEmpty: 'Ihr Warenkorb ist leer.',
+  cartLoading: 'Warenkorb wird geladen …',
+  cartError: 'Der Warenkorb konnte nicht geladen werden.',
+  retry: 'Nochmals versuchen',
+  continueShopping: 'Weiter einkaufen',
+  quantity: 'Menge',
+  decrease: 'Weniger',
+  increase: 'Mehr',
+  remove: 'Entfernen',
+  subtotal: 'Zwischensumme',
+  shipping: 'Versand',
+  shippingFree: 'Kostenlos',
+  total: 'Total',
+  /** `{amount}` is replaced by what is still missing. */
+  freeShippingMissing: 'Noch {amount} bis zum kostenlosen Versand',
+  freeShippingReached: 'Ihre Bestellung wird kostenlos versendet.',
+  /** `{skus}` is replaced by the article numbers. */
+  cartRemoved: 'Nicht mehr erhältlich und entfernt: {skus}',
+  cartProblems:
+    'Bitte entfernen Sie die Produkte, die nicht bestellt werden können.',
 };
 
 export type Texts = typeof de;

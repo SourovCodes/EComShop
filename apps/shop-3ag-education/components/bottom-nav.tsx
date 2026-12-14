@@ -1,10 +1,11 @@
 'use client';
 
+import { CartCount, CartIcon } from '@ecomshop/storefront/components/cart';
 import type { Language } from '@ecomshop/storefront/lib/i18n';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { ChatIcon, GridIcon, HomeIcon, TagIcon } from './icons';
+import { GridIcon, HomeIcon, TagIcon } from './icons';
 
 type Item = {
   href: string;
@@ -16,7 +17,7 @@ type Item = {
 
 /**
  * The tab bar at the bottom of phones and small tablets, where a thumb
- * reaches: start, categories, all products, contact. Hidden from md up, where
+ * reaches: start, categories, all products, the cart. Hidden from md up, where
  * the header's menu does this.
  */
 export function BottomNav({
@@ -28,7 +29,7 @@ export function BottomNav({
     home: string;
     categories: string;
     products: string;
-    contact: string;
+    cart: string;
     menu: string;
   };
 }) {
@@ -56,10 +57,15 @@ export function BottomNav({
         p.startsWith(`${base}/products`) || p.startsWith(`${base}/p/`),
     },
     {
-      href: '#contact',
-      label: labels.contact,
-      icon: <ChatIcon className="size-6" />,
-      active: () => false,
+      href: `${base}/cart`,
+      label: labels.cart,
+      icon: (
+        <span className="relative">
+          <CartIcon className="size-6" />
+          <CartCount className="absolute -top-2 -right-3" />
+        </span>
+      ),
+      active: (p) => p.startsWith(`${base}/cart`),
     },
   ];
   return (

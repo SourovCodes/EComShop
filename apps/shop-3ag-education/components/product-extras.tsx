@@ -1,46 +1,57 @@
 import type { StorefrontProduct } from '@ecomshop/shared';
+import { AddToCart } from '@ecomshop/storefront/components/cart';
+import type { Language, Texts } from '@ecomshop/storefront/lib/i18n';
 import { phoneHref, type Contact } from '@/lib/shop';
 import type { ShopTexts } from '@/lib/texts';
-import { MailIcon, PhoneIcon, ShieldIcon, SparkIcon, ChatIcon } from './icons';
+import { PhoneIcon, ShieldIcon, SparkIcon, ChatIcon } from './icons';
 
 /**
- * Under a product's price: ask about it by email (subject filled in) or
- * call. There is no cart yet, so this is how an order starts for now.
+ * Under a product's price: put it in the cart (when it has a price and is
+ * in stock), or call. Paying online comes later, so the hint says how to
+ * order until then.
  */
 export function ProductActions({
   product,
   contact,
+  language,
+  t,
   st,
 }: {
   product: StorefrontProduct;
   contact: Contact;
+  language: Language;
+  t: Texts;
   st: ShopTexts;
 }) {
-  const subject = encodeURIComponent(
-    st.inquirySubject(product.name, product.sku),
-  );
+  const buyable = product.price !== null && product.inStock;
   return (
     <div>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        {contact.email && (
-          <a
-            href={`mailto:${contact.email}?subject=${subject}`}
-            className="btn-block btn-block-primary bg-primary hover:bg-primary-strong inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-full px-6 text-lg font-extrabold text-white sm:flex-1"
-          >
-            <MailIcon className="size-5" />
-            {st.inquiry}
-          </a>
-        )}
-        {contact.phone && (
-          <a
-            href={phoneHref(contact.phone)}
-            className="btn-block text-heading inline-flex h-14 items-center justify-center gap-2 rounded-full bg-white px-6 text-lg font-extrabold"
-          >
-            <PhoneIcon className="size-5" />
-            {st.call}
-          </a>
-        )}
-      </div>
+      {buyable && (
+        <AddToCart
+          sku={product.sku}
+          minQuantity={product.minQuantity}
+          quantityStep={product.quantityStep}
+          cartHref={`/${language}/cart`}
+          buttonClassName="btn-block btn-block-primary bg-primary hover:bg-primary-strong rounded-full text-white"
+          labels={{
+            quantity: t.quantity,
+            decrease: t.decrease,
+            increase: t.increase,
+            add: t.addToCart,
+            added: t.addedToCart,
+            toCart: t.toCart,
+          }}
+        />
+      )}
+      {contact.phone && (
+        <a
+          href={phoneHref(contact.phone)}
+          className={`btn-block text-heading flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 font-extrabold ${buyable ? 'mt-4' : ''}`}
+        >
+          <PhoneIcon className="size-5" />
+          {st.call}
+        </a>
+      )}
       <p className="text-muted mt-3.5 text-sm">{st.inquiryHint}</p>
     </div>
   );

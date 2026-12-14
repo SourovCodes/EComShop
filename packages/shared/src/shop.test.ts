@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PRICES_INCLUDE_VAT } from './constants.js';
-import { shopInputSchema } from './shop.js';
+import { shippingCost, shopInputSchema } from './shop.js';
 
 const valid = {
   name: 'School Store',
@@ -9,6 +9,8 @@ const valid = {
   kontorShopId: null,
   key: null,
   paymentMethods: ['stripe', 'invoice'],
+  shippingFee: null,
+  freeShippingFrom: null,
 };
 
 describe('shopInputSchema', () => {
@@ -132,5 +134,22 @@ describe('shopInputSchema', () => {
 describe('PRICES_INCLUDE_VAT', () => {
   it('includes VAT for B2C and education, not B2B', () => {
     expect(PRICES_INCLUDE_VAT).toEqual({ b2c: true, b2b: false, edu: true });
+  });
+});
+
+describe('shippingCost', () => {
+  it('charges the fee below the free amount, nothing from it on', () => {
+    const shop = { shippingFee: 900, freeShippingFrom: 10000 };
+    expect(shippingCost(shop, 9999)).toBe(900);
+    expect(shippingCost(shop, 10000)).toBe(0);
+  });
+
+  it('charges nothing without a fee, always without a free amount', () => {
+    expect(shippingCost({ shippingFee: null, freeShippingFrom: 100 }, 1)).toBe(
+      0,
+    );
+    expect(
+      shippingCost({ shippingFee: 900, freeShippingFrom: null }, 1_000_000),
+    ).toBe(900);
   });
 });

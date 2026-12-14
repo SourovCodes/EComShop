@@ -3,6 +3,7 @@ import {
   STOREFRONT_PAGE_MAX,
   STOREFRONT_PAGE_SIZE,
   storefrontProductsQuerySchema,
+  fitQuantity,
 } from './storefront.js';
 
 describe('storefrontProductsQuerySchema', () => {
@@ -43,5 +44,22 @@ describe('storefrontProductsQuerySchema', () => {
     { inStock: 'yes' },
   ])('refuses %j', (query) => {
     expect(storefrontProductsQuerySchema.safeParse(query).success).toBe(false);
+  });
+});
+
+describe('fitQuantity', () => {
+  it('keeps to the minimum and the steps above it', () => {
+    expect(fitQuantity(3, null, null)).toBe(3);
+    expect(fitQuantity(0, null, null)).toBe(1);
+    expect(fitQuantity(1, 5, null)).toBe(5);
+    expect(fitQuantity(6, 5, 5)).toBe(10);
+    expect(fitQuantity(7, null, 6)).toBe(7);
+    expect(fitQuantity(8, 1, 6)).toBe(13);
+    expect(fitQuantity(Number.NaN, 4, 2)).toBe(4);
+  });
+
+  it('never goes over the most a cart takes', () => {
+    expect(fitQuantity(1_000_000, 1, 3)).toBe(10_000);
+    expect(fitQuantity(1_000_000, 2, 3)).toBe(9998);
   });
 });

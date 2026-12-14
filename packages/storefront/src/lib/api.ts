@@ -11,7 +11,7 @@ import type {
 // answer is kept for about a minute ('minutes'), so a change in the admin
 // shows up here within a minute or so, and pages are served from the cache.
 
-const API =
+export const API =
   process.env.API_INTERNAL_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
   'http://localhost:4000';

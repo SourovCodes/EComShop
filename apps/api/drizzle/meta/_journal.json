@@ -267,6 +267,13 @@
       "when": 1797244015209,
       "tag": "0037_drop_shop_variants",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797244603559,
+      "tag": "0038_shop_shipping",
+      "breakpoints": true
     }
   ]
 }

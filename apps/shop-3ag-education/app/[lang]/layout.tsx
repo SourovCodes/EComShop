@@ -1,3 +1,4 @@
+import { CartProvider } from '@ecomshop/storefront/components/cart';
 import { Message } from '@ecomshop/storefront/components/message';
 import { getCategories, getShop } from '@ecomshop/storefront/lib/api';
 import { categoryTree } from '@ecomshop/storefront/lib/categories';
@@ -45,7 +46,7 @@ async function ShopFrame({
   const st = shopTexts(lang);
   const { roots } = categoryTree(await getCategories(shop.id), lang);
   return (
-    <>
+    <CartProvider shopId={shop.id}>
       <Header
         shopName={shop.name}
         contact={CONTACT}
@@ -62,11 +63,11 @@ async function ShopFrame({
           home: st.home,
           categories: t.categories,
           products: t.products,
-          contact: t.contact,
+          cart: t.cart,
           menu: t.menu,
         }}
       />
-    </>
+    </CartProvider>
   );
 }
 

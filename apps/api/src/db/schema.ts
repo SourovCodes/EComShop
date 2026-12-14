@@ -119,6 +119,10 @@ export const shops = pgTable(
       .array()
       .notNull()
       .$type<PaymentMethod[]>(),
+    /** Shipping per order in rappen; null: not charged (migration 0038). */
+    shippingFee: integer('shipping_fee'),
+    /** Orders from this much (rappen) are sent free; null: never. */
+    freeShippingFrom: integer('free_shipping_from'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

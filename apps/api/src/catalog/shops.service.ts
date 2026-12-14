@@ -198,5 +198,7 @@ function toShop(row: ShopRow): Shop {
     kontorShopId: row.kontorShopId,
     key: row.key,
     paymentMethods: row.paymentMethods,
+    shippingFee: row.shippingFee,
+    freeShippingFrom: row.freeShippingFrom,
   };
 }

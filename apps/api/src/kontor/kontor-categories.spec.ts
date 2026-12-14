@@ -37,6 +37,8 @@ describe.skipIf(!url)('Kontor category preview (PostgreSQL)', () => {
       domain: null,
       kontorShopId,
       key: null,
+      shippingFee: null,
+      freeShippingFrom: null,
       paymentMethods: ['invoice'],
     });
     shopIds.push(shop.id);
