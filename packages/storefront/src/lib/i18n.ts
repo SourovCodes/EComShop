@@ -252,6 +252,50 @@ const de = {
     inviteResend: 'Erneut senden',
     inviteRevoke: 'Zurückziehen',
 
+    checkout: 'Zur Kasse',
+    checkoutTitle: 'Bestellung abschliessen',
+    checkoutSignIn: 'Zum Bestellen melden Sie sich bitte an.',
+    checkoutEmpty: 'Ihr Warenkorb ist leer.',
+    checkoutToCart: 'Zum Warenkorb',
+    checkoutNoLocation:
+      'Für Ihr Konto ist keine Lieferadresse freigegeben. Bitte wenden Sie sich an die Verwaltung Ihrer Organisation.',
+    checkoutDelivery: 'Lieferadresse',
+    checkoutBilling: 'Rechnung an',
+    checkoutReference: 'Ihre Referenz',
+    checkoutReferenceHint:
+      'Zum Beispiel Klasse, Kostenstelle oder Bestellnummer.',
+    checkoutSummary: 'Ihre Bestellung',
+    checkoutPay: 'Zahlungspflichtig bestellen',
+    checkoutPayHint:
+      'Sie bezahlen im nächsten Schritt sicher über Stripe und kommen danach hierher zurück.',
+    checkoutChanged:
+      'Ihr Warenkorb hat sich geändert (Preis oder Verfügbarkeit). Bitte prüfen Sie ihn und bestellen Sie erneut.',
+    checkoutUnavailable:
+      'Online bezahlen ist im Moment nicht möglich. Bitte versuchen Sie es später noch einmal oder rufen Sie uns an.',
+    quantityShort: 'Stk.',
+    subtotal: 'Zwischensumme',
+    shipping: 'Versand',
+    shippingFree: 'kostenlos',
+    total: 'Total',
+    vatIncluded: 'inkl. MwSt.',
+    vatExcluded: 'exkl. MwSt.',
+
+    ordersSection: 'Bestellungen',
+    ordersEmpty: 'Sie haben noch nichts bestellt.',
+    /** `{number}` is replaced. */
+    orderTitle: 'Bestellung {number}',
+    orderThanks:
+      'Vielen Dank! Ihre Zahlung ist eingegangen. Eine Bestätigung ist per E-Mail unterwegs.',
+    orderPending:
+      'Die Zahlung für diese Bestellung ist noch nicht eingegangen. Falls Sie gerade bezahlt haben, laden Sie die Seite in einem Moment neu.',
+    orderNotFound: 'Diese Bestellung gibt es nicht (mehr).',
+    orderedBy: 'Bestellt von',
+    statusOrderPending: 'Wartet auf Zahlung',
+    statusOrderPaid: 'Bezahlt, in Bearbeitung',
+    statusOrderShipped: 'Versendet',
+    statusOrderCancelled: 'Storniert',
+    backToAccount: 'Zurück zum Konto',
+
     cartSignIn: 'Zum Bestellen bitte anmelden.',
 
     errorInput: 'Bitte prüfen Sie Ihre Eingaben.',

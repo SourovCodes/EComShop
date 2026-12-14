@@ -24,8 +24,6 @@ const de = {
   writeEmail: 'E-Mail schreiben',
   inquiryHint:
     'Online bezahlen ist bald möglich. Bis dahin nehmen wir Ihre Bestellung gerne telefonisch entgegen.',
-  checkoutSoon:
-    'Online bezahlen ist bald möglich. Bis dahin nehmen wir Ihre Bestellung gerne telefonisch entgegen.',
   guarantee: 'Bis zu 5 Jahre Garantie',
   pedagogical: 'Pädagogisch wertvoll',
   advice: 'Persönliche Beratung',

@@ -26,9 +26,12 @@ import {
   getInvitations,
   getLocations,
   getMembers,
+  getOrders,
 } from '../lib/account';
+import { formatPrice } from '../lib/format';
 import type { AccountTexts } from '../lib/i18n';
 import { pageContext, pageTitle } from '../lib/page';
+import { ORDER_STATUS_TEXT } from './checkout';
 import type { ScreenProps } from './products';
 
 // Customers' accounts: /<language>/account and, under it, sign-in,
@@ -149,11 +152,16 @@ async function AccountContent({ shopKey, params }: Props) {
   const { customer, organization, permissions } = account;
   const may = (permission: (typeof permissions)[number]) =>
     permissions.includes(permission);
-  const [locations, members, invitations] = await Promise.all([
+  const [orders, locations, members, invitations] = await Promise.all([
+    getOrders(shop.id),
     getLocations(shop.id),
     may('manageMembers') ? getMembers(shop.id) : [],
     may('inviteMembers') ? getInvitations(shop.id) : [],
   ]);
+  const orderDate = new Intl.DateTimeFormat(`${language}-CH`, {
+    dateStyle: 'medium',
+    timeZone: 'Europe/Zurich',
+  });
   const status = account.canOrder
     ? null
     : organization.status === 'pending'
@@ -178,6 +186,39 @@ async function AccountContent({ shopKey, params }: Props) {
       </PageTitle>
       <div className="max-w-3xl space-y-10">
         {status && <AccountNotice tone="info">{status}</AccountNotice>}
+
+        <Section title={a.ordersSection}>
+          {orders.length === 0 ? (
+            <p className="text-muted">{a.ordersEmpty}</p>
+          ) : (
+            <ul className="space-y-3">
+              {orders.map((order) => (
+                <li key={order.id}>
+                  <Link
+                    href={`/${language}/account/orders/${order.id}`}
+                    className="border-line rounded-card hover:border-primary flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-2 bg-white p-4"
+                  >
+                    <span>
+                      <span className="text-heading block font-bold">
+                        {a.orderTitle.replace('{number}', String(order.number))}
+                      </span>
+                      <span className="text-muted block text-sm">
+                        {orderDate.format(new Date(order.createdAt))} ·{' '}
+                        {a[ORDER_STATUS_TEXT[order.status]]}
+                        {order.customerName !==
+                          `${customer.firstName} ${customer.lastName}` &&
+                          ` · ${order.customerName}`}
+                      </span>
+                    </span>
+                    <span className="text-heading font-bold tabular-nums">
+                      {formatPrice(order.total, language)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
 
         <Section title={a.organizationSection}>
           {may('manageOrganization') && may('manageBilling') ? (

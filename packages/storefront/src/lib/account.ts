@@ -1,5 +1,7 @@
 import type {
   CustomerAccount,
+  Order,
+  OrderListItem,
   OrganizationInvitation,
   OrganizationLocation,
   OrganizationMember,
@@ -101,5 +103,19 @@ export const getLocations = (shopId: string) =>
   list<OrganizationLocation>(shopId, 'locations');
 export const getMembers = (shopId: string) =>
   list<OrganizationMember>(shopId, 'members');
+/** The member's orders (the organization's, if they may see them). */
+export const getOrders = (shopId: string) =>
+  list<OrderListItem>(shopId, 'orders');
+
+/** One order, brought up to date with its payment; null when not theirs. */
+export async function getOrder(
+  shopId: string,
+  id: string,
+): Promise<Order | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const answer = await accountApi<Order>(shopId, `orders/${id}`);
+  return answer.ok ? answer.data : null;
+}
+
 export const getInvitations = (shopId: string) =>
   list<OrganizationInvitation>(shopId, 'invitations');

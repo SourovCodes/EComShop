@@ -50,7 +50,7 @@ export function CartProvider({
 }
 
 /** The cart's items (empty until the browser has read them) and its shop. */
-function useCart(): { shopId: string; items: CartItem[] } {
+export function useCart(): { shopId: string; items: CartItem[] } {
   const shopId = useContext(ShopContext);
   if (!shopId) throw new Error('The cart needs a CartProvider around it');
   const items = useSyncExternalStore(
