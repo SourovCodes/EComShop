@@ -253,6 +253,13 @@
       "when": 1797289525728,
       "tag": "0035_shop_payment_and_layout_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797290979226,
+      "tag": "0036_drop_shop_payment_and_layout",
+      "breakpoints": true
     }
   ]
 }
