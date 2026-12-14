@@ -110,7 +110,7 @@ describe('shopInputSchema', () => {
 });
 
 describe('PRICES_INCLUDE_VAT', () => {
-  it('includes VAT for B2C only', () => {
-    expect(PRICES_INCLUDE_VAT).toEqual({ b2c: true, b2b: false, edu: false });
+  it('includes VAT for B2C and education, not B2B', () => {
+    expect(PRICES_INCLUDE_VAT).toEqual({ b2c: true, b2b: false, edu: true });
   });
 });

@@ -12,7 +12,7 @@ export const productPricesSchema = z.object({
   b2c: rappenSchema.nullable(),
   /** Excluding VAT. */
   b2b: rappenSchema.nullable(),
-  /** Excluding VAT. */
+  /** Including VAT. */
   edu: rappenSchema.nullable(),
 });
 export type ProductPrices = z.infer<typeof productPricesSchema>;

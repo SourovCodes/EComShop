@@ -168,7 +168,7 @@ export const products = pgTable(
     longDescriptionEdu: text('long_description_edu').notNull().default(''),
     active: boolean().notNull().default(false),
     /**
-     * In rappen. B2C includes VAT; B2B and education exclude it. null: no
+     * In rappen. B2C and education include VAT; B2B excludes it. null: no
      * price set, so shops of that type show the product but can't sell it.
      */
     priceB2c: integer('price_b2c'),

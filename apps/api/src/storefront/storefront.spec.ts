@@ -135,6 +135,12 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       pricesShown: false,
       pricesIncludeVat: false,
     });
+    const edu = await newShop('edu');
+    expect(await storefront.shop(edu.id)).toMatchObject({
+      type: 'edu',
+      pricesShown: true,
+      pricesIncludeVat: true,
+    });
     await expect(
       storefront.shop('00000000-0000-4000-8000-000000000000'),
     ).rejects.toThrow(NotFoundException);
