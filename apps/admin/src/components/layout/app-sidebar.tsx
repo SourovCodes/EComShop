@@ -42,7 +42,7 @@ const navItems = [
   { to: '/manufacturers', label: 'Manufacturers', icon: Factory, admins: true },
   { to: '/kontor-sync', label: 'Kontor sync', icon: RefreshCw, admins: true },
   { to: '/organizations', label: 'Organizations', icon: Building2 },
-  { to: '/orders', label: 'Orders', icon: ShoppingCart, soon: true },
+  { to: '/orders', label: 'Orders', icon: ShoppingCart },
   { to: '/users', label: 'Users', icon: Users, admins: true },
 ] as const;
 

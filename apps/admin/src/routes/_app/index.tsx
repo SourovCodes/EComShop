@@ -407,7 +407,7 @@ function Shops({ stats }: { stats: ProductStats }) {
   );
 }
 
-/** A placeholder until the shops take orders. */
+/** The way to the orders (no counts here yet). */
 function Orders() {
   return (
     <section
@@ -423,7 +423,10 @@ function Orders() {
           Orders
         </h2>
         <p className="text-[13px] text-muted-foreground">
-          New orders will show here once the shops take them.
+          What customers ordered and paid, to send.{' '}
+          <Link to="/orders" className="underline underline-offset-3">
+            See the orders
+          </Link>
         </p>
       </div>
     </section>
