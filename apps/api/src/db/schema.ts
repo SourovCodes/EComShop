@@ -114,11 +114,6 @@ export const shops = pgTable(
       .array()
       .notNull()
       .$type<PaymentMethod[]>(),
-    // Not used any more (each shop's storefront app has its own header and
-    // footer). Still here so the server running during a deploy keeps
-    // working; the next migration drops both columns.
-    headerVariant: text('header_variant').notNull().default('default'),
-    footerVariant: text('footer_variant').notNull().default('default'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

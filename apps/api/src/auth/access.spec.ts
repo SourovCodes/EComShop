@@ -107,6 +107,21 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
     await pool.end();
   });
 
+  it('lets anyone read a shop’s public catalog, and only read it', async () => {
+    const http = request(app.getHttpServer());
+    const base = `/storefront/shops/${shopA}`;
+    const shop = await http.get(base).expect(200);
+    expect(shop.body).toMatchObject({ id: shopA, pricesShown: true });
+    await http.get(`${base}/categories`).expect(200);
+    const page = await http.get(`${base}/products?limit=1`).expect(200);
+    expect(page.body.items.length).toBeLessThanOrEqual(1);
+    await http.get(`${base}/products?limit=1000`).expect(400);
+    await http.get(`${base}/products/no-such-${run}`).expect(404);
+    await http.get('/storefront/shops/not-an-id').expect(400);
+    // The admin's own routes stay closed.
+    await http.get(`/shops/${shopA}`).expect(401);
+  });
+
   it('tells each who they are', async () => {
     const me = await request(app.getHttpServer())
       .get('/auth/me')

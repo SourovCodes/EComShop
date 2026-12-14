@@ -1,6 +1,6 @@
 # EComShop
 
-pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages. Each shop gets its own storefront app (`apps/shop-<name>`), built from a shared package; the first, 3ag Education, is only a placeholder page so far.
+pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages. It also has public, read-only catalog endpoints for the storefronts (`/storefront/shops/:shopId/…`: one shop's categories and active products, with that shop type's price). Each shop gets its own storefront app (`apps/shop-<name>`), built from a shared package; the first, 3ag Education, is only a placeholder page so far and doesn't call the API yet.
 
 ## Layout
 
