@@ -1,18 +1,18 @@
 # EComShop
 
-pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages. It also has public, read-only catalog endpoints for the storefronts (`/storefront/shops/:shopId/…`: one shop's categories and active products, with that shop type's price). Each shop gets its own storefront app (`apps/shop-<name>`), built from a shared package; the first, 3ag Education, is only a placeholder page so far and doesn't call the API yet.
+pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages. It also has public, read-only catalog endpoints for the storefronts (`/storefront/shops/:shopId/…`: one shop's categories and active products, with that shop type's price). Each shop gets its own storefront app (`apps/shop-<name>`), built from a shared package; the first, 3ag Education, has a start page, categories, product lists, product pages and search (German, no cart yet), and finds its shop by the short name set on it in the admin (`3ag-education`).
 
 ## Layout
 
-| Path                         | What                                                                                                                                             | Dev port |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------- |
-| `apps/api`                   | NestJS 12 API (ESM, Vitest)                                                                                                                      | 4000     |
-| `apps/shop-3ag-education`    | The 3ag Education shop's storefront: Next.js 16 (App Router, Tailwind v4). One app per shop: its header, footer, start page and theme            | 3000     |
-| `apps/admin`                 | Vite + React SPA, TanStack Router (file-based, `src/routes`), Tailwind v4, shadcn/ui on Base UI                                                  | 5173     |
-| `packages/shared`            | `@ecomshop/shared`: Zod schemas, types and constants shared by all apps (money in integer rappen); Vitest tests; built to `dist/` with `tsc`     | –        |
-| `packages/storefront`        | `@ecomshop/storefront`: what every shop's storefront shares (components, later the API client and catalog pages), used from its source, no build | –        |
-| `packages/typescript-config` | `@ecomshop/typescript-config`: `base`, `nestjs`, `nextjs`, `vite-react`, `library`                                                               | –        |
-| `packages/oxlint-config`     | `@ecomshop/oxlint-config`: `base`, `node`, `react`, `next`                                                                                       | –        |
+| Path                         | What                                                                                                                                         | Dev port |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `apps/api`                   | NestJS 12 API (ESM, Vitest)                                                                                                                  | 4000     |
+| `apps/shop-3ag-education`    | The 3ag Education shop's storefront: Next.js 16 (App Router, Tailwind v4). One app per shop: its header, footer, start page and theme        | 3000     |
+| `apps/admin`                 | Vite + React SPA, TanStack Router (file-based, `src/routes`), Tailwind v4, shadcn/ui on Base UI                                              | 5173     |
+| `packages/shared`            | `@ecomshop/shared`: Zod schemas, types and constants shared by all apps (money in integer rappen); Vitest tests; built to `dist/` with `tsc` | –        |
+| `packages/storefront`        | `@ecomshop/storefront`: what every shop's storefront shares (API client, catalog pages and components), used from its source, no build       | –        |
+| `packages/typescript-config` | `@ecomshop/typescript-config`: `base`, `nestjs`, `nextjs`, `vite-react`, `library`                                                           | –        |
+| `packages/oxlint-config`     | `@ecomshop/oxlint-config`: `base`, `node`, `react`, `next`                                                                                   | –        |
 
 Each app has its own `AGENTS.md` with framework-specific notes; read it before working in that app.
 

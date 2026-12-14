@@ -160,7 +160,7 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .expect(403);
   });
 
-  it('lets a shop manager edit their shop, but not its Kontor shop', async () => {
+  it('lets a shop manager edit their shop, but not its Kontor shop or short name', async () => {
     await request(app.getHttpServer())
       .put(`/shops/${shopA}`)
       .set('Cookie', manager)
@@ -171,6 +171,33 @@ describe.skipIf(!url)('Who may do what (PostgreSQL)', () => {
       .set('Cookie', manager)
       .send(shopBody(`A ${run}`, 'other'))
       .expect(403);
+    // Nor its short name: the shop's storefront asks for it by that.
+    await request(app.getHttpServer())
+      .put(`/shops/${shopA}`)
+      .set('Cookie', manager)
+      .send({ ...shopBody(`A ${run}`, 'KONTOR-A'), key: `mine-${run}` })
+      .expect(403);
+    const named = await request(app.getHttpServer())
+      .put(`/shops/${shopA}`)
+      .set('Cookie', admin)
+      .send({ ...shopBody(`A ${run}`, 'KONTOR-A'), key: `Shop-A-${run}` })
+      .expect(200);
+    expect(named.body.key).toBe(`shop-a-${run}`);
+    const found = await request(app.getHttpServer())
+      .get(`/storefront/shops/by-key/shop-a-${run}`)
+      .expect(200);
+    expect(found.body.id).toBe(shopA);
+    // The manager's saves keep it.
+    await request(app.getHttpServer())
+      .put(`/shops/${shopA}`)
+      .set('Cookie', manager)
+      .send({ ...shopBody(`A ${run}`, 'KONTOR-A'), key: `shop-a-${run}` })
+      .expect(200);
+    await request(app.getHttpServer())
+      .put(`/shops/${shopB}`)
+      .set('Cookie', admin)
+      .send({ ...shopBody(`B ${run}`), key: `shop-a-${run}` })
+      .expect(409);
     await request(app.getHttpServer())
       .put(`/shops/${shopB}`)
       .set('Cookie', manager)

@@ -41,14 +41,17 @@ export class StorefrontService {
   ) {}
 
   async shop(id: string): Promise<StorefrontShop> {
-    const row = await this.shopRow(id);
-    return {
-      id: row.id,
-      name: row.name,
-      type: row.type,
-      pricesShown: PRICES_PUBLIC[row.type],
-      pricesIncludeVat: PRICES_INCLUDE_VAT[row.type],
-    };
+    return toShop(await this.shopRow(id));
+  }
+
+  /** The shop a storefront app is for, by its short name (shops.key). */
+  async shopByKey(key: string): Promise<StorefrontShop> {
+    const [row] = await this.db
+      .select()
+      .from(shops)
+      .where(eq(shops.key, key.toLowerCase()));
+    if (!row) throw new NotFoundException('Shop not found');
+    return toShop(row);
   }
 
   /** The shop's tree, each parent before what is under it. */
@@ -256,6 +259,17 @@ export class StorefrontService {
       manufacturerName: row.manufacturerName,
     };
   }
+}
+
+function toShop(row: ShopRow): StorefrontShop {
+  return {
+    id: row.id,
+    key: row.key,
+    name: row.name,
+    type: row.type,
+    pricesShown: PRICES_PUBLIC[row.type],
+    pricesIncludeVat: PRICES_INCLUDE_VAT[row.type],
+  };
 }
 
 /**

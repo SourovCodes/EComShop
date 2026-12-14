@@ -112,7 +112,7 @@ export class ShopsService implements OnApplicationBootstrap {
 
   /**
    * Replaces every field. With `kontorShopLocked` (a shop manager), the
-   * Kontor shop must stay as it is (403 otherwise).
+   * Kontor shop and the short name must stay as they are (403 otherwise).
    */
   async update(
     id: string,
@@ -122,7 +122,7 @@ export class ShopsService implements OnApplicationBootstrap {
     // Checked in the update itself, so an admin's change made meanwhile
     // can't be written over with the old Kontor shop.
     const kontorShopKept = kontorShopLocked
-      ? sql`lower(coalesce(${shops.kontorShopId}, '')) = lower(${input.kontorShopId ?? ''})`
+      ? sql`lower(coalesce(${shops.kontorShopId}, '')) = lower(${input.kontorShopId ?? ''}) and coalesce(${shops.key}, '') = ${input.key ?? ''}`
       : undefined;
     const [row] = await this.write(() =>
       this.db
@@ -134,7 +134,7 @@ export class ShopsService implements OnApplicationBootstrap {
     if (!row) {
       await this.get(id); // 404 when there is no such shop
       throw new ForbiddenException(
-        'Only an admin can change the shop’s Kontor shop',
+        'Only an admin can change the shop’s Kontor shop or short name',
       );
     }
     return toShop(row);
@@ -149,6 +149,14 @@ export class ShopsService implements OnApplicationBootstrap {
         pgConstraint(error) === 'shops_domain_key'
       ) {
         throw new ConflictException('Another shop already uses this domain');
+      }
+      if (
+        pgErrorCode(error) === UNIQUE_VIOLATION &&
+        pgConstraint(error) === 'shops_key_key'
+      ) {
+        throw new ConflictException(
+          'Another shop already uses this short name',
+        );
       }
       throw error;
     }
@@ -188,6 +196,7 @@ function toShop(row: ShopRow): Shop {
     type: row.type,
     domain: row.domain,
     kontorShopId: row.kontorShopId,
+    key: row.key,
     paymentMethods: row.paymentMethods,
   };
 }

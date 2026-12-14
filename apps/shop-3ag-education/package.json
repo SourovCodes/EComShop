@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start --port 3000",
     "lint": "oxlint",
-    "check-types": "next typegen && tsc --noEmit"
+    "check-types": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "next": "16.5.1",
@@ -25,6 +26,7 @@
     "typescript": "^5",
     "@ecomshop/oxlint-config": "workspace:*",
     "@ecomshop/typescript-config": "workspace:*",
-    "oxlint": "^1.94.0"
+    "oxlint": "^1.94.0",
+    "vitest": "^4.1.12"
   }
 }

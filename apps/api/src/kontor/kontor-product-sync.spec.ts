@@ -185,6 +185,7 @@ describe.skipIf(!url)('Kontor product sync (PostgreSQL)', () => {
       type: 'b2c',
       domain: null,
       kontorShopId: null,
+      key: null,
       paymentMethods: ['invoice'],
     });
     shopId = shop.id;

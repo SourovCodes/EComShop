@@ -1,21 +1,68 @@
 /*
- * Styles every shop's storefront starts from. A shop's app imports this
- * after Tailwind and then sets the tokens below in its own globals.css;
- * shared components only use these names, never fixed colours or fonts.
+ * What every shop's storefront shares. A shop's globals.css imports this
+ * after Tailwind and sets the theme the shared components use:
+ *
+ *   --color-heading, --color-body, --color-muted, --color-primary,
+ *   --color-primary-strong, --color-primary-soft, --color-line,
+ *   --color-surface, --color-page, --color-success,
+ *   --radius-card, --radius-control, --shadow-card,
+ *   --font-heading, --font-sans
  */
-@theme {
-  --color-primary: #1f2937;
-  --color-heading: #111827;
-  --color-body: #374151;
-  --color-muted: #6b7280;
-  --color-line: #e5e7eb;
-  --color-surface: #f3f4f6;
-  --color-page: #ffffff;
-  --radius-card: 12px;
-  --radius-control: 8px;
+
+/* Rows that scroll sideways (cards, chips) without a scrollbar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-body {
-  background: var(--color-page);
-  color: var(--color-body);
+/* Product descriptions: HTML from the admin's editor, shown as stored. */
+.rich {
+  line-height: 1.65;
+}
+.rich > * + * {
+  margin-top: 0.75em;
+}
+.rich h2 {
+  font-family: var(--font-heading);
+  color: var(--color-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-top: 1.5em;
+}
+.rich h3 {
+  font-family: var(--font-heading);
+  color: var(--color-heading);
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-top: 1.25em;
+}
+.rich ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.rich ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.rich a {
+  text-decoration: underline;
+}
+.rich table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.rich th,
+.rich td {
+  border: 1px solid var(--color-line);
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.rich th {
+  background: var(--color-surface);
+  font-weight: 600;
 }

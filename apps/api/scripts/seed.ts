@@ -33,6 +33,8 @@ type Shop = {
   domain: string;
   /** Its shop in Kontor (the CRM), to try the category sync; null: none. */
   kontorShopId: string | null;
+  /** Its short name, which a storefront app asks for it by; null: none. */
+  key: string | null;
   paymentMethods: string[];
 };
 type Texts = { b2c: string; b2b: string; edu: string };
@@ -59,6 +61,7 @@ const shops: Shop[] = [
     domain: 'home-shop.example.ch',
     // Kontor's test shop: Fetch from Kontor on its categories page.
     kontorShopId: '3ab38157-7269-427c-a9eb-905244c10aaf',
+    key: null,
     paymentMethods: ['invoice'],
   },
   {
@@ -67,6 +70,7 @@ const shops: Shop[] = [
     type: 'b2b',
     domain: 'office-supply.example.ch',
     kontorShopId: null,
+    key: null,
     paymentMethods: ['invoice'],
   },
   {
@@ -75,6 +79,8 @@ const shops: Shop[] = [
     type: 'edu',
     domain: 'school-store.example.ch',
     kontorShopId: null,
+    // The shop apps/shop-3ag-education shows.
+    key: '3ag-education',
     paymentMethods: ['stripe', 'invoice'],
   },
 ];
@@ -189,8 +195,8 @@ async function seed(url: string) {
     let added = 0;
     for (const shop of shops) {
       const result = await client.query(
-        `insert into shops (id, name, type, domain, kontor_shop_id, payment_methods)
-         values ($1, $2, $3, $4, $5, $6::payment_method[])
+        `insert into shops (id, name, type, domain, kontor_shop_id, payment_methods, key)
+         values ($1, $2, $3, $4, $5, $6::payment_method[], $7)
          on conflict do nothing`,
         [
           shop.id,
@@ -199,6 +205,7 @@ async function seed(url: string) {
           shop.domain,
           shop.kontorShopId,
           shop.paymentMethods,
+          shop.key,
         ],
       );
       added += result.rowCount ?? 0;

@@ -20,6 +20,8 @@ export const PRICES_PUBLIC: Record<ShopType, boolean> = {
 /** A shop as its storefront needs it. */
 export type StorefrontShop = {
   id: string;
+  /** Its short name, which its storefront app asks for it by. */
+  key: string | null;
   name: string;
   type: ShopType;
   /** False: its products come without prices (PRICES_PUBLIC). */

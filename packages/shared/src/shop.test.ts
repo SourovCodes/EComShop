@@ -12,13 +12,29 @@ const valid = {
 
 describe('shopInputSchema', () => {
   it('accepts a valid shop', () => {
-    expect(shopInputSchema.parse(valid)).toEqual(valid);
+    expect(shopInputSchema.parse(valid)).toEqual({ ...valid, key: null });
+  });
+
+  it('takes a short name, lower case, or none', () => {
+    const key = (value: unknown) =>
+      shopInputSchema.safeParse({ ...valid, key: value });
+    expect(key(' 3AG-Education ').data?.key).toBe('3ag-education');
+    for (const none of ['', '  ', null]) expect(key(none).data?.key).toBeNull();
+    for (const bad of [
+      '3ag education',
+      '-3ag',
+      '3ag--edu',
+      'büro',
+      'a'.repeat(51),
+    ]) {
+      expect(key(bad).success).toBe(false);
+    }
   });
 
   it('leaves out what it does not know (an older admin still sends header and footer)', () => {
     expect(
       shopInputSchema.parse({ ...valid, headerVariant: 'default' }),
-    ).toEqual(valid);
+    ).toEqual({ ...valid, key: null });
   });
 
   it.each(['', '   ', null])('takes %j as no domain', (domain) => {

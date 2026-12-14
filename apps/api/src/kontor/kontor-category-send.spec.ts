@@ -42,6 +42,7 @@ describe.skipIf(!url)('Sending categories to Kontor (PostgreSQL)', () => {
       type: 'b2c',
       domain: null,
       kontorShopId,
+      key: null,
       paymentMethods: ['invoice'],
     });
     shopIds.push(shop.id);

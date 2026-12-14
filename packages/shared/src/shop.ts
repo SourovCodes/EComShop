@@ -39,6 +39,23 @@ export const domainSchema = z
     'Use a domain name, not an IP address',
   );
 
+export const SHOP_KEY_MAX = 50;
+
+/**
+ * A shop's short name, e.g. "3ag-education": lower-case letters and digits
+ * in groups joined by single dashes. The shop's storefront app has it
+ * written in its code and asks the API for its shop by it.
+ */
+export const shopKeySchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(SHOP_KEY_MAX)
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    'Use lower-case letters, digits and single dashes, e.g. 3ag-education',
+  );
+
 /** What an admin fills in to create or edit a shop. */
 export const shopInputSchema = z.object({
   name: z.string().trim().min(1, 'Required').max(100),
@@ -62,6 +79,16 @@ export const shopInputSchema = z.object({
     .nullable()
     .transform((value) => value?.trim() || null)
     .pipe(z.string().max(100, 'At most 100 characters').nullable()),
+  /**
+   * Its short name (shopKeySchema), unique; null (or empty, or left out)
+   * while it has none: a shop without one has no storefront app yet.
+   */
+  key: z
+    .string()
+    .nullable()
+    .default(null)
+    .transform((value) => value?.trim() || null)
+    .pipe(shopKeySchema.nullable()),
   paymentMethods: z
     .array(paymentMethodSchema)
     .min(1, 'Pick at least one payment method')

@@ -41,6 +41,7 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
   const newShop = async (type: ShopType = 'b2c', domain?: string | null) => {
     const n = ++shopCount;
     const shop = await shopsService.create({
+      key: `sf-${run}-${n}`,
       name: `Storefront test ${n}`,
       type,
       domain: domain === undefined ? `sf-${n}-${run}.example.ch` : domain,
@@ -120,15 +121,21 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
     await pool.end();
   });
 
-  it('answers a shop by its id, with or without a domain', async () => {
+  it('answers a shop by its id or short name, with or without a domain', async () => {
     const shop = await newShop('b2c');
-    expect(await storefront.shop(shop.id)).toEqual({
+    const expected = {
       id: shop.id,
+      key: shop.key,
       name: shop.name,
       type: 'b2c',
       pricesShown: true,
       pricesIncludeVat: true,
-    });
+    };
+    expect(await storefront.shop(shop.id)).toEqual(expected);
+    expect(await storefront.shopByKey(`SF-${run}-1`)).toEqual(expected);
+    await expect(storefront.shopByKey(`nobody-${run}`)).rejects.toThrow(
+      NotFoundException,
+    );
     const b2b = await newShop('b2b', null);
     expect(await storefront.shop(b2b.id)).toMatchObject({
       type: 'b2b',

@@ -50,6 +50,7 @@ const emptyShop: ShopInput = {
   type: 'b2c',
   domain: '',
   kontorShopId: '',
+  key: '',
   paymentMethods: ['invoice'],
 };
 
@@ -70,6 +71,7 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           type: shop.type,
           domain: displayDomain(shop.domain) ?? '',
           kontorShopId: shop.kontorShopId ?? '',
+          key: shop.key ?? '',
           paymentMethods: usablePaymentMethods(shop.paymentMethods),
         }
       : emptyShop,
@@ -82,7 +84,11 @@ export function ShopForm({ shop }: { shop?: Shop }) {
           return undefined;
         } catch (error) {
           return isConflict(error)
-            ? { fields: { domain: error.message } }
+            ? {
+                fields: /short name/i.test(error.message)
+                  ? { key: error.message }
+                  : { domain: error.message },
+              }
             : { form: saveErrorMessage(error), fields: {} };
         }
       },
@@ -201,6 +207,43 @@ export function ShopForm({ shop }: { shop?: Shop }) {
                     <FieldDescription>
                       The storefront address, without https://. Umlauts are
                       fine. Leave it empty while the shop has none.
+                    </FieldDescription>
+                    <FieldError errors={errors} />
+                  </Field>
+                );
+              }}
+            </form.Field>
+
+            <form.Field name="key">
+              {(field) => {
+                const errors = visibleErrors(field.state.meta, submitted);
+                return (
+                  <Field data-invalid={errors.length > 0}>
+                    <FieldLabel htmlFor={field.name}>
+                      Short name{' '}
+                      {admin && (
+                        <span className="font-normal text-muted-foreground">
+                          (optional)
+                        </span>
+                      )}
+                    </FieldLabel>
+                    <Input
+                      id={field.name}
+                      className="font-mono"
+                      autoComplete="off"
+                      placeholder="3ag-education"
+                      disabled={!admin}
+                      value={field.state.value ?? ''}
+                      onChange={(event) =>
+                        field.handleChange(event.target.value)
+                      }
+                      onBlur={field.handleBlur}
+                      aria-invalid={errors.length > 0}
+                    />
+                    <FieldDescription>
+                      {admin
+                        ? 'The name the shop’s storefront finds it by: lower-case letters, digits and dashes. Set it once; changing it later takes the storefront offline until its code is changed too.'
+                        : 'The name the shop’s storefront finds it by. Only an admin can change it.'}
                     </FieldDescription>
                     <FieldError errors={errors} />
                   </Field>

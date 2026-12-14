@@ -10,6 +10,25 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@ecomshop/storefront'],
   cacheComponents: true,
   partialPrefetching: true,
+  images: {
+    // Where product and category images are: R2 in production, the API's
+    // own /media folder in development.
+    remotePatterns: [
+      new URL('https://ecomshop-media.sourov.me/**'),
+      // The local API, on whichever port it runs.
+      ...(process.env.NODE_ENV === 'production'
+        ? []
+        : [
+            {
+              protocol: 'http' as const,
+              hostname: 'localhost',
+              pathname: '/media/**',
+            },
+          ]),
+    ],
+    // Only so development can resize images the local API serves.
+    dangerouslyAllowLocalIP: process.env.NODE_ENV !== 'production',
+  },
   turbopack: {
     rules: {
       '*.css': {

@@ -108,6 +108,11 @@ export const shops = pgTable(
      * versions), which it fills in when the API starts.
      */
     domainDisplay: text('domain_display'),
+    /**
+     * Its short name ("3ag-education"), which its storefront app asks for
+     * it by; null while it has none (several may: NULLs don't clash).
+     */
+    key: text(),
     /** Its id in Kontor (the CRM), to sync categories from; null if none. */
     kontorShopId: text('kontor_shop_id'),
     paymentMethods: paymentMethod('payment_methods')
@@ -117,7 +122,10 @@ export const shops = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [uniqueIndex('shops_domain_key').on(table.domain)],
+  (table) => [
+    uniqueIndex('shops_domain_key').on(table.domain),
+    uniqueIndex('shops_key_key').on(table.key),
+  ],
 );
 
 /**

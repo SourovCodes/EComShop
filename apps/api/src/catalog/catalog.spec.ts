@@ -39,6 +39,7 @@ describe.skipIf(!url)('shops and products (PostgreSQL)', () => {
     type: 'b2c',
     domain: `${name.toLowerCase()}-${run}.example.ch`,
     kontorShopId: null,
+    key: null,
     paymentMethods: ['invoice'],
   });
   const product = (sku: string): ProductInputData => ({

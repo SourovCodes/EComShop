@@ -31,6 +31,12 @@ const validProductsQuery = {
 export class StorefrontController {
   constructor(private readonly storefront: StorefrontService) {}
 
+  /** The shop a storefront app is for, by its short name. */
+  @Get('by-key/:key')
+  shopByKey(@Param('key') key: string): Promise<StorefrontShop> {
+    return this.storefront.shopByKey(key);
+  }
+
   @Get(':shopId')
   shop(
     @Param('shopId', ParseUUIDPipe) shopId: string,
