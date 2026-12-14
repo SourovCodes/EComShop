@@ -2,7 +2,7 @@
 #
 # One Dockerfile for the whole monorepo, with a final target per app:
 #   docker build --target api .
-#   docker build --target storefront .
+#   docker build --target toysonline .
 #   docker build --target admin .
 # Each app is pruned with `turbo prune --docker`, so an image only contains
 # that app plus the workspace packages it depends on.
@@ -22,7 +22,7 @@ WORKDIR /app
 FROM base AS pruner
 COPY . .
 RUN pnpm dlx turbo@2.11.14 prune api --docker --out-dir /out/api \
- && pnpm dlx turbo@2.11.14 prune storefront --docker --out-dir /out/storefront \
+ && pnpm dlx turbo@2.11.14 prune toysonline --docker --out-dir /out/toysonline \
  && pnpm dlx turbo@2.11.14 prune admin --docker --out-dir /out/admin
 
 # ======================================================================
@@ -47,29 +47,28 @@ EXPOSE 4000
 CMD ["sh", "-c", "node dist/db/migrate.js && exec node dist/main.js"]
 
 # ======================================================================
-# Storefront (Next.js, standalone output)
+# Toysonline storefront (Next.js, standalone output). Each shop's
+# storefront is its own app; its shop and the API are set at runtime
+# (SHOP_ID, API_INTERNAL_URL), so the image needs no build args.
 # ======================================================================
-FROM base AS storefront-builder
-# Public, build-time values (inlined into the client bundle). Never secrets.
-ARG NEXT_PUBLIC_API_URL
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-COPY --from=pruner /out/storefront/json/ .
+FROM base AS toysonline-builder
+COPY --from=pruner /out/toysonline/json/ .
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
-COPY --from=pruner /out/storefront/full/ .
-RUN pnpm turbo run build --filter=storefront
+COPY --from=pruner /out/toysonline/full/ .
+RUN pnpm turbo run build --filter=toysonline
 
-FROM node:${NODE_VERSION}-alpine AS storefront
+FROM node:${NODE_VERSION}-alpine AS toysonline
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 WORKDIR /app
-COPY --from=storefront-builder --chown=node:node /app/apps/storefront/.next/standalone ./
-COPY --from=storefront-builder --chown=node:node /app/apps/storefront/.next/static ./apps/storefront/.next/static
-COPY --from=storefront-builder --chown=node:node /app/apps/storefront/public ./apps/storefront/public
+COPY --from=toysonline-builder --chown=node:node /app/apps/toysonline/.next/standalone ./
+COPY --from=toysonline-builder --chown=node:node /app/apps/toysonline/.next/static ./apps/toysonline/.next/static
+COPY --from=toysonline-builder --chown=node:node /app/apps/toysonline/public ./apps/toysonline/public
 USER node
 EXPOSE 3000
-CMD ["node", "apps/storefront/server.js"]
+CMD ["node", "apps/toysonline/server.js"]
 
 # ======================================================================
 # Admin (Vite SPA, served as static files by unprivileged nginx)

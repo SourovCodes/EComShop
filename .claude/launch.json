@@ -12,6 +12,18 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["turbo", "run", "dev", "--filter=api", "--ui=stream"],
       "port": 4000
+    },
+    {
+      "name": "toysonline",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "turbo",
+        "run",
+        "dev",
+        "--filter=toysonline",
+        "--ui=stream"
+      ],
+      "port": 3000
     }
   ]
 }

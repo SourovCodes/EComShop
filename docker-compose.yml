@@ -3,7 +3,7 @@
 # FlyWP builds each service from this repo (Dockerfile targets) and routes a
 # domain to each service's internal port. No host ports are published.
 #   api        -> api:4000
-#   storefront -> storefront:3000
+#   toysonline -> toysonline:3000 (the Toysonline shop's storefront)
 #   admin      -> admin:8080
 #   db         -> PostgreSQL, internal only (no domain), data in the pgdata volume
 #
@@ -61,13 +61,11 @@ services:
       retries: 3
       start_period: 20s
 
-  storefront:
+  toysonline:
     build:
       context: .
       dockerfile: Dockerfile
-      target: storefront
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+      target: toysonline
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -75,6 +73,9 @@ services:
       HOSTNAME: 0.0.0.0
       # Server-side calls from Next.js to the API stay on the internal network.
       API_INTERNAL_URL: http://api:4000
+      # The Toysonline shop's id (in the admin's address bar on its page).
+      # Set it on FlyWP; without it the storefront shows that it isn't set up.
+      SHOP_ID: ${TOYSONLINE_SHOP_ID:-}
     expose:
       - '3000'
     depends_on:
