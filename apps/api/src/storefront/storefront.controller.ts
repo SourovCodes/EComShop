@@ -1,0 +1,53 @@
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  StandardSchemaValidationPipe,
+} from '@nestjs/common';
+import { Public } from '@nestjs/authentication';
+import {
+  storefrontProductQuerySchema,
+  type StorefrontProduct,
+  type StorefrontProductPage,
+  type StorefrontProductQueryData,
+  type StorefrontShop,
+} from '@ecomshop/shared';
+import { StorefrontService } from './storefront.service.js';
+
+const validQuery = {
+  schema: storefrontProductQuerySchema,
+  pipes: [new StandardSchemaValidationPipe()],
+};
+
+/** Public and read-only: what the shops' storefront apps show. */
+@Public()
+@Controller('storefront/shops/:shopId')
+export class StorefrontController {
+  constructor(private readonly storefront: StorefrontService) {}
+
+  @Get()
+  shop(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+  ): Promise<StorefrontShop> {
+    return this.storefront.shop(shopId);
+  }
+
+  /** The shop's active products by title: ?offset=&limit= */
+  @Get('products')
+  products(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Query(validQuery) query: StorefrontProductQueryData,
+  ): Promise<StorefrontProductPage> {
+    return this.storefront.products(shopId, query);
+  }
+
+  @Get('products/:id')
+  product(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StorefrontProduct> {
+    return this.storefront.product(shopId, id);
+  }
+}
