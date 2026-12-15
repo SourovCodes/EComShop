@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Geist } from 'next/font/google';
 import Link from 'next/link';
 import { LanguageSwitcher } from '@ecomshop/storefront/components';
-import { LOCALES, MESSAGES } from '@ecomshop/storefront/i18n';
+import { LOCALES, MESSAGES, type Locale } from '@ecomshop/storefront/i18n';
 import { currentLocale } from './locale';
 import '../globals.css';
 
@@ -12,9 +12,21 @@ export function generateStaticParams() {
   return LOCALES.map((lang) => ({ lang }));
 }
 
-export const metadata: Metadata = {
-  title: { default: 'Toysonline', template: '%s · Toysonline' },
+/** Toysonline's description for search results, in each language. */
+const DESCRIPTION: Record<Locale, string> = {
+  de: 'Spielwaren, Spiele und Lernmaterial für jedes Alter, aus der Schweiz.',
+  fr: 'Jouets, jeux et matériel d’apprentissage pour tous les âges, de Suisse.',
+  it: 'Giocattoli, giochi e materiale didattico per tutte le età, dalla Svizzera.',
+  en: 'Toys, games and learning materials for every age, from Switzerland.',
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = await currentLocale();
+  return {
+    title: { default: 'Toysonline', template: '%s · Toysonline' },
+    description: DESCRIPTION[lang],
+  };
+}
 
 export default async function RootLayout({ children }: LayoutProps<'/[lang]'>) {
   const lang = await currentLocale();

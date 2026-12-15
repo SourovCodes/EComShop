@@ -64,6 +64,7 @@ async function ProductDetails({
     <article className="flex flex-col gap-10">
       <div className="grid gap-8 md:grid-cols-2">
         <ProductGallery
+          key={product.id}
           images={product.images}
           name={product.name}
           noImage={t.noImage}

@@ -15,7 +15,9 @@ export function ProductGallery({
   noImage: string;
 }) {
   const [index, setIndex] = useState(0);
-  const current = images[index];
+  // An index from another product's pictures (if the gallery is reused) falls
+  // back to the last picture rather than none.
+  const current = images[Math.min(index, images.length - 1)];
   return (
     <div className="flex flex-col gap-3">
       <div className="aspect-square overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
