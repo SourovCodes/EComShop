@@ -151,29 +151,43 @@ export function CategoryForm({
             ? { fields: { slug: error.message } }
             : { form: saveErrorMessage(error), fields: {} };
         }
-        try {
-          for (const locale of changedNames) {
+        // Its names in the other languages, one request each: a failed one
+        // doesn't stop the others, or the picture.
+        const failedNames: string[] = [];
+        let namesWhy = '';
+        for (const locale of changedNames) {
+          try {
             await saveCategoryTranslation(
               shopId,
               saved.id,
               locale,
               (names[locale] ?? '').trim(),
             );
+          } catch (error) {
+            failedNames.push(LOCALE_LABELS[locale]);
+            namesWhy = sentence(errorMessage(error));
           }
-          if (changedNames.length > 0) await translations.refetch();
-        } catch (error) {
-          if (closed.current) return undefined;
-          const why = sentence(errorMessage(error));
-          if (!category && !createdId) setCreatedId(saved.id);
+        }
+        // The inputs then show what is stored; the failed ones stay typed.
+        if (category && changedNames.length > 0) {
+          await translations.refetch();
+        }
+        const namesProblem =
+          failedNames.length > 0
+            ? `the ${failedNames.join(' and ')} name could not be saved. ${namesWhy}`
+            : undefined;
+        const isNew = !category && !createdId;
+        const done = () => {
+          if (!namesProblem || closed.current) return undefined;
+          if (isNew) setCreatedId(saved.id);
           return {
-            form:
-              !category && !createdId
-                ? `The category was created, but its translated names could not be saved. ${why} Save to try again.`
-                : `Saved, but the translated names could not be saved. ${why}`,
+            form: isNew
+              ? `The category was created, but ${namesProblem} Save to try again.`
+              : `Saved, but ${namesProblem}`,
             fields: {},
           };
-        }
-        if (picture.kind === 'keep') return undefined;
+        };
+        if (picture.kind === 'keep') return done();
         const what = picture.kind === 'new' ? 'uploaded' : 'removed';
         try {
           if (picture.kind === 'new') {
@@ -190,20 +204,23 @@ export function CategoryForm({
             await removeCategoryImage(shopId, saved.id);
           }
           await refreshCategories(shopId);
-          return undefined;
+          // Sent: saving again (for a name that failed) leaves it alone.
+          if (namesProblem && !closed.current) setPicture({ kind: 'keep' });
+          return done();
         } catch (error) {
           void refreshCategories(shopId);
           if (closed.current) return undefined; // stopped by closing
           const why = sentence(errorMessage(error));
-          if (!category && !createdId) {
+          const alsoNames = namesProblem ? ` Also, ${namesProblem}` : '';
+          if (isNew) {
             setCreatedId(saved.id);
             return {
-              form: `The category was created, but its picture could not be ${what}. ${why} Save to try the picture again.`,
+              form: `The category was created, but its picture could not be ${what}. ${why}${alsoNames} Save to try again.`,
               fields: {},
             };
           }
           return {
-            form: `Saved, but the picture could not be ${what}. ${why}`,
+            form: `Saved, but the picture could not be ${what}. ${why}${alsoNames}`,
             fields: {},
           };
         } finally {
