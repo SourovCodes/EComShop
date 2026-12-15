@@ -58,7 +58,10 @@ async function ProductDetails({
 }) {
   const t = MESSAGES[locale];
   const { id } = await params;
-  const [shop, product] = await Promise.all([getShop(), getProduct(id)]);
+  const [shop, product] = await Promise.all([
+    getShop(),
+    getProduct(id, locale),
+  ]);
   if (!product) notFound();
   return (
     <article className="flex flex-col gap-10">

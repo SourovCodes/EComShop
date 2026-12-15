@@ -1,10 +1,15 @@
 // The languages every storefront offers, and the texts the shared
 // components show. A shop's own texts (its tagline, pages) live in its app.
-// Product texts come from the API and stay German until translations exist.
+// Product texts come from the API in the page's language, in German where
+// a text has no translation (entered in the admin).
 
-export const LOCALES = ['de', 'fr', 'it', 'en'] as const;
+import { CONTENT_LOCALES, SOURCE_LOCALE } from '@ecomshop/shared/constants';
+
+// The same list the API takes as `?lang=`, so a language is offered here
+// exactly when the API can answer in it (constants only: no Zod in pages).
+export const LOCALES = CONTENT_LOCALES;
 export type Locale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: Locale = 'de';
+export const DEFAULT_LOCALE: Locale = SOURCE_LOCALE;
 
 export function isLocale(value: string): value is Locale {
   return (LOCALES as readonly string[]).includes(value);

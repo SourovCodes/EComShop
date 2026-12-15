@@ -37,7 +37,7 @@ async function Products({
   if (page === null) notFound();
   const [shop, products] = await Promise.all([
     getShop(),
-    getProducts(page, PAGE_SIZE),
+    getProducts(page, PAGE_SIZE, locale),
   ]);
   const pages = Math.max(1, Math.ceil(products.total / PAGE_SIZE));
   if (page > pages) notFound();
