@@ -34,7 +34,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 
 ## CI and repo rules
 
-- `.github/workflows/ci.yml` runs on every PR and push to `main`: `pnpm format:check`, then `turbo run lint check-types test build`.
+- `.github/workflows/ci.yml` runs on every PR and push to `main`: `pnpm format:check`, then `turbo run lint check-types test build`. The job has its own empty PostgreSQL (`DATABASE_URL`), so the API's database tests run there too.
 - Every push to `main` auto-deploys to FlyWP, so work on a branch and merge through a PR.
 - `.claude/settings.json` allows the check commands above, denies reading real `.env` files and force pushes, and runs Prettier on every file Claude writes (`.claude/hooks/format.sh`).
 

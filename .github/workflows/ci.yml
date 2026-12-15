@@ -17,6 +17,23 @@ jobs:
     name: Lint, type-check, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # For the API's database tests (skipped without DATABASE_URL): the
+    # same PostgreSQL as production, empty, with the migrations applied by
+    # the tests' global setup.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ecomshop
+          POSTGRES_PASSWORD: ecomshop
+          POSTGRES_DB: ecomshop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ecomshop -d ecomshop"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -32,3 +49,5 @@ jobs:
       - run: pnpm format:check
 
       - run: pnpm turbo run lint check-types test build
+        env:
+          DATABASE_URL: postgres://ecomshop:ecomshop@127.0.0.1:5432/ecomshop
