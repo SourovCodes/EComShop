@@ -28,6 +28,10 @@ import { ProductsService } from './products.service.js';
 const url = process.env.DATABASE_URL;
 const run = Math.random().toString(36).slice(2, 8);
 
+// Some tests make and decode pictures of 100 million pixels and more,
+// which takes longer than Vitest's 5 s on a small machine (CI's runner).
+vi.setConfig({ testTimeout: 60_000 });
+
 const picture = (
   width: number,
   height: number,
