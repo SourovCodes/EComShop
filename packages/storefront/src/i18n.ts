@@ -1,6 +1,7 @@
 // The languages every storefront offers, and the texts the shared
 // components show. A shop's own texts (its tagline, pages) live in its app.
-// Product texts come from the API and stay German until translations exist.
+// Product texts come from the API in the page's language, in German where
+// a text has no translation (entered in the admin).
 
 export const LOCALES = ['de', 'fr', 'it', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
