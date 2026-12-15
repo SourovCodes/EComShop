@@ -1,6 +1,10 @@
 import type { StorefrontProductSummary } from '@ecomshop/shared';
 import { MESSAGES, type Locale } from '../i18n';
+import { Card, CardContent } from '../ui/card';
+import { Skeleton } from '../ui/skeleton';
 import { ProductCard } from './product-card';
+
+const GRID = 'grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4';
 
 /** Two columns on phones, up to four on wide screens. */
 export function ProductGrid({
@@ -16,13 +20,13 @@ export function ProductGrid({
 }) {
   if (products.length === 0) {
     return (
-      <p className="py-16 text-center text-stone-500">
+      <p className="py-16 text-center text-muted-foreground">
         {MESSAGES[locale].noProducts}
       </p>
     );
   }
   return (
-    <ul className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+    <ul className={GRID}>
       {products.map((product) => (
         <li key={product.id} className="flex">
           <ProductCard
@@ -37,23 +41,19 @@ export function ProductGrid({
   );
 }
 
-/** Grey cards in the grid's shape, while products load. */
+/** Cards in the grid's shape, while products load. */
 export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
   return (
-    <ul
-      aria-hidden
-      className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4"
-    >
+    <ul aria-hidden className={GRID}>
       {Array.from({ length: count }, (_, index) => (
-        <li
-          key={index}
-          className="flex flex-col overflow-hidden rounded-2xl bg-white ring-1 ring-stone-200"
-        >
-          <div className="aspect-square animate-pulse bg-stone-100" />
-          <div className="flex flex-col gap-2 p-4">
-            <div className="h-4 w-4/5 animate-pulse rounded bg-stone-100" />
-            <div className="h-4 w-1/3 animate-pulse rounded bg-stone-100" />
-          </div>
+        <li key={index}>
+          <Card className="pt-0">
+            <Skeleton className="aspect-square rounded-none" />
+            <CardContent className="flex flex-col gap-2">
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-1/3" />
+            </CardContent>
+          </Card>
         </li>
       ))}
     </ul>

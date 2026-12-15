@@ -1,6 +1,6 @@
-// Server components unless marked 'use client'. They take the brand colour
-// from the app's theme (`--color-brand`, e.g. `bg-brand`), and the app's
-// Tailwind setup must scan this folder (`@source`).
+// Server components unless marked 'use client'. Styled with shadcn/ui's
+// defaults (`../ui`, Tailwind classes): the app's CSS must hold shadcn's
+// theme variables and scan this package (`@source`).
 export { LanguageSwitcher } from './language-switcher';
 export { Pagination } from './pagination';
 export { Price } from './price';
