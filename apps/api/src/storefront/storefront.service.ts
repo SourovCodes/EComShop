@@ -112,6 +112,9 @@ export class StorefrontService {
         : select
       )
         .where(active)
+        // German rules in every language: titles without a translation
+        // are German anyway, and for French, Italian and English the
+        // order barely differs (numbers by value either way).
         .orderBy(sql`${title} collate "natural_de"`, asc(products.id))
         .limit(query.limit)
         .offset(query.offset),
