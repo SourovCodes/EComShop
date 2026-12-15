@@ -1,4 +1,5 @@
 import { isAdmin, useAdmin } from '@/lib/access';
+import { useCallback, useRef } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -15,6 +16,8 @@ import {
 } from '@/lib/catalog';
 import { loadAllCategories } from '@/lib/categories';
 import { productImagesQuery } from '@/lib/product-images';
+import { ProductTranslationsCard } from '@/components/products/product-translations';
+import { productTranslationsQuery } from '@/lib/translations';
 import { queryClient } from '@/lib/query-client';
 
 export const Route = createFileRoute('/_app/products/$productId')({
@@ -31,6 +34,10 @@ export const Route = createFileRoute('/_app/products/$productId')({
         }),
         queryClient.fetchQuery({
           ...productImagesQuery(params.productId),
+          staleTime: 0,
+        }),
+        queryClient.fetchQuery({
+          ...productTranslationsQuery(params.productId),
           staleTime: 0,
         }),
         // For the Categories card.
@@ -61,12 +68,27 @@ function EditProductPage() {
   const { productId } = Route.useParams();
   const { data: product } = useSuspenseQuery(productQuery(productId));
   const admin = isAdmin(useAdmin());
+  // Unsaved texts in the translations card, for the form's leave question.
+  const translationsDirty = useRef(false);
+  const setTranslationsDirty = useCallback((dirty: boolean) => {
+    translationsDirty.current = dirty;
+  }, []);
 
   // key: start fresh if the URL switches to another product.
   return (
     <ProductForm
       key={product.id}
       product={product}
+      translations={
+        // Also for a Kontor product: Kontor owns only the German texts.
+        <ProductTranslationsCard
+          key={`translations-${product.id}`}
+          product={product}
+          readOnly={!admin}
+          onDirtyChange={setTranslationsDirty}
+        />
+      }
+      translationsDirty={() => translationsDirty.current}
       images={
         // A Kontor product's images come from Kontor: shown, not edited;
         // so are every product's for a shop manager.

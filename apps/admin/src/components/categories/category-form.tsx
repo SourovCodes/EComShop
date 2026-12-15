@@ -1,9 +1,15 @@
 import { useForm, useStore } from '@tanstack/react-form';
 import {
+  CATEGORY_NAME_MAX,
   type CategoryInput,
   categoryInputSchema,
   slugify,
 } from '@ecomshop/shared';
+import {
+  TRANSLATION_LOCALES,
+  type TranslationLocale,
+} from '@ecomshop/shared/constants';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { visibleErrors } from '@/components/forms/field-errors';
@@ -37,6 +43,11 @@ import {
   saveCategory,
   uploadCategoryImage,
 } from '@/lib/categories';
+import {
+  LOCALE_LABELS,
+  categoryTranslationsQuery,
+  saveCategoryTranslation,
+} from '@/lib/translations';
 import { CategoryPicture, type PictureChange } from './category-picture';
 import {
   type CategoryNode,
@@ -96,6 +107,24 @@ export function CategoryForm({
     };
   }, []);
 
+  // Its name in the other languages: what was typed, on top of what is
+  // saved (read when the panel opens; nothing yet for a new category).
+  const [names, setNames] = useState<
+    Partial<Record<TranslationLocale, string>>
+  >({});
+  const translations = useQuery({
+    ...categoryTranslationsQuery(shopId, category?.id ?? ''),
+    enabled: category !== undefined && !gone,
+  });
+  const savedName = (locale: TranslationLocale) =>
+    translations.data?.[locale].name ?? '';
+  // Not until the saved ones are known: an edit could wipe them.
+  const namesReady = category === undefined || translations.data !== undefined;
+  const changedNames = TRANSLATION_LOCALES.filter(
+    (locale) =>
+      names[locale] !== undefined && names[locale].trim() !== savedName(locale),
+  );
+
   const defaultValues: CategoryInput = category
     ? {
         name: category.name,
@@ -122,7 +151,43 @@ export function CategoryForm({
             ? { fields: { slug: error.message } }
             : { form: saveErrorMessage(error), fields: {} };
         }
-        if (picture.kind === 'keep') return undefined;
+        // Its names in the other languages, one request each: a failed one
+        // doesn't stop the others, or the picture.
+        const failedNames: string[] = [];
+        let namesWhy = '';
+        for (const locale of changedNames) {
+          try {
+            await saveCategoryTranslation(
+              shopId,
+              saved.id,
+              locale,
+              (names[locale] ?? '').trim(),
+            );
+          } catch (error) {
+            failedNames.push(LOCALE_LABELS[locale]);
+            namesWhy = sentence(errorMessage(error));
+          }
+        }
+        // The inputs then show what is stored; the failed ones stay typed.
+        if (category && changedNames.length > 0) {
+          await translations.refetch();
+        }
+        const namesProblem =
+          failedNames.length > 0
+            ? `the ${failedNames.join(' and ')} name could not be saved. ${namesWhy}`
+            : undefined;
+        const isNew = !category && !createdId;
+        const done = () => {
+          if (!namesProblem || closed.current) return undefined;
+          if (isNew) setCreatedId(saved.id);
+          return {
+            form: isNew
+              ? `The category was created, but ${namesProblem} Save to try again.`
+              : `Saved, but ${namesProblem}`,
+            fields: {},
+          };
+        };
+        if (picture.kind === 'keep') return done();
         const what = picture.kind === 'new' ? 'uploaded' : 'removed';
         try {
           if (picture.kind === 'new') {
@@ -139,20 +204,23 @@ export function CategoryForm({
             await removeCategoryImage(shopId, saved.id);
           }
           await refreshCategories(shopId);
-          return undefined;
+          // Sent: saving again (for a name that failed) leaves it alone.
+          if (namesProblem && !closed.current) setPicture({ kind: 'keep' });
+          return done();
         } catch (error) {
           void refreshCategories(shopId);
           if (closed.current) return undefined; // stopped by closing
           const why = sentence(errorMessage(error));
-          if (!category && !createdId) {
+          const alsoNames = namesProblem ? ` Also, ${namesProblem}` : '';
+          if (isNew) {
             setCreatedId(saved.id);
             return {
-              form: `The category was created, but its picture could not be ${what}. ${why} Save to try the picture again.`,
+              form: `The category was created, but its picture could not be ${what}. ${why}${alsoNames} Save to try again.`,
               fields: {},
             };
           }
           return {
-            form: `Saved, but the picture could not be ${what}. ${why}`,
+            form: `Saved, but the picture could not be ${what}. ${why}${alsoNames}`,
             fields: {},
           };
         } finally {
@@ -172,7 +240,8 @@ export function CategoryForm({
 
   // Changed from what was loaded (changing it back counts as unchanged).
   const fieldsChanged = useStore(form.store, (state) => !state.isDefaultValue);
-  const changed = fieldsChanged || picture.kind !== 'keep';
+  const changed =
+    fieldsChanged || picture.kind !== 'keep' || changedNames.length > 0;
   // Unsaved changes to a category that is gone can't be saved: not asked about.
   useEffect(
     () => onDirtyChange(changed && !gone),
@@ -260,6 +329,53 @@ export function CategoryForm({
                 );
               }}
             </form.Field>
+
+            <fieldset className="min-w-0 space-y-2">
+              <legend className="text-sm font-medium">
+                Name in other languages
+              </legend>
+              {TRANSLATION_LOCALES.map((locale) => (
+                <div key={locale} className="flex items-center gap-2">
+                  <label
+                    htmlFor={`category-name-${locale}`}
+                    className="w-20 shrink-0 text-sm text-muted-foreground"
+                  >
+                    {LOCALE_LABELS[locale]}
+                  </label>
+                  <Input
+                    id={`category-name-${locale}`}
+                    lang={locale}
+                    maxLength={CATEGORY_NAME_MAX}
+                    disabled={!namesReady}
+                    value={names[locale] ?? savedName(locale)}
+                    onChange={(event) =>
+                      setNames((current) => ({
+                        ...current,
+                        [locale]: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              ))}
+              {translations.isError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  Could not read the translated names.{' '}
+                  {sentence(errorMessage(translations.error))}{' '}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => void translations.refetch()}
+                  >
+                    Try again
+                  </button>
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Left empty, the shop shows the name above (German). The URL
+                  slug is the same in every language.
+                </p>
+              )}
+            </fieldset>
 
             <form.Field name="slug">
               {(field) => {

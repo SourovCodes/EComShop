@@ -91,9 +91,15 @@ const emptyProduct: ProductInput = {
  */
 export function ProductForm({
   product,
+  translations,
+  translationsDirty,
   images,
 }: {
   product?: Product;
+  /** The other languages' texts, under the German ones (saves on its own). */
+  translations?: ReactNode;
+  /** Whether `translations` has unsaved texts: leaving asks about them too. */
+  translationsDirty?: () => boolean;
   images: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -188,7 +194,10 @@ export function ProductForm({
     },
   });
 
-  const { markSaved } = useLeaveGuard(() => form.state.isDirty);
+  // One question for the page, whichever part has unsaved changes.
+  const { markSaved } = useLeaveGuard(
+    () => form.state.isDirty || (translationsDirty?.() ?? false),
+  );
   const { data: shopCounts } = useSuspenseQuery(shopTypeCountsQuery());
 
   // The editors don't follow outside changes to their value: a new key
@@ -268,10 +277,11 @@ export function ProductForm({
         if (form.state.isSubmitting) return;
         // Like the Save button: nothing to save on an unchanged product.
         if (product && !form.state.isDirty) return;
-        // A side panel (an image's alt text) has its own Save.
+        // A side panel (an image's alt text) has its own Save, and so
+        // has the translations card.
         if (
           event.target instanceof Element &&
-          event.target.closest('[role="dialog"]')
+          event.target.closest('[role="dialog"], [data-own-save]')
         ) {
           return;
         }
@@ -426,9 +436,9 @@ export function ProductForm({
                         <CardHeader>
                           <CardTitle>Title and descriptions</CardTitle>
                           <CardDescription>
-                            One version per shop type, with a title in at least
-                            one. An empty field shows the first filled version:
-                            B2C, then B2B, then Edu.
+                            In German. One version per shop type, with a title
+                            in at least one. An empty field shows the first
+                            filled version: B2C, then B2B, then Edu.
                           </CardDescription>
                           <CardAction>
                             <TabsList aria-label="Shop type">
@@ -631,6 +641,8 @@ export function ProductForm({
                     )}
                   </ShallowSubscribe>
                 </Card>
+
+                {translations}
 
                 {images}
               </div>
