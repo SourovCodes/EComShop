@@ -18,6 +18,9 @@ export function Pagination({
   if (pages <= 1) return null;
   const t = MESSAGES[locale];
   const button = buttonVariants({ variant: 'outline' });
+  // No page before the first or after the last: shown greyed out, as plain
+  // text that doesn't react to clicks.
+  const disabled = cn(button, 'pointer-events-none opacity-50');
   return (
     <nav
       aria-label={t.pageOf(page, pages)}
@@ -28,9 +31,7 @@ export function Pagination({
           ← {t.previous}
         </Link>
       ) : (
-        <span aria-disabled className={cn(button, 'opacity-50')}>
-          ← {t.previous}
-        </span>
+        <span className={disabled}>← {t.previous}</span>
       )}
       <span className="text-sm text-muted-foreground">
         {t.pageOf(page, pages)}
@@ -40,9 +41,7 @@ export function Pagination({
           {t.next} →
         </Link>
       ) : (
-        <span aria-disabled className={cn(button, 'opacity-50')}>
-          {t.next} →
-        </span>
+        <span className={disabled}>{t.next} →</span>
       )}
     </nav>
   );

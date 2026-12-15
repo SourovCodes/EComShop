@@ -17,7 +17,8 @@ export function ProductGallery({
   const [index, setIndex] = useState(0);
   // An index from another product's pictures (if the gallery is reused) falls
   // back to the last picture rather than none.
-  const current = images[Math.min(index, images.length - 1)];
+  const selected = Math.min(index, images.length - 1);
+  const current = images[selected];
   return (
     <div className="flex flex-col gap-3">
       <div className="aspect-square overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
@@ -44,10 +45,10 @@ export function ProductGallery({
                 type="button"
                 onClick={() => setIndex(i)}
                 aria-label={`${i + 1} / ${images.length}`}
-                aria-current={i === index}
+                aria-current={i === selected}
                 className={cn(
                   'size-16 overflow-hidden rounded-lg bg-card ring-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-20',
-                  i === index
+                  i === selected
                     ? 'ring-2 ring-primary'
                     : 'ring-foreground/10 hover:ring-foreground/30',
                 )}
