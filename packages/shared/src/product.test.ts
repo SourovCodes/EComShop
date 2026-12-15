@@ -5,6 +5,9 @@ import {
   productInputSchema,
   productSchema,
   productText,
+  productTranslationInputSchema,
+  translatedProductText,
+  translationLocaleSchema,
 } from './product.js';
 
 const valid = {
@@ -240,5 +243,47 @@ describe('htmlTextLength', () => {
     );
     expect(htmlTextLength('')).toBe(0);
     expect(htmlTextLength('a < b and c > d')).toBe(15);
+  });
+});
+
+describe('translations', () => {
+  const none = { b2c: '', b2b: '', edu: '' };
+  const german = {
+    name: { b2c: 'Würfel', b2b: '', edu: 'Würfel für Schulen' },
+    shortDescription: { ...none, b2c: '<p>Sechs Seiten</p>' },
+    longDescription: none,
+  };
+
+  it('takes fr, it and en, not German', () => {
+    expect(translationLocaleSchema.safeParse('fr').success).toBe(true);
+    expect(translationLocaleSchema.safeParse('de').success).toBe(false);
+  });
+
+  it('may leave every text empty, with the German limits', () => {
+    const empty = { name: none, shortDescription: none, longDescription: none };
+    expect(productTranslationInputSchema.parse(empty)).toEqual(empty);
+    expect(
+      productTranslationInputSchema.safeParse({
+        ...empty,
+        name: { ...none, b2c: 'x'.repeat(201) },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('shows the translation, and German for each text it lacks', () => {
+    const french = {
+      name: { ...none, b2c: 'Dé' },
+      shortDescription: none,
+      longDescription: { ...none, edu: '<p>Pour écoles</p>' },
+    };
+    expect(translatedProductText(german, french, 'edu')).toEqual({
+      // Another shop type's French title comes before the German one.
+      name: 'Dé',
+      shortDescription: '<p>Sechs Seiten</p>',
+      longDescription: '<p>Pour écoles</p>',
+    });
+    expect(translatedProductText(german, null, 'edu')).toEqual(
+      productText(german, 'edu'),
+    );
   });
 });

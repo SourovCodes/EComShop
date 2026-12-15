@@ -10,6 +10,7 @@ import { ProductsController } from './products.controller.js';
 import { ProductsService } from './products.service.js';
 import { ShopsController } from './shops.controller.js';
 import { ShopsService } from './shops.service.js';
+import { TranslationsService } from './translations.service.js';
 
 /** Shops, products, their images, the shops' categories and manufacturers. */
 @Module({
@@ -27,6 +28,7 @@ import { ShopsService } from './shops.service.js';
     CategoriesService,
     CategoryProductsService,
     ManufacturersService,
+    TranslationsService,
   ],
   // The Kontor product sync stores Kontor's images through it.
   exports: [ProductImagesService],

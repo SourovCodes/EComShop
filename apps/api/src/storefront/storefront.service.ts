@@ -3,7 +3,9 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { StorageDisk } from '@nestjs/storage';
 import {
   PRICES_INCLUDE_VAT,
-  productText,
+  SOURCE_LOCALE,
+  translatedProductText,
+  type ContentLocale,
   type ShopType,
   type StorefrontProduct,
   type StorefrontProductPage,
@@ -12,7 +14,14 @@ import {
 } from '@ecomshop/shared';
 import { and, asc, count, eq, sql, type SQL } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { manufacturers, productImages, products, shops } from '../db/schema.js';
+import {
+  manufacturers,
+  productImages,
+  productTranslations,
+  products,
+  shops,
+} from '../db/schema.js';
+import { toProductTranslation } from '../catalog/translations.service.js';
 
 const nameColumns = {
   b2c: products.nameB2c,
@@ -25,12 +34,22 @@ const priceColumns = {
   edu: products.priceEdu,
 };
 
+const translatedNameColumns = {
+  b2c: productTranslations.nameB2c,
+  b2b: productTranslations.nameB2b,
+  edu: productTranslations.nameEdu,
+};
+
 /**
  * The shop type's title, else the first filled version (B2C, B2B, Edu), as
- * productText in shared picks it.
+ * productText in shared picks it. With `translated`, for a query joined to
+ * the product's translation: that one's title first, picked the same way
+ * (translatedProductText in shared).
  */
-function titleFor(type: ShopType): SQL<string> {
-  return sql<string>`coalesce(nullif(${nameColumns[type]}, ''), nullif(${products.nameB2c}, ''), nullif(${products.nameB2b}, ''), ${products.nameEdu})`;
+function titleFor(type: ShopType, translated: boolean): SQL<string> {
+  const german = sql`nullif(${nameColumns[type]}, ''), nullif(${products.nameB2c}, ''), nullif(${products.nameB2b}, ''), ${products.nameEdu}`;
+  if (!translated) return sql<string>`coalesce(${german})`;
+  return sql<string>`coalesce(nullif(${translatedNameColumns[type]}, ''), nullif(${productTranslations.nameB2c}, ''), nullif(${productTranslations.nameB2b}, ''), nullif(${productTranslations.nameEdu}, ''), ${german})`;
 }
 
 /**
@@ -67,20 +86,35 @@ export class StorefrontService {
     query: StorefrontProductQueryData,
   ): Promise<StorefrontProductPage> {
     const { type } = await this.shop(shopId);
-    const title = titleFor(type);
+    const locale = query.lang === SOURCE_LOCALE ? null : query.lang;
+    const title = titleFor(type, locale !== null);
     const active = eq(products.active, true);
+    const select = this.db
+      .select({
+        id: products.id,
+        sku: products.sku,
+        name: title,
+        price: priceColumns[type],
+        stock: products.stock,
+        thumbnailKey: mainThumbnailKey,
+      })
+      .from(products)
+      .$dynamic();
     const [rows, [{ total }]] = await Promise.all([
-      this.db
-        .select({
-          id: products.id,
-          sku: products.sku,
-          name: title,
-          price: priceColumns[type],
-          stock: products.stock,
-          thumbnailKey: mainThumbnailKey,
-        })
-        .from(products)
+      (locale
+        ? select.leftJoin(
+            productTranslations,
+            and(
+              eq(productTranslations.productId, products.id),
+              eq(productTranslations.locale, locale),
+            ),
+          )
+        : select
+      )
         .where(active)
+        // German rules in every language: titles without a translation
+        // are German anyway, and for French, Italian and English the
+        // order barely differs (numbers by value either way).
         .orderBy(sql`${title} collate "natural_de"`, asc(products.id))
         .limit(query.limit)
         .offset(query.offset),
@@ -98,8 +132,15 @@ export class StorefrontService {
     };
   }
 
-  /** One active product; 404 for an inactive or unknown one. */
-  async product(shopId: string, productId: string): Promise<StorefrontProduct> {
+  /**
+   * One active product, its texts in `lang` (German where it has no
+   * translation); 404 for an inactive or unknown one.
+   */
+  async product(
+    shopId: string,
+    productId: string,
+    lang: ContentLocale = SOURCE_LOCALE,
+  ): Promise<StorefrontProduct> {
     const { type } = await this.shop(shopId);
     const [row] = await this.db
       .select({ product: products, manufacturerName: manufacturers.name })
@@ -113,7 +154,19 @@ export class StorefrontService {
       .from(productImages)
       .where(eq(productImages.productId, productId))
       .orderBy(asc(productImages.position));
-    const text = productText(
+    const [translation] =
+      lang === SOURCE_LOCALE
+        ? []
+        : await this.db
+            .select()
+            .from(productTranslations)
+            .where(
+              and(
+                eq(productTranslations.productId, productId),
+                eq(productTranslations.locale, lang),
+              ),
+            );
+    const text = translatedProductText(
       {
         name: {
           b2c: product.nameB2c,
@@ -131,6 +184,7 @@ export class StorefrontService {
           edu: product.longDescriptionEdu,
         },
       },
+      translation && toProductTranslation(translation),
       type,
     );
     const prices = {

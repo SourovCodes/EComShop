@@ -260,6 +260,13 @@
       "when": 1797290979226,
       "tag": "0036_drop_shop_payment_and_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797354656357,
+      "tag": "0037_product_category_translations",
+      "breakpoints": true
     }
   ]
 }

@@ -22,15 +22,21 @@ import {
   categoryOrderSchema,
   categoryTreeSchema,
   categoryProductsQuerySchema,
+  categoryTranslationInputSchema,
+  translationLocaleSchema,
   type Category,
   type CategoryProductPage,
   type CategoryProductsQuery,
   type CategoryInputData,
   type CategoryOrderInput,
   type CategoryTreeInput,
+  type CategoryTranslation,
+  type CategoryTranslations,
+  type TranslationLocale,
 } from '@ecomshop/shared';
 import { CategoriesService } from './categories.service.js';
 import { CategoryProductsService } from './category-products.service.js';
+import { TranslationsService } from './translations.service.js';
 import { AccessPolicy, shopParam } from '../auth/access.policy.js';
 
 const pipes = [new StandardSchemaValidationPipe()];
@@ -42,6 +48,7 @@ export class CategoriesController {
   constructor(
     private readonly categories: CategoriesService,
     private readonly products: CategoryProductsService,
+    private readonly translations: TranslationsService,
   ) {}
 
   /** Every category of the shop, flat: by parent, then position. */
@@ -118,6 +125,28 @@ export class CategoriesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     return this.categories.removeImage(shopId, id);
+  }
+
+  /** Its name in French, Italian and English (empty where not translated). */
+  @Get(':id/translations')
+  getTranslations(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CategoryTranslations> {
+    return this.translations.ofCategory(shopId, id);
+  }
+
+  /** Sets its name in one language (fr, it or en); empty for none. */
+  @Put(':id/translations/:locale')
+  saveTranslation(
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('locale', { schema: translationLocaleSchema, pipes })
+    locale: TranslationLocale,
+    @Body({ schema: categoryTranslationInputSchema, pipes })
+    body: CategoryTranslation,
+  ): Promise<CategoryTranslation> {
+    return this.translations.saveForCategory(shopId, id, locale, body);
   }
 
   /** Its products, by the title its shop shows: `?offset=&limit=`. */

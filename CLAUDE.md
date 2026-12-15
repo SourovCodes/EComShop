@@ -1,6 +1,6 @@
 # EComShop
 
-pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages. Each shop gets its own storefront app, sharing what it can through `packages/storefront`; so far only Toysonline (b2c): a product list and product pages in German, French, Italian and English, read from the API's public `/storefront` endpoints.
+pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for admin users (admins can do everything; shop managers only their assigned shops' settings and categories, and read products; every route says who may use it) and endpoints for users, shops, products, product images (files in Cloudflare R2), each shop's category tree, manufacturers and products (synced from the Kontor CRM; products in a background job with progress in the admin), which the admin panel manages. Texts are written in German; products' and categories' French, Italian and English texts are stored beside them (entered through the API, never generated here). Each shop gets its own storefront app, sharing what it can through `packages/storefront`; so far only Toysonline (b2c): a product list and product pages in German, French, Italian and English, read from the API's public `/storefront` endpoints.
 
 ## Layout
 
@@ -34,7 +34,7 @@ Each app has its own `AGENTS.md` with framework-specific notes; read it before w
 
 ## CI and repo rules
 
-- `.github/workflows/ci.yml` runs on every PR and push to `main`: `pnpm format:check`, then `turbo run lint check-types test build`.
+- `.github/workflows/ci.yml` runs on every PR and push to `main`: `pnpm format:check`, then `turbo run lint check-types test build`. The job has its own empty PostgreSQL (`DATABASE_URL`), so the API's database tests run there too.
 - Every push to `main` auto-deploys to FlyWP, so work on a branch and merge through a PR.
 - `.claude/settings.json` allows the check commands above, denies reading real `.env` files and force pushes, and runs Prettier on every file Claude writes (`.claude/hooks/format.sh`).
 
