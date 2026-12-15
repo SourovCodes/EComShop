@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { ShopType } from './constants.js';
+import {
+  TRANSLATION_LOCALES,
+  type ShopType,
+  type TranslationLocale,
+} from './constants.js';
 import { rappenSchema } from './money.js';
 
 /**
@@ -181,6 +185,49 @@ export function productText(
     name: pick(product.name),
     shortDescription: pick(product.shortDescription),
     longDescription: pick(product.longDescription),
+  };
+}
+
+/** A language the texts can be translated into: fr, it or en. */
+export const translationLocaleSchema = z.enum(TRANSLATION_LOCALES);
+
+/**
+ * A product's texts in one other language (PUT
+ * /products/:id/translations/:locale), in the same three versions as the
+ * German ones. Any may be empty: the shop then shows another version in
+ * that language, or else the German text (see translatedProductText).
+ * Saving replaces all of them for that language.
+ */
+export const productTranslationInputSchema = z.object({
+  name: perShopType(nameSchema),
+  shortDescription: perShopType(shortDescriptionSchema),
+  longDescription: perShopType(longDescriptionSchema),
+});
+export type ProductTranslationInput = z.input<
+  typeof productTranslationInputSchema
+>;
+export type ProductTranslation = z.output<typeof productTranslationInputSchema>;
+
+/** A product's texts in every other language; all empty where none is saved. */
+export type ProductTranslations = Record<TranslationLocale, ProductTranslation>;
+
+/**
+ * The texts a shop of this type shows in another language: each field
+ * takes the translation (the type's version, else the first filled one),
+ * and the German text where the translation has none.
+ */
+export function translatedProductText(
+  product: Pick<Product, 'name' | 'shortDescription' | 'longDescription'>,
+  translation: ProductTranslation | null | undefined,
+  type: ShopType,
+): ProductText {
+  const source = productText(product, type);
+  if (!translation) return source;
+  const translated = productText(translation, type);
+  return {
+    name: translated.name || source.name,
+    shortDescription: translated.shortDescription || source.shortDescription,
+    longDescription: translated.longDescription || source.longDescription,
   };
 }
 

@@ -3,7 +3,7 @@
 // ./drizzle (commit it), and `pnpm db:migrate` applies it locally.
 import { SHOP_TYPES } from '@ecomshop/shared/constants';
 import type { AdminRole } from '@ecomshop/shared';
-import type { KontorImageSkip } from '@ecomshop/shared';
+import type { KontorImageSkip, TranslationLocale } from '@ecomshop/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -214,6 +214,43 @@ export const products = pgTable(
 );
 
 /**
+ * A product's texts in another language (fr, it, en; German is on the
+ * product itself), in the same three versions. A text left empty shows
+ * another version in that language, or else the German one
+ * (translatedProductText in shared). No row when nothing is translated.
+ * Kontor owns only the German texts, so its products are translated here
+ * too.
+ */
+export const productTranslations = pgTable(
+  'product_translations',
+  {
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    locale: text().$type<TranslationLocale>().notNull(),
+    nameB2c: text('name_b2c').notNull().default(''),
+    nameB2b: text('name_b2b').notNull().default(''),
+    nameEdu: text('name_edu').notNull().default(''),
+    shortDescriptionB2c: text('short_description_b2c').notNull().default(''),
+    shortDescriptionB2b: text('short_description_b2b').notNull().default(''),
+    shortDescriptionEdu: text('short_description_edu').notNull().default(''),
+    /** HTML, cleaned by the API like the German ones. */
+    longDescriptionB2c: text('long_description_b2c').notNull().default(''),
+    longDescriptionB2b: text('long_description_b2b').notNull().default(''),
+    longDescriptionEdu: text('long_description_edu').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.productId, table.locale] }),
+    check(
+      'product_translations_locale_check',
+      sql`${table.locale} in ('fr', 'it', 'en')`,
+    ),
+  ],
+);
+
+/**
  * A product's images, in `position` order (0 is the main one). The files
  * live in object storage (R2), under `key` (the original as uploaded) and
  * `thumbnail_key` (a small WebP copy for the admin).
@@ -291,6 +328,32 @@ export const categories = pgTable(
       table.shopId,
       table.parentId,
       table.position,
+    ),
+  ],
+);
+
+/**
+ * A category's name in another language (fr, it, en; the German one is on
+ * the category, and its slug is the same in every language). No row when
+ * it isn't translated. Deleted with its category, a Kontor sync's deletes
+ * included.
+ */
+export const categoryTranslations = pgTable(
+  'category_translations',
+  {
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    locale: text().$type<TranslationLocale>().notNull(),
+    name: text().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.categoryId, table.locale] }),
+    check(
+      'category_translations_locale_check',
+      sql`${table.locale} in ('fr', 'it', 'en')`,
     ),
   ],
 );

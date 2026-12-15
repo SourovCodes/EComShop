@@ -20,3 +20,14 @@ export const PRICES_INCLUDE_VAT: Record<ShopType, boolean> = {
   b2b: false,
   edu: false,
 };
+
+/**
+ * The languages the catalog's texts exist in. German is the language they
+ * are written in (and what Kontor sends); the others are translations of
+ * it, entered in the admin or through the API.
+ */
+export const CONTENT_LOCALES = ['de', 'fr', 'it', 'en'] as const;
+export type ContentLocale = (typeof CONTENT_LOCALES)[number];
+export const SOURCE_LOCALE = 'de';
+export const TRANSLATION_LOCALES = ['fr', 'it', 'en'] as const;
+export type TranslationLocale = (typeof TRANSLATION_LOCALES)[number];

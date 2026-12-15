@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { TranslationLocale } from './constants.js';
 
 export const CATEGORY_NAME_MAX = 100;
 /** The most categories one shop can have (its whole tree is saved at once). */
@@ -65,6 +66,27 @@ export const categoryInputSchema = z.object({
 });
 export type CategoryInput = z.input<typeof categoryInputSchema>;
 export type CategoryInputData = z.output<typeof categoryInputSchema>;
+
+/**
+ * A category's name in one other language (PUT
+ * /shops/:shopId/categories/:id/translations/:locale). Empty for none: the
+ * shop then shows the German name. The slug is the same in every language.
+ */
+export const categoryTranslationInputSchema = z.object({
+  name: z.string().trim().max(CATEGORY_NAME_MAX),
+});
+export type CategoryTranslationInput = z.input<
+  typeof categoryTranslationInputSchema
+>;
+export type CategoryTranslation = z.output<
+  typeof categoryTranslationInputSchema
+>;
+
+/** A category's name in every other language; empty where none is saved. */
+export type CategoryTranslations = Record<
+  TranslationLocale,
+  CategoryTranslation
+>;
 
 /** A category as returned by the API. */
 /**

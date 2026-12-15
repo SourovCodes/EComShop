@@ -549,9 +549,9 @@ function toColumns(input: ProductInputData) {
   };
 }
 
-type Versions = ProductInputData['longDescription'];
+export type Versions = ProductInputData['longDescription'];
 
-function cleanVersions(versions: Versions): Versions {
+export function cleanVersions(versions: Versions): Versions {
   return {
     b2c: cleanDescription(versions.b2c),
     b2b: cleanDescription(versions.b2b),
@@ -559,7 +559,7 @@ function cleanVersions(versions: Versions): Versions {
   };
 }
 
-function tooLong(versions: Versions, max: number): boolean {
+export function tooLong(versions: Versions, max: number): boolean {
   return Object.values(versions).some((html) => html.length > max);
 }
 

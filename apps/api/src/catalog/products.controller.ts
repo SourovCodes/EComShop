@@ -15,13 +15,19 @@ import {
   productInputSchema,
   productListQuerySchema,
   productLocalCategoriesSchema,
+  productTranslationInputSchema,
+  translationLocaleSchema,
   type Product,
   type ProductInputData,
   type ProductListQueryData,
   type ProductPage,
   type ProductStats,
+  type ProductTranslation,
+  type ProductTranslations,
+  type TranslationLocale,
 } from '@ecomshop/shared';
 import { ProductsService } from './products.service.js';
+import { TranslationsService } from './translations.service.js';
 import { AccessPolicy } from '../auth/access.policy.js';
 import type { AdminUser } from '../auth/auth.types.js';
 
@@ -35,6 +41,16 @@ const validLocalCategories = {
   pipes: [new StandardSchemaValidationPipe()],
 };
 
+const validTranslation = {
+  schema: productTranslationInputSchema,
+  pipes: [new StandardSchemaValidationPipe()],
+};
+
+const validLocale = {
+  schema: translationLocaleSchema,
+  pipes: [new StandardSchemaValidationPipe()],
+};
+
 const validListQuery = {
   schema: productListQuerySchema,
   pipes: [new StandardSchemaValidationPipe()],
@@ -43,7 +59,10 @@ const validListQuery = {
 /** Admin only: the global guard requires a signed-in admin. */
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly products: ProductsService) {}
+  constructor(
+    private readonly products: ProductsService,
+    private readonly translations: TranslationsService,
+  ) {}
 
   /** One page: ?q=&status=&issue=&sort=&dir=&offset=&limit= */
   @Get()
@@ -109,5 +128,28 @@ export class ProductsController {
     @Body(validLocalCategories) body: { categoryIds: string[] },
   ): Promise<Product> {
     return this.products.setLocalCategories(id, body.categoryIds);
+  }
+
+  /** Its texts in French, Italian and English (empty where not translated). */
+  @Get(':id/translations')
+  @Can(AccessPolicy, 'signedIn')
+  getTranslations(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ProductTranslations> {
+    return this.translations.ofProduct(id);
+  }
+
+  /**
+   * Replaces its texts in one language (fr, it or en). Also for a product
+   * from Kontor: Kontor owns only the German texts.
+   */
+  @Put(':id/translations/:locale')
+  @Can(AccessPolicy, 'admin')
+  saveTranslation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('locale', validLocale) locale: TranslationLocale,
+    @Body(validTranslation) body: ProductTranslation,
+  ): Promise<ProductTranslation> {
+    return this.translations.saveForProduct(id, locale, body);
   }
 }

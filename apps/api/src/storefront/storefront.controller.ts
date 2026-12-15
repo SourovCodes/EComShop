@@ -8,7 +8,9 @@ import {
 } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import {
+  storefrontLangQuerySchema,
   storefrontProductQuerySchema,
+  type StorefrontLangQueryData,
   type StorefrontProduct,
   type StorefrontProductPage,
   type StorefrontProductQueryData,
@@ -18,6 +20,11 @@ import { StorefrontService } from './storefront.service.js';
 
 const validQuery = {
   schema: storefrontProductQuerySchema,
+  pipes: [new StandardSchemaValidationPipe()],
+};
+
+const validLang = {
+  schema: storefrontLangQuerySchema,
   pipes: [new StandardSchemaValidationPipe()],
 };
 
@@ -34,7 +41,7 @@ export class StorefrontController {
     return this.storefront.shop(shopId);
   }
 
-  /** The shop's active products by title: ?offset=&limit= */
+  /** The shop's active products by title: ?lang=&offset=&limit= */
   @Get('products')
   products(
     @Param('shopId', ParseUUIDPipe) shopId: string,
@@ -43,11 +50,13 @@ export class StorefrontController {
     return this.storefront.products(shopId, query);
   }
 
+  /** One product, its texts in `?lang=` (German where not translated). */
   @Get('products/:id')
   product(
     @Param('shopId', ParseUUIDPipe) shopId: string,
     @Param('id', ParseUUIDPipe) id: string,
+    @Query(validLang) query: StorefrontLangQueryData,
   ): Promise<StorefrontProduct> {
-    return this.storefront.product(shopId, id);
+    return this.storefront.product(shopId, id, query.lang);
   }
 }

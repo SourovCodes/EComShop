@@ -7,7 +7,12 @@ import { count, eq, inArray } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { InMemoryDisk } from '@nestjs/storage';
 import { Pool } from 'pg';
-import { productImages, products, shops } from '../db/schema.js';
+import {
+  productImages,
+  productTranslations,
+  products,
+  shops,
+} from '../db/schema.js';
 import { StorefrontService } from './storefront.service.js';
 
 // Needs a real PostgreSQL: runs when DATABASE_URL is set (see
@@ -167,5 +172,44 @@ describe.skipIf(!url)('storefront (PostgreSQL)', () => {
       inStock: true,
       thumbnailUrl: `https://media.test/products/${active}/0-thumb.webp`,
     });
+  });
+
+  it('shows texts in the language asked for, German where not translated', async () => {
+    await db.insert(productTranslations).values({
+      productId: active,
+      locale: 'fr',
+      nameB2c: '0 Nounours',
+      longDescriptionB2c: '<p>Doux</p>',
+    });
+    expect(await service.product(b2cShop, active, 'fr')).toMatchObject({
+      name: '0 Nounours',
+      // Not translated: the German one.
+      shortDescription: '<p>Soft</p>',
+      longDescription: '<p>Doux</p>',
+    });
+    // A French title of another shop type comes before the German one.
+    expect((await service.product(eduShop, active, 'fr')).name).toBe(
+      '0 Nounours',
+    );
+    // No Italian at all, and German itself.
+    expect((await service.product(b2cShop, active, 'it')).name).toBe('0 Teddy');
+    expect((await service.product(b2cShop, active, 'de')).name).toBe('0 Teddy');
+
+    const listed = async (shopId: string, lang: string) => {
+      for (let offset: number | null = 0; offset !== null;) {
+        const page = await service.products(
+          shopId,
+          storefrontProductQuerySchema.parse({ lang, offset, limit: 100 }),
+        );
+        const item = page.items.find((item) => item.id === active);
+        if (item) return item.name;
+        offset = page.nextOffset;
+      }
+      return undefined;
+    };
+    expect(await listed(b2cShop, 'fr')).toBe('0 Nounours');
+    expect(await listed(eduShop, 'fr')).toBe('0 Nounours');
+    expect(await listed(b2cShop, 'en')).toBe('0 Teddy');
+    expect(await listed(eduShop, 'de')).toBe('Teddy for schools');
   });
 });
