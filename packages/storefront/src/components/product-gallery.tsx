@@ -15,41 +15,28 @@ export function ProductGallery({
 }) {
   const [index, setIndex] = useState(0);
   const current = images[index];
+  if (!current) return <p>{noImage}</p>;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="aspect-square overflow-hidden rounded-3xl bg-white ring-1 ring-stone-200">
-        {current ? (
-          // oxlint-disable-next-line nextjs/no-img-element -- images come from the API's media host
-          <img
-            src={current.url}
-            alt={current.alt || name}
-            width={current.width}
-            height={current.height}
-            className="size-full object-contain p-6"
-          />
-        ) : (
-          <div className="flex size-full items-center justify-center text-stone-400">
-            {noImage}
-          </div>
-        )}
-      </div>
+    <div>
+      {/* oxlint-disable-next-line nextjs/no-img-element -- images come from the API's media host */}
+      <img
+        src={current.url}
+        alt={current.alt || name}
+        width={current.width}
+        height={current.height}
+      />
       {images.length > 1 && (
-        <ul className="flex gap-2 overflow-x-auto pb-1">
+        <ul>
           {images.map((image, i) => (
-            <li key={image.url} className="shrink-0">
+            <li key={image.url}>
               <button
                 type="button"
                 onClick={() => setIndex(i)}
                 aria-label={`${i + 1} / ${images.length}`}
                 aria-current={i === index}
-                className={`size-16 overflow-hidden rounded-xl bg-white ring-2 transition sm:size-20 ${i === index ? 'ring-brand' : 'ring-stone-200 hover:ring-stone-400'}`}
               >
                 {/* oxlint-disable-next-line nextjs/no-img-element -- thumbnails from the API's media host */}
-                <img
-                  src={image.thumbnailUrl}
-                  alt=""
-                  className="size-full object-contain p-1"
-                />
+                <img src={image.thumbnailUrl} alt="" width={64} />
               </button>
             </li>
           ))}

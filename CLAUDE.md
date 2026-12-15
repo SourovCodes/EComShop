@@ -7,7 +7,7 @@ pnpm + Turborepo monorepo. The API (PostgreSQL with Drizzle) has sign-in for adm
 | Path                         | What                                                                                                                                         | Dev port |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `apps/api`                   | NestJS 12 API (ESM, Vitest)                                                                                                                  | 4000     |
-| `apps/toysonline`            | The Toysonline shop's storefront: Next.js 16 (App Router, Cache Components, Tailwind v4); `SHOP_ID` picks its shop                           | 3000     |
+| `apps/toysonline`            | The Toysonline shop's storefront: Next.js 16 (App Router, Cache Components; plain HTML, no styling yet); `SHOP_ID` picks its shop            | 3000     |
 | `apps/admin`                 | Vite + React SPA, TanStack Router (file-based, `src/routes`), Tailwind v4, shadcn/ui on Base UI                                              | 5173     |
 | `packages/shared`            | `@ecomshop/shared`: Zod schemas, types and constants shared by all apps (money in integer rappen); Vitest tests; built to `dist/` with `tsc` | –        |
 | `packages/storefront`        | `@ecomshop/storefront`: what every shop's storefront shares (API reads, languages, prices, components); TypeScript source, no build          | –        |

@@ -53,7 +53,7 @@ function LanguageLinks({
   hrefFor: (code: Locale) => string;
 }) {
   return (
-    <ul className="flex items-center gap-0.5 text-xs font-semibold uppercase">
+    <ul>
       {LOCALES.map((code) => (
         <li key={code}>
           <Link
@@ -62,7 +62,6 @@ function LanguageLinks({
             lang={code}
             title={LOCALE_NAMES[code]}
             aria-current={code === locale ? 'true' : undefined}
-            className={`rounded-full px-2 py-1 transition ${code === locale ? 'bg-stone-900 text-white' : 'text-stone-600 hover:bg-stone-100'}`}
           >
             {code}
           </Link>
