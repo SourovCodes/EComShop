@@ -13,12 +13,11 @@ import {
   TRANSLATION_LOCALES,
   type TranslationLocale,
 } from '@ecomshop/shared/constants';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/forms/form-error';
 import { RichTextEditor } from '@/components/forms/rich-text-editor';
 import { saveErrorMessage } from '@/components/forms/save-error';
-import { useLeaveGuard } from '@/components/forms/use-leave-guard';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -43,60 +42,72 @@ import {
   productTranslationsQuery,
   saveProductTranslation,
 } from '@/lib/translations';
+import { queryClient } from '@/lib/query-client';
 import {
+  type Edits,
+  type FieldEdits,
   type TextField,
   changedLocales,
+  editsSince,
   fieldErrors,
   isEmptyTranslation,
+  pendingEdits,
+  withEdit,
+  withEdits,
 } from './translation-edits';
-
-type Edits = Partial<Record<TranslationLocale, ProductTranslation>>;
 
 /**
  * The product's texts in French, Italian and English, a card under the
  * German ones. It saves on its own (its own Save, or ⌘S from inside it),
  * apart from the product form's Save. `readOnly` for a shop manager.
+ * Only the texts typed here are saved: the rest follows what is stored,
+ * also when another admin or the translation tool changes it meanwhile.
  */
 export function ProductTranslationsCard({
   product,
   readOnly,
+  onDirtyChange,
 }: {
   product: Product;
   readOnly: boolean;
+  /** The page asks before leaving with unsaved translations. */
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const { data: saved } = useSuspenseQuery(
     productTranslationsQuery(product.id),
   );
   const [locale, setLocale] = useState<TranslationLocale>('fr');
   const [type, setType] = useState<ShopType>('b2c');
-  // What was typed, per language, on top of what is saved.
+  // The texts typed, per language, on top of what is saved.
   const [edits, setEdits] = useState<Edits>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   // The editors don't follow outside changes to their value: a new key
   // remounts them after Discard and after a save (which cleans the HTML).
+  // So does a change to the saved texts from outside (a refetch found
+  // another admin's or the translation tool's), which the editors would
+  // otherwise keep hiding behind the old text.
   const [editorsKey, setEditorsKey] = useState(0);
+  const [shownSaved, setShownSaved] = useState(saved);
+  if (shownSaved !== saved) {
+    setShownSaved(saved);
+    setEditorsKey((key) => key + 1);
+  }
 
   const changed = changedLocales(saved, edits);
   const dirty = changed.length > 0;
-  useLeaveGuard(
-    () => dirty,
-    'You have unsaved translations. Leave without saving them?',
-  );
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
 
-  const shown = edits[locale] ?? saved[locale];
+  const shown = withEdits(saved[locale], edits[locale]);
   const german = productText(product, type);
   const errors = fieldErrors(shown);
 
   const setText = (field: TextField, value: string) => {
     setError(undefined);
-    setEdits((current) => {
-      const base = current[locale] ?? saved[locale];
-      return {
-        ...current,
-        [locale]: { ...base, [field]: { ...base[field], [type]: value } },
-      };
-    });
+    setEdits((current) => withEdit(current, locale, field, type, value));
   };
 
   const discard = () => {
@@ -107,39 +118,46 @@ export function ProductTranslationsCard({
 
   async function save() {
     if (saving || !dirty) return;
-    const sent: Edits = {};
-    for (const changedLocale of changed) {
-      const parsed = productTranslationInputSchema.safeParse(
-        edits[changedLocale],
-      );
-      if (!parsed.success) {
-        // Show the language (and version) with the problem.
-        setLocale(changedLocale);
-        const version = parsed.error.issues[0]?.path[1];
-        if (SHOP_TYPES.includes(version as ShopType)) {
-          setType(version as ShopType);
-        }
-        setError(`Check the ${LOCALE_LABELS[changedLocale]} texts first.`);
-        return;
-      }
-      sent[changedLocale] = parsed.data;
-    }
     setSaving(true);
     setError(undefined);
     try {
+      // Read again first: a save replaces all of a language's texts, so
+      // the ones not typed here go back as they are stored now, not as
+      // this page loaded them.
+      const fresh = await queryClient.fetchQuery({
+        ...productTranslationsQuery(product.id),
+        staleTime: 0,
+      });
+      const sending: {
+        locale: TranslationLocale;
+        sent: FieldEdits;
+        input: ProductTranslation;
+      }[] = [];
       for (const changedLocale of changed) {
-        const input = sent[changedLocale];
-        if (!input) continue;
-        await saveProductTranslation(product.id, changedLocale, input);
-        // Anything typed while it was being saved stays, unsaved.
-        setEdits((current) => {
-          const now = current[changedLocale];
-          if (now && !sameTexts(now, edits[changedLocale])) return current;
-          const { [changedLocale]: _done, ...rest } = current;
-          return rest;
-        });
+        const sent = pendingEdits(saved[changedLocale], edits[changedLocale]);
+        const parsed = productTranslationInputSchema.safeParse(
+          withEdits(fresh[changedLocale], sent),
+        );
+        if (!parsed.success) {
+          // Show the language (and version) with the problem.
+          setLocale(changedLocale);
+          const version = parsed.error.issues[0]?.path[1];
+          if (SHOP_TYPES.includes(version as ShopType)) {
+            setType(version as ShopType);
+          }
+          setError(`Check the ${LOCALE_LABELS[changedLocale]} texts first.`);
+          return;
+        }
+        sending.push({ locale: changedLocale, sent, input: parsed.data });
       }
-      setEditorsKey((key) => key + 1);
+      for (const { locale: sentLocale, sent, input } of sending) {
+        await saveProductTranslation(product.id, sentLocale, input);
+        // Anything typed while it was being saved stays, unsaved.
+        setEdits((current) => ({
+          ...current,
+          [sentLocale]: editsSince(current[sentLocale], sent),
+        }));
+      }
       toast.success('Translations saved');
     } catch (failure) {
       setError(saveErrorMessage(failure));
@@ -352,11 +370,14 @@ function GermanText({ id, html }: { id: string; html: string }) {
   }
   return (
     <details className="text-sm">
+      {/* key: the editor doesn't follow a changed value (the German text
+          was just saved above). */}
       <summary id={`${id}-label`} className="cursor-pointer select-none">
         German text
       </summary>
       <div lang="de" className="mt-2">
         <RichTextEditor
+          key={html}
           id={id}
           labelId={`${id}-label`}
           size="small"
@@ -371,8 +392,4 @@ function GermanText({ id, html }: { id: string; html: string }) {
 
 function messages(message: string | undefined) {
   return message ? [{ message }] : [];
-}
-
-function sameTexts(a: ProductTranslation, b: ProductTranslation | undefined) {
-  return JSON.stringify(a) === JSON.stringify(b);
 }

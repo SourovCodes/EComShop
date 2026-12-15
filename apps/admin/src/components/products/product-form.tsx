@@ -92,11 +92,14 @@ const emptyProduct: ProductInput = {
 export function ProductForm({
   product,
   translations,
+  translationsDirty,
   images,
 }: {
   product?: Product;
   /** The other languages' texts, under the German ones (saves on its own). */
   translations?: ReactNode;
+  /** Whether `translations` has unsaved texts: leaving asks about them too. */
+  translationsDirty?: () => boolean;
   images: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -191,7 +194,10 @@ export function ProductForm({
     },
   });
 
-  const { markSaved } = useLeaveGuard(() => form.state.isDirty);
+  // One question for the page, whichever part has unsaved changes.
+  const { markSaved } = useLeaveGuard(
+    () => form.state.isDirty || (translationsDirty?.() ?? false),
+  );
   const { data: shopCounts } = useSuspenseQuery(shopTypeCountsQuery());
 
   // The editors don't follow outside changes to their value: a new key

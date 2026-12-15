@@ -1,4 +1,5 @@
 import { isAdmin, useAdmin } from '@/lib/access';
+import { useCallback, useRef } from 'react';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { type Product, productText } from '@ecomshop/shared';
 import { Link, createFileRoute } from '@tanstack/react-router';
@@ -67,6 +68,11 @@ function EditProductPage() {
   const { productId } = Route.useParams();
   const { data: product } = useSuspenseQuery(productQuery(productId));
   const admin = isAdmin(useAdmin());
+  // Unsaved texts in the translations card, for the form's leave question.
+  const translationsDirty = useRef(false);
+  const setTranslationsDirty = useCallback((dirty: boolean) => {
+    translationsDirty.current = dirty;
+  }, []);
 
   // key: start fresh if the URL switches to another product.
   return (
@@ -79,8 +85,10 @@ function EditProductPage() {
           key={`translations-${product.id}`}
           product={product}
           readOnly={!admin}
+          onDirtyChange={setTranslationsDirty}
         />
       }
+      translationsDirty={() => translationsDirty.current}
       images={
         // A Kontor product's images come from Kontor: shown, not edited;
         // so are every product's for a shop manager.
