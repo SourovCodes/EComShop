@@ -1,7 +1,11 @@
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { getProducts, getShop } from '@ecomshop/storefront/api';
-import { Pagination, ProductGrid } from '@ecomshop/storefront/components';
+import {
+  Pagination,
+  ProductGrid,
+  ProductGridSkeleton,
+} from '@ecomshop/storefront/components';
 import { MESSAGES, type Locale } from '@ecomshop/storefront/i18n';
 import { parsePage } from '@ecomshop/storefront/paging';
 import { currentLocale } from './locale';
@@ -12,12 +16,12 @@ export default async function HomePage({ searchParams }: PageProps<'/[lang]'>) {
   const lang = await currentLocale();
   const t = MESSAGES[lang];
   return (
-    <>
-      <h1>{t.allProducts}</h1>
-      <Suspense fallback={<p>{t.loading}</p>}>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold">{t.allProducts}</h1>
+      <Suspense fallback={<ProductGridSkeleton />}>
         <Products locale={lang} searchParams={searchParams} />
       </Suspense>
-    </>
+    </div>
   );
 }
 
@@ -38,8 +42,10 @@ async function Products({
   const pages = Math.max(1, Math.ceil(products.total / PAGE_SIZE));
   if (page > pages) notFound();
   return (
-    <>
-      <p>{t.productCount(products.total)}</p>
+    <div className="flex flex-col gap-6">
+      <p className="text-sm text-muted-foreground">
+        {t.productCount(products.total)}
+      </p>
       <ProductGrid
         products={products.items}
         hrefFor={(product) => `/${locale}/products/${product.id}`}
@@ -52,6 +58,6 @@ async function Products({
         hrefFor={(n) => (n === 1 ? `/${locale}` : `/${locale}?page=${n}`)}
         locale={locale}
       />
-    </>
+    </div>
   );
 }

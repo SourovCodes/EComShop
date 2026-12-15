@@ -9,7 +9,8 @@
     "./locale-proxy": "./src/locale-proxy.ts",
     "./format": "./src/format.ts",
     "./components": "./src/components/index.ts",
-    "./paging": "./src/paging.ts"
+    "./paging": "./src/paging.ts",
+    "./ui/*": "./src/ui/*.tsx"
   },
   "scripts": {
     "lint": "oxlint",
@@ -18,6 +19,8 @@
   },
   "dependencies": {
     "@ecomshop/shared": "workspace:*",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "server-only": "^0.0.1"
   },
   "peerDependencies": {

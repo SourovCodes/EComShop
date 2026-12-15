@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { cn } from 'cn';
 import type { StorefrontProductImage } from '@ecomshop/shared';
 
 /** The main picture, with thumbnails to switch between several. */
@@ -15,28 +16,46 @@ export function ProductGallery({
 }) {
   const [index, setIndex] = useState(0);
   const current = images[index];
-  if (!current) return <p>{noImage}</p>;
   return (
-    <div>
-      {/* oxlint-disable-next-line nextjs/no-img-element -- images come from the API's media host */}
-      <img
-        src={current.url}
-        alt={current.alt || name}
-        width={current.width}
-        height={current.height}
-      />
+    <div className="flex flex-col gap-3">
+      <div className="aspect-square overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+        {current ? (
+          // oxlint-disable-next-line nextjs/no-img-element -- images come from the API's media host
+          <img
+            src={current.url}
+            alt={current.alt || name}
+            width={current.width}
+            height={current.height}
+            className="size-full object-contain p-6"
+          />
+        ) : (
+          <div className="flex size-full items-center justify-center text-sm text-muted-foreground">
+            {noImage}
+          </div>
+        )}
+      </div>
       {images.length > 1 && (
-        <ul>
+        <ul className="flex gap-2 overflow-x-auto pb-1">
           {images.map((image, i) => (
-            <li key={image.url}>
+            <li key={image.url} className="shrink-0">
               <button
                 type="button"
                 onClick={() => setIndex(i)}
                 aria-label={`${i + 1} / ${images.length}`}
                 aria-current={i === index}
+                className={cn(
+                  'size-16 overflow-hidden rounded-lg bg-card ring-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-20',
+                  i === index
+                    ? 'ring-2 ring-primary'
+                    : 'ring-foreground/10 hover:ring-foreground/30',
+                )}
               >
                 {/* oxlint-disable-next-line nextjs/no-img-element -- thumbnails from the API's media host */}
-                <img src={image.thumbnailUrl} alt="" width={64} />
+                <img
+                  src={image.thumbnailUrl}
+                  alt=""
+                  className="size-full object-contain p-1"
+                />
               </button>
             </li>
           ))}
